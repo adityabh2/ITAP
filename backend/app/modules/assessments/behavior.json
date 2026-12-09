@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "template": {
+    "key": "itap_standard",
+    "name": "Standard Examination",
+    "category": "general",
+    "icon": "clipboard",
+    "description": "The standard ITAP examination: 45 minutes, a unique question paper for every employee, automatic submission when time runs out.",
+    "best_for": "Routine examinations for any department"
+  },
+  "defaults": {
+    "questions": 30,
+    "duration_minutes": 45,
+    "pass_percentage": 60,
+    "mode": "normal",
+    "level": "intermediate",
+    "max_attempts": 1,
+    "navigation": "free",
+    "unique_papers": true,
+    "shuffle_questions": true,
+    "shuffle_options": true,
+    "negative_marking": false,
+    "result_policy": "immediate",
+    "show_correct_answers": false,
+    "window_hours": 48
+  },
+  "rules": {
+    "timer": "server",
+    "auto_submit_on_expiry": true,
+    "late_submission_grace_seconds": 0,
+    "autosave": "server_confirmed"
+  }
+}

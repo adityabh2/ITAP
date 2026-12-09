@@ -1,0 +1,10 @@
+[tool.ruff]
+line-length = 130
+
+[tool.ruff.lint.per-file-ignores]
+"app/models/*" = ["F403", "F405"]
+"tests/test_modules_workflow.py" = ["F811"]  # imports the `org` fixture from test_learning
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

@@ -1,0 +1,71 @@
+"""Authentication endpoints. The unauthenticated POSTs are rate limited per client (core.rate_limit)."""
+from fastapi import APIRouter, Depends, Request
+from sqlalchemy.orm import Session
+
+from ...api.dependencies import CurrentUser, get_current_user, get_db, require
+from ...core.rate_limit import check_auth_rate
+from ...schemas.common import OkResponse
+from ...utils import client_ip
+from . import service
+from .schemas import (AccessTokenOut, ActivateIn, ChangePasswordIn, ForgotIn, LoginIn, LoginOut, MeOut, RegisterIn,
+                      RegistrationOptionsOut, StatusOut, TokenIn)
+
+router = APIRouter(prefix="/auth", tags=["auth"])
+
+
+@router.post("/login", response_model=LoginOut)
+def login(body: LoginIn, request: Request, db: Session = Depends(get_db)):
+    check_auth_rate(request, "login", body.email)
+    return service.login(db, body, client_ip(request), request)
+
+
+@router.post("/logout", response_model=OkResponse)
+def logout(request: Request, cu: CurrentUser = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Revokes the presented token server-side (and the user's other sessions); it returns 401 afterwards."""
+    return service.logout(db, cu, client_ip(request))
+
+
+@router.post("/lockouts/clear", response_model=OkResponse)
+def clear_lockout(body: ForgotIn, cu: CurrentUser = Depends(require("employees.manage", "settings.manage")),
+                  db: Session = Depends(get_db)):
+    """Lift an account's temporary sign-in cool-down after repeated failed attempts."""
+    return service.clear_lockout(db, cu, body.email)
+
+
+@router.get("/me", response_model=MeOut)
+def me(cu: CurrentUser = Depends(get_current_user), db: Session = Depends(get_db)):
+    return service.me_payload(db, cu.user)
+
+
+@router.get("/registration-options", response_model=RegistrationOptionsOut)
+def registration_options(db: Session = Depends(get_db)):
+    return service.registration_options(db)
+
+
+@router.post("/register", status_code=201, response_model=StatusOut)
+def register(body: RegisterIn, request: Request, db: Session = Depends(get_db)):
+    check_auth_rate(request, "register", body.email)
+    return service.register(db, body, client_ip(request))
+
+
+@router.post("/verify-email", response_model=StatusOut)
+def verify_email(body: TokenIn, db: Session = Depends(get_db)):
+    return service.verify_email(db, body.token)
+
+
+@router.post("/activate", response_model=StatusOut)
+def activate(body: ActivateIn, request: Request, db: Session = Depends(get_db)):
+    """Completes an invitation or password reset with a single-use token."""
+    check_auth_rate(request, "activate")
+    return service.activate(db, body)
+
+
+@router.post("/forgot-password", response_model=OkResponse)
+def forgot(body: ForgotIn, request: Request, db: Session = Depends(get_db)):
+    check_auth_rate(request, "forgot-password", body.email)
+    return service.forgot_password(db, body.email)
+
+
+@router.post("/change-password", response_model=AccessTokenOut)
+def change_password(body: ChangePasswordIn, cu: CurrentUser = Depends(get_current_user), db: Session = Depends(get_db)):
+    return service.change_password(db, cu, body)

@@ -1,0 +1,87 @@
+{
+  "first": {
+    "log": {
+      "created": [],
+      "reused": [
+        "department",
+        "skill",
+        "qa.sched1@qa.skillorbit.local",
+        "qa.sched2@qa.skillorbit.local",
+        "qa.proctor@qa.skillorbit.local",
+        "qa.sched3@qa.skillorbit.local",
+        "qa.sched4@qa.skillorbit.local",
+        "qa.sched5@qa.skillorbit.local",
+        "qa.inactive@qa.skillorbit.local",
+        "qa.pending@qa.skillorbit.local",
+        "QA-SCH-01 Immediate Test",
+        "QA-SCH-02 Future Publication",
+        "QA-SCH-03 Daily Recurring",
+        "QA-SCH-04 Weekly Recurring",
+        "QA-SCH-05 Monthly Recurring",
+        "QA-SCH-06 Custom Interval",
+        "QA-SCH-07 Reschedule Target",
+        "QA-SCH-08 Cancellation Target",
+        "QA-SCH-09 Unique Shortage",
+        "QA-SCH-10 Proctored Default",
+        "QA-SCH-11 Proctored Explicit Policy",
+        "QA-SCH-12 Unique Papers",
+        "QA-SCH-13 Two Minute",
+        "QA-SCH-14 Window First"
+      ],
+      "activated": [],
+      "published": []
+    },
+    "counts": {
+      "departments": 1,
+      "skills": 1,
+      "users": 8,
+      "questions": 33,
+      "assessments": 14,
+      "assessment_versions": 13,
+      "invitation_emails": 8
+    }
+  },
+  "second": {
+    "log": {
+      "created": [],
+      "reused": [
+        "department",
+        "skill",
+        "qa.sched1@qa.skillorbit.local",
+        "qa.sched2@qa.skillorbit.local",
+        "qa.proctor@qa.skillorbit.local",
+        "qa.sched3@qa.skillorbit.local",
+        "qa.sched4@qa.skillorbit.local",
+        "qa.sched5@qa.skillorbit.local",
+        "qa.inactive@qa.skillorbit.local",
+        "qa.pending@qa.skillorbit.local",
+        "QA-SCH-01 Immediate Test",
+        "QA-SCH-02 Future Publication",
+        "QA-SCH-03 Daily Recurring",
+        "QA-SCH-04 Weekly Recurring",
+        "QA-SCH-05 Monthly Recurring",
+        "QA-SCH-06 Custom Interval",
+        "QA-SCH-07 Reschedule Target",
+        "QA-SCH-08 Cancellation Target",
+        "QA-SCH-09 Unique Shortage",
+        "QA-SCH-10 Proctored Default",
+        "QA-SCH-11 Proctored Explicit Policy",
+        "QA-SCH-12 Unique Papers",
+        "QA-SCH-13 Two Minute",
+        "QA-SCH-14 Window First"
+      ],
+      "activated": [],
+      "published": []
+    },
+    "counts": {
+      "departments": 1,
+      "skills": 1,
+      "users": 8,
+      "questions": 33,
+      "assessments": 14,
+      "assessment_versions": 13,
+      "invitation_emails": 8
+    },
+    "idempotent": true
+  }
+}

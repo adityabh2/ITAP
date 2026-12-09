@@ -1,0 +1,107 @@
+# ITAP — local application stack.
+#   docker compose up -d --build      then open http://localhost:8080
+# Background jobs use a PostgreSQL-backed worker (no Redis needed).
+
+x-backend-env: &backend-env
+  DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-itap}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@db:5432/${POSTGRES_DB:-itap}
+  SECRET_KEY: ${SECRET_KEY:?set SECRET_KEY in .env}
+  ENCRYPTION_KEY: ${ENCRYPTION_KEY:?set ENCRYPTION_KEY in .env (see .env.example; never change it without the rotate-encryption-key command)}
+  ENABLE_API_DOCS: ${ENABLE_API_DOCS:-false}
+  FRONTEND_URL: ${FRONTEND_URL:-http://localhost:8080}
+  CORS_ORIGINS: ${FRONTEND_URL:-http://localhost:8080}
+  DEFAULT_TIMEZONE: ${DEFAULT_TIMEZONE:-Asia/Kolkata}
+  EVIDENCE_DIR: /data/evidence
+  SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL:-admin@itap.local}
+  SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-}
+  ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+  QUESTION_GEN_MODEL: ${QUESTION_GEN_MODEL:-claude-sonnet-5-5}
+  SMTP_HOST: ${SMTP_HOST:-}
+  SMTP_PORT: ${SMTP_PORT:-587}
+  SMTP_USERNAME: ${SMTP_USERNAME:-}
+  SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+  SMTP_SENDER_EMAIL: ${SMTP_SENDER_EMAIL:-}
+  SMTP_SENDER_NAME: ${SMTP_SENDER_NAME:-ITAP}
+  SMTP_ENCRYPTION: ${SMTP_ENCRYPTION:-starttls}
+  WORKER_INTERVAL_SECONDS: ${WORKER_INTERVAL_SECONDS:-5}
+
+# Project name: containers, network and volumes are created as itap_*.
+name: itap
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-itap}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-itap}
+      TZ: UTC
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  # One-shot: apply migrations and reference data, then exit.
+  migrate:
+    build: ./backend
+    image: itap-backend:local
+    environment: *backend-env
+    command: ["sh", "-c", "alembic upgrade head && python -m app.cli bootstrap"]
+    depends_on:
+      db: { condition: service_healthy }
+    restart: "no"
+
+  backend:
+    image: itap-backend:local
+    restart: unless-stopped
+    environment: *backend-env
+    volumes:
+      - evidence:/data/evidence
+    depends_on:
+      db: { condition: service_healthy }
+      migrate: { condition: service_completed_successfully }
+    ports:
+      # Loopback only: browsers reach the API through the frontend's nginx, which sets the client IP header.
+      - "127.0.0.1:${API_PORT:-8000}:8000"
+
+  # Exam expiry/auto-submission, evaluation, recurring schedules, reminders, e-mail queue, evidence retention.
+  worker:
+    image: itap-backend:local
+    restart: unless-stopped
+    environment: *backend-env
+    command: ["python", "-m", "app.worker"]
+    volumes:
+      - evidence:/data/evidence
+    depends_on:
+      db: { condition: service_healthy }
+      migrate: { condition: service_completed_successfully }
+    healthcheck:
+      # The worker touches this file after every loop (it also records a heartbeat in the database, shown by GET /api/system/attention).
+      test: ["CMD-SHELL", "python -c \"import os,sys,time; sys.exit(0 if time.time() - os.path.getmtime('/tmp/worker-heartbeat') < 90 else 1)\""]
+      interval: 30s
+      start_period: 30s
+
+  frontend:
+    build: ./frontend
+    image: itap-frontend:local
+    restart: unless-stopped
+    depends_on:
+      backend: { condition: service_healthy }
+    ports:
+      - "${WEB_PORT:-8080}:8080"
+
+  # Local mail catcher so invitations/reminders can be seen without a real SMTP server.
+  # UI: http://localhost:8025   (set SMTP_HOST=mailpit, SMTP_PORT=1025, SMTP_ENCRYPTION=none)
+  mailpit:
+    image: axllent/mailpit:latest
+    restart: unless-stopped
+    ports:
+      - "${MAILPIT_UI_PORT:-8025}:8025"
+    profiles: ["mail"]
+
+volumes:
+  pgdata:
+  evidence:

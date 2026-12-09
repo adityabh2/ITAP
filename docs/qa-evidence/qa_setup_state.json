@@ -1,0 +1,178 @@
+{
+  "department_id": 9,
+  "skill_id": 50,
+  "people": {
+    "qa.sched1": {
+      "id": 52,
+      "email": "qa.sched1@qa.skillorbit.local",
+      "status": "active",
+      "kind": "active"
+    },
+    "qa.sched2": {
+      "id": 53,
+      "email": "qa.sched2@qa.skillorbit.local",
+      "status": "active",
+      "kind": "active"
+    },
+    "qa.proctor": {
+      "id": 54,
+      "email": "qa.proctor@qa.skillorbit.local",
+      "status": "active",
+      "kind": "active"
+    },
+    "qa.sched3": {
+      "id": 55,
+      "email": "qa.sched3@qa.skillorbit.local",
+      "status": "active",
+      "kind": "active"
+    },
+    "qa.sched4": {
+      "id": 56,
+      "email": "qa.sched4@qa.skillorbit.local",
+      "status": "active",
+      "kind": "active"
+    },
+    "qa.sched5": {
+      "id": 57,
+      "email": "qa.sched5@qa.skillorbit.local",
+      "status": "active",
+      "kind": "active"
+    },
+    "qa.inactive": {
+      "id": 58,
+      "email": "qa.inactive@qa.skillorbit.local",
+      "status": "inactive",
+      "kind": "inactive"
+    },
+    "qa.pending": {
+      "id": 59,
+      "email": "qa.pending@qa.skillorbit.local",
+      "status": "invited",
+      "kind": "pending"
+    }
+  },
+  "questions": {
+    "ids": [
+      643,
+      644,
+      645,
+      646,
+      647,
+      648,
+      649,
+      650,
+      651,
+      652,
+      653,
+      654,
+      655,
+      656,
+      657,
+      658,
+      659,
+      660,
+      661,
+      662,
+      663,
+      664,
+      665,
+      666,
+      667,
+      668,
+      669,
+      670,
+      671,
+      672,
+      673,
+      674
+    ],
+    "duplicate_id": 675,
+    "duplicate_without_flag_status": null
+  },
+  "assessments": {
+    "SCH-01": {
+      "id": 14,
+      "name": "QA-SCH-01 Immediate Test",
+      "mode": "normal",
+      "status": "published"
+    },
+    "SCH-02": {
+      "id": 15,
+      "name": "QA-SCH-02 Future Publication",
+      "mode": "normal",
+      "status": "published"
+    },
+    "SCH-03": {
+      "id": 16,
+      "name": "QA-SCH-03 Daily Recurring",
+      "mode": "normal",
+      "status": "published"
+    },
+    "SCH-04": {
+      "id": 17,
+      "name": "QA-SCH-04 Weekly Recurring",
+      "mode": "normal",
+      "status": "published"
+    },
+    "SCH-05": {
+      "id": 18,
+      "name": "QA-SCH-05 Monthly Recurring",
+      "mode": "normal",
+      "status": "published"
+    },
+    "SCH-06": {
+      "id": 19,
+      "name": "QA-SCH-06 Custom Interval",
+      "mode": "normal",
+      "status": "published"
+    },
+    "SCH-07": {
+      "id": 20,
+      "name": "QA-SCH-07 Reschedule Target",
+      "mode": "normal",
+      "status": "published"
+    },
+    "SCH-08": {
+      "id": 21,
+      "name": "QA-SCH-08 Cancellation Target",
+      "mode": "normal",
+      "status": "published"
+    },
+    "SCH-09": {
+      "id": 22,
+      "name": "QA-SCH-09 Unique Shortage",
+      "mode": "normal",
+      "status": "draft"
+    },
+    "SCH-10": {
+      "id": 23,
+      "name": "QA-SCH-10 Proctored Default",
+      "mode": "proctored",
+      "status": "published"
+    },
+    "SCH-11": {
+      "id": 24,
+      "name": "QA-SCH-11 Proctored Explicit Policy",
+      "mode": "proctored",
+      "status": "published"
+    },
+    "SCH-12": {
+      "id": 25,
+      "name": "QA-SCH-12 Unique Papers",
+      "mode": "normal",
+      "status": "published"
+    },
+    "SCH-13": {
+      "id": 26,
+      "name": "QA-SCH-13 Two Minute",
+      "mode": "normal",
+      "status": "published"
+    },
+    "SCH-14": {
+      "id": 27,
+      "name": "QA-SCH-14 Window First",
+      "mode": "normal",
+      "status": "published"
+    }
+  }
+}

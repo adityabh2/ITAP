@@ -1,0 +1,70 @@
+[
+  {
+    "log": {
+      "created": [],
+      "reused": [
+        "department",
+        "skill",
+        "qa.proctor@qa.skillorbit.local",
+        "QA-SCH-10 Proctored Default",
+        "QA-SCH-11 Proctored Explicit Policy"
+      ],
+      "activated": [],
+      "published": []
+    },
+    "counts": {
+      "departments": 1,
+      "skills": 1,
+      "users": 8,
+      "questions": 33,
+      "assessments": 14,
+      "assessment_versions": 13,
+      "invitation_emails": 8
+    },
+    "policy": {
+      "assessment_id": 24,
+      "mode": "proctored",
+      "auto_submit": true,
+      "tab_switch_policy": [
+        "warn",
+        "final_warn",
+        "submit"
+      ],
+      "ok": true
+    }
+  },
+  {
+    "log": {
+      "created": [],
+      "reused": [
+        "department",
+        "skill",
+        "qa.proctor@qa.skillorbit.local",
+        "QA-SCH-10 Proctored Default",
+        "QA-SCH-11 Proctored Explicit Policy"
+      ],
+      "activated": [],
+      "published": []
+    },
+    "counts": {
+      "departments": 1,
+      "skills": 1,
+      "users": 8,
+      "questions": 33,
+      "assessments": 14,
+      "assessment_versions": 13,
+      "invitation_emails": 8
+    },
+    "policy": {
+      "assessment_id": 24,
+      "mode": "proctored",
+      "auto_submit": true,
+      "tab_switch_policy": [
+        "warn",
+        "final_warn",
+        "submit"
+      ],
+      "ok": true
+    }
+  }
+]
