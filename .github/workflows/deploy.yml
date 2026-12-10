@@ -6,6 +6,7 @@
 #                        ENV_FILE    (optional: the full contents of the server's .env; written to ~/itap/.env
 #                                     on every deploy. Without it, ~/itap/.env must already exist on the server.)
 #
+# The settings file on the server is ~/itap/.env, i.e. /home/ubuntu/itap/.env for the ubuntu user.
 # Docker is installed on the server on the first run if it is missing (Ubuntu/Debian, needs sudo).
 # The database and uploaded evidence on the server are never overwritten by a deploy.
 name: Deploy
@@ -88,6 +89,24 @@ jobs:
             echo "Wrote ~/itap/.env from the ENV_FILE secret"
           fi
           ssh itap-server '[ -s ~/itap/.env ]' || { echo "::error::The server has no ~/itap/.env. Add a repository secret named ENV_FILE holding the full .env contents, or create ~/itap/.env on the server."; exit 1; }
+
+      - name: Check the database is reachable from the server
+        run: |
+          ssh itap-server 'bash -s' <<'REMOTE'
+          cd ~/itap
+          echo "Using settings file: $(pwd)/.env"
+          val() { grep -E "^$1=" .env | tail -1 | cut -d= -f2- | tr -d '[:space:]'; }
+          case ",$(val COMPOSE_PROFILES)," in *,bundled-db,*) echo "Bundled database container is used; nothing to check."; exit 0;; esac
+          host=$(val DB_HOST); port=$(val DB_PORT); port=${port:-5432}
+          [ -n "$host" ] && [ "$host" != "db" ] || { echo "::error::.env has no bundled database (COMPOSE_PROFILES) and no external DB_HOST. Set one of them."; exit 1; }
+          getent hosts "$host" >/dev/null || { echo "::error::The server cannot resolve the database host name in DB_HOST. Check it for typos."; exit 1; }
+          if timeout 10 bash -c "exec 3<>/dev/tcp/$host/$port" 2>/dev/null; then
+            echo "Database port $port is reachable."
+          else
+            echo "::error::The server cannot reach the database on port $port (connection timed out). This is a network setting in AWS, not a code problem: in the RDS instance's security group add an inbound rule 'PostgreSQL, TCP $port' whose source is this EC2 server's security group (or its private IP). The RDS instance must be in the same VPC as the server, or be publicly accessible."
+            exit 1
+          fi
+          REMOTE
 
       - name: Copy the code
         run: |
