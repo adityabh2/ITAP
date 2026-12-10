@@ -1,4 +1,4 @@
-# Deploys ITAP to the EC2 server over SSH. Started by hand: Actions -> Deploy -> Run workflow.
+# Deploys ITAP to the EC2 server over SSH. Started by hand: Actions -> Deploy -> Run workflow
 #
 # Repository variables:  EC2_HOST (server address), EC2_USER (e.g. ubuntu)
 # Repository secret:     EC2_SSH_KEY (private key whose public half is in the server's ~/.ssh/authorized_keys)
