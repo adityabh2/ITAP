@@ -93,7 +93,10 @@ def bootstrap(db: Session) -> None:
                      must_change_password=True)  # the password comes from configuration: the administrator picks their own
         db.add(admin)
         db.flush()
-        db.add(EmployeeProfile(user_id=admin.id, employee_code="ADMIN-001", joining_date=(clock.now() - timedelta(days=1)).date()))
+        # ADMIN-001 is taken when SEED_ADMIN_EMAIL was changed after an earlier start: use the next free code.
+        taken = set(db.scalars(select(EmployeeProfile.employee_code).where(EmployeeProfile.employee_code.like("ADMIN-%"))))
+        emp_code = next(c for c in (f"ADMIN-{n:03d}" for n in range(1, len(taken) + 2)) if c not in taken)
+        db.add(EmployeeProfile(user_id=admin.id, employee_code=emp_code, joining_date=(clock.now() - timedelta(days=1)).date()))
         for code in ("super_admin", "employee"):
             role = db.scalar(select(Role).where(Role.code == code))
             db.add(UserRole(user_id=admin.id, role_id=role.id))

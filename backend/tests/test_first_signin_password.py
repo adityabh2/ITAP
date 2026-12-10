@@ -77,3 +77,19 @@ def test_an_administrator_who_already_chose_a_password_is_left_alone(db, monkeyp
     bootstrap(db)
     db.refresh(u)
     assert u.must_change_password is False
+
+
+def test_changing_the_configured_administrator_email_does_not_break_start(db, monkeypatch):
+    """Seen on the first server deploy: the e-mail in .env was changed after the first start, and the second
+    administrator collided with the first one's employee code, so the application refused to start."""
+    from app.models import EmployeeProfile
+    monkeypatch.setattr(settings, "seed_admin_password", PASSWORD)
+    monkeypatch.setattr(settings, "seed_admin_email", "first@test.local")
+    bootstrap(db)
+    monkeypatch.setattr(settings, "seed_admin_email", "second@test.local")
+    bootstrap(db)
+    bootstrap(db)  # and starting again changes nothing
+    users = {u.email: u for u in db.scalars(select(User).where(User.email.in_(["first@test.local", "second@test.local"])))}
+    assert set(users) == {"first@test.local", "second@test.local"}
+    codes = [db.scalar(select(EmployeeProfile.employee_code).where(EmployeeProfile.user_id == u.id)) for u in users.values()]
+    assert sorted(codes) == ["ADMIN-001", "ADMIN-002"]
