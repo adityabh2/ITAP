@@ -45,7 +45,7 @@ On first start the `migrate` service applies all database migrations and loads r
 | Initialise reference data | `docker compose run --rm backend python -m app.cli bootstrap` |
 | Create another Super Admin (prints a one-time activation link) | `docker compose run --rm backend python -m app.cli create-admin admin2@company.com "Jane Admin"` |
 | Optional starter framework (departments, designations, skills, starter question bank — no employees or scores) | `docker compose run --rm backend python -m app.cli seed-demo` |
-| Local mail catcher (see every e-mail at http://localhost:8025) | `docker compose --profile mail up -d` and set `SMTP_HOST=mailpit`, `SMTP_PORT=1025`, `SMTP_ENCRYPTION=none`, `SMTP_SENDER_EMAIL=noreply@itap.local` in `.env` before the first start (or configure the same under *Email & Notifications*) |
+| Local mail catcher (see every e-mail at http://localhost:8025) | `docker compose --profile bundled-db --profile mail up -d` and set `SMTP_HOST=mailpit`, `SMTP_PORT=1025`, `SMTP_ENCRYPTION=none`, `SMTP_SENDER_EMAIL=noreply@itap.local` in `.env` before the first start (or configure the same under *Email & Notifications*) |
 | **Reset local data** (deletes the database and evidence volumes) | `docker compose down -v` then `docker compose up -d` |
 
 `docker compose down` keeps your data; only `down -v` deletes the `pgdata` and `evidence` volumes.
@@ -53,6 +53,22 @@ On first start the `migrate` service applies all database migrations and loads r
 > Proctored exams need camera/microphone access, which browsers only allow on `https://` or `http://localhost`. To use proctoring from other machines, put the frontend behind HTTPS.
 
 ---
+
+## 1a. Database endpoint and server deployment
+
+**Database.** `.env` decides where the database is:
+
+| Mode | `COMPOSE_PROFILES` | `DB_HOST` | Notes |
+|---|---|---|---|
+| Bundled PostgreSQL container (default) | `bundled-db` | `db` | Data lives in the `pgdata` Docker volume |
+| External PostgreSQL 16 (e.g. AWS RDS) | empty | the endpoint host name | Also set `DB_PORT`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`; the database must exist and the server must be allowed to reach it |
+
+An `.env` written before these settings existed must add `COMPOSE_PROFILES=bundled-db`, or the bundled database will not start.
+
+**Deploying to the server.** `.github/workflows/deploy.yml` copies the code to `~/itap` on the server over SSH and runs
+`docker compose up -d --build`. It is started by hand (GitHub → Actions → Deploy → Run workflow) and uses the repository
+variables `EC2_HOST` and `EC2_USER` and the secret `EC2_SSH_KEY`. Before the first run the server needs Docker with the
+Compose plugin and a filled-in `~/itap/.env` (copy `.env.example`); a deploy never overwrites `.env`.
 
 ## 2. Develop without Docker
 

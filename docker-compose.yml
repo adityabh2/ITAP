@@ -3,7 +3,7 @@
 # Background jobs use a PostgreSQL-backed worker (no Redis needed).
 
 x-backend-env: &backend-env
-  DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-itap}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@db:5432/${POSTGRES_DB:-itap}
+  DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-itap}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@${DB_HOST:-db}:${DB_PORT:-5432}/${POSTGRES_DB:-itap}
   SECRET_KEY: ${SECRET_KEY:?set SECRET_KEY in .env}
   ENCRYPTION_KEY: ${ENCRYPTION_KEY:?set ENCRYPTION_KEY in .env (see .env.example; never change it without the rotate-encryption-key command)}
   ENABLE_API_DOCS: ${ENABLE_API_DOCS:-false}
@@ -31,8 +31,11 @@ x-backend-env: &backend-env
 name: itap
 
 services:
+  # Bundled database. Runs only with COMPOSE_PROFILES=bundled-db (the default in .env.example).
+  # For an external PostgreSQL (e.g. AWS RDS) leave that profile out and set DB_HOST / DB_PORT.
   db:
     image: postgres:16-alpine
+    profiles: ["bundled-db"]
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-itap}
@@ -54,7 +57,7 @@ services:
     environment: *backend-env
     command: ["sh", "-c", "alembic upgrade head && python -m app.cli bootstrap"]
     depends_on:
-      db: { condition: service_healthy }
+      db: { condition: service_healthy, required: false }
     restart: "no"
 
   backend:
@@ -64,7 +67,7 @@ services:
     volumes:
       - evidence:/data/evidence
     depends_on:
-      db: { condition: service_healthy }
+      db: { condition: service_healthy, required: false }
       migrate: { condition: service_completed_successfully }
     ports:
       # Loopback only: browsers reach the API through the frontend's nginx, which sets the client IP header.
@@ -79,7 +82,7 @@ services:
     volumes:
       - evidence:/data/evidence
     depends_on:
-      db: { condition: service_healthy }
+      db: { condition: service_healthy, required: false }
       migrate: { condition: service_completed_successfully }
     healthcheck:
       # The worker touches this file after every loop (it also records a heartbeat in the database, shown by GET /api/system/attention).

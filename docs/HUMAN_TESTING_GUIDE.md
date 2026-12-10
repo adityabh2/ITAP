@@ -21,7 +21,7 @@ Ask the developer which way the app is run for you. The full command list is in 
 **Option A — Docker (recommended).** In PowerShell, in the ITAP folder:
 
 ```powershell
-docker compose --profile mail up -d --build
+docker compose --profile bundled-db --profile mail up -d --build
 docker compose ps
 ```
 

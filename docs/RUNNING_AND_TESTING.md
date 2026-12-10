@@ -66,7 +66,7 @@ docker compose ps                       # wait until backend, worker, frontend a
   `SMTP_ENCRYPTION=none`, `SMTP_SENDER_EMAIL=noreply@itap.local` in `.env` **before the first start**, then
 
   ```powershell
-  docker compose --profile mail up -d
+  docker compose --profile bundled-db --profile mail up -d
   ```
 
   (Already started without it? Configure the same values in the app under *Settings → E-mail & notifications*.)

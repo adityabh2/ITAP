@@ -1,0 +1,87 @@
+# Deploys ITAP to the EC2 server over SSH. Started by hand: Actions -> Deploy -> Run workflow.
+#
+# Repository variables:  EC2_HOST (server address), EC2_USER (e.g. ubuntu)
+# Repository secret:     EC2_SSH_KEY (private key whose public half is in the server's ~/.ssh/authorized_keys)
+#
+# The server needs Docker with the Compose plugin, and a filled-in ~/itap/.env (copy .env.example).
+# The .env file, the database and uploaded evidence on the server are never overwritten by a deploy.
+name: Deploy
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      EC2_HOST: ${{ vars.EC2_HOST }}
+      EC2_USER: ${{ vars.EC2_USER }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check settings
+        env:
+          EC2_SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
+        run: |
+          [ -n "$EC2_HOST" ] || { echo "::error::Repository variable EC2_HOST is not set"; exit 1; }
+          [ -n "$EC2_USER" ] || { echo "::error::Repository variable EC2_USER is not set"; exit 1; }
+          [ -n "$EC2_SSH_KEY" ] || { echo "::error::Repository secret EC2_SSH_KEY is not set"; exit 1; }
+
+      - name: Set up SSH
+        env:
+          EC2_SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$EC2_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -H "$EC2_HOST" >> ~/.ssh/known_hosts 2>/dev/null
+          printf 'Host itap-server\n  HostName %s\n  User %s\n  IdentityFile ~/.ssh/deploy_key\n  IdentitiesOnly yes\n' "$EC2_HOST" "$EC2_USER" > ~/.ssh/config
+
+      - name: Check the server
+        run: |
+          ssh itap-server 'bash -s' <<'REMOTE'
+          set -e
+          docker compose version >/dev/null 2>&1 || { echo "::error::Docker with the Compose plugin is not installed on the server (or this user cannot run docker)"; exit 1; }
+          mkdir -p ~/itap
+          [ -f ~/itap/.env ] || { echo "::error::~/itap/.env is missing on the server. Copy .env.example to ~/itap/.env and fill it in."; exit 1; }
+          REMOTE
+
+      - name: Copy the code
+        run: |
+          rsync -az --delete \
+            --exclude '.git/' --exclude '.github/' --exclude '.env' --exclude '.env.*' \
+            --exclude 'backups/' --exclude 'pgdata/' --exclude 'evidence/' \
+            --exclude 'node_modules/' --exclude '.venv/' --exclude 'dist/' \
+            ./ itap-server:itap/
+
+      - name: Build and start
+        run: |
+          ssh itap-server 'bash -s' <<'REMOTE'
+          set -e
+          cd ~/itap
+          docker compose up -d --build --remove-orphans
+          docker compose ps
+          REMOTE
+
+      - name: Check the site answers
+        run: |
+          ssh itap-server 'bash -s' <<'REMOTE'
+          cd ~/itap
+          port=$(grep -E '^WEB_PORT=' .env | tail -1 | cut -d= -f2)
+          port=${port:-8080}
+          for i in $(seq 1 30); do
+            curl -fsS -o /dev/null "http://127.0.0.1:${port}/" && { echo "ITAP answers on port ${port}"; exit 0; }
+            sleep 5
+          done
+          echo "::error::ITAP did not answer on port ${port}"
+          docker compose logs --tail 60 migrate backend frontend
+          exit 1
+          REMOTE
