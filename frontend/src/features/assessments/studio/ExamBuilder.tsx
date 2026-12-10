@@ -29,6 +29,7 @@ import { AdvancedSettings, DifficultyMix, Essentials, LevelPicker, QuestionTypes
 import { GenerateDialog, GeneratedReview, splitByMix, type GenItem } from "./GenerateQuestions";
 import { DiffChip, QuestionPicker, useBankQuestions } from "./QuestionPicker";
 import { ShortfallPanel } from "./ShortfallPanel";
+import { AudienceBreakdown, cleanTargets, hasTargets, useAudiencePreview } from "./Audience";
 import { TemplateIcon } from "./Templates";
 import { clearLocalDraft, readLocalDraft, writeLocalDraft, type BuilderDraft } from "./draft";
 import { LAST_STEP, STEPS, stepForErrors } from "./steps";
@@ -192,8 +193,12 @@ function Builder({ templates, initial, offerResume, prefillModule = null }: {
     enabled: d.department_ids.length + d.designation_ids.length + d.user_ids.length > 0,
     queryFn: () => get<{ people: number; excluded_answer_key_holders: number }>(`/assessment-templates/audience${qs(audienceQs)}`),
   });
-  const hasAudience = d.department_ids.length + d.designation_ids.length + d.user_ids.length > 0;
-  const people = hasAudience ? audience.data?.people ?? 0 : 0;
+  const targets = { department_ids: d.department_ids, designation_ids: d.designation_ids, user_ids: d.user_ids,
+    all_employees: !!d.all_employees, exclude_user_ids: d.exclude_user_ids ?? [] };
+  const hasAudience = hasTargets(targets);
+  const personal = !!d.personal_topics;
+  const audPreview = useAudiencePreview(targets);
+  const people = hasAudience ? audPreview.data?.total ?? 0 : 0;
   const excluded = hasAudience ? audience.data?.excluded_answer_key_holders ?? 0 : 0;
   const needed = d.cfg.questions * (d.cfg.unique_papers ? Math.max(1, people) : 1);
   const audienceIds = { department_ids: d.department_ids, designation_ids: d.designation_ids, user_ids: d.user_ids };
@@ -211,7 +216,7 @@ function Builder({ templates, initial, offerResume, prefillModule = null }: {
   const roleSkills = (profile.data?.skills ?? []).filter((s) => !d.skill_ids.includes(s.id));
 
   // "Questions needed": can every person get a full paper of new questions? (debounced; automatic selection only)
-  const checkBody: PrecheckBody | null = !manual && d.skill_ids.length && d.step >= 2
+  const checkBody: PrecheckBody | null = !manual && !personal && d.skill_ids.length && d.step >= 2
     ? { template: d.template, questions: d.cfg.questions, mix: d.cfg.mix_shares, level: d.cfg.level, qtypes: d.cfg.qtypes,
         unique_papers: d.cfg.unique_papers, allow_repeats: d.cfg.allow_repeats, max_attempts: d.cfg.max_attempts,
         skill_ids: d.skill_ids, ...audienceIds } : null;
@@ -268,14 +273,17 @@ function Builder({ templates, initial, offerResume, prefillModule = null }: {
     const e: Errors = {};
     if (upTo >= 0) {
       if (!d.name.trim()) e.name = "Give the exam a name";
-      if (!d.skill_ids.length) e.skills = "Choose at least one skill (or a module with mapped skills)";
+      if (!personal && !d.skill_ids.length) e.skills = "Choose at least one skill (or a module with mapped skills), or turn on personal papers";
     }
     if (upTo >= 1) {
-      if (!hasAudience) e.people = "Choose departments, designations or people";
-      else if (audience.data && !people) e.people = "Nobody in this choice can sit the exam (no active employees, or only people who can see the answer keys)";
+      if (!hasAudience) e.people = "Choose the entire organisation, departments, designations or people";
+      else if (audPreview.data && !people) e.people = "Nobody in this choice can sit the exam (no active employees, or only people who can see the answer keys)";
     }
     if (upTo >= LAST_STEP) { // publishing / scheduling only: a draft may be saved with a shortfall
-      if (manual) {
+      if (personal) {
+        const bare = (audPreview.data?.incomplete ?? []).filter((x) => x.missing.includes("topics"));
+        if (bare.length) e.people = `${bare.length} ${bare.length === 1 ? "person has" : "people have"} no topics to be asked about. Complete the profile or leave ${bare.length === 1 ? "them" : "them"} out.`;
+      } else if (manual) {
         if (!chosen.length) e.pool = "Choose at least one question, or switch back to picking automatically";
         else if (seenCount && !d.cfg.allow_repeats) e.pool = `${seenCount} chosen question${seenCount === 1 ? " was" : "s were"} already seen by people sitting this exam. Remove ${seenCount === 1 ? "it" : "them"} or allow repeats.`;
       } else if (check.data && !check.data.ok) e.pool = check.data.message;
@@ -326,12 +334,12 @@ function Builder({ templates, initial, offerResume, prefillModule = null }: {
     setBusy(mode); setServerErr("");
     try {
       const body: any = {
-        ...cfgBody(d.cfg), template: d.template, name: d.name.trim(), skill_ids: d.skill_ids, department_ids: d.department_ids,
-        designation_ids: d.designation_ids, user_ids: d.user_ids, kind: d.kind, publish_mode: mode,
+        ...cfgBody(d.cfg), template: d.template, name: d.name.trim(), skill_ids: personal ? [] : d.skill_ids,
+        ...cleanTargets(targets), ...(personal ? { personal_topics: true, unique_papers: true } : {}), kind: d.kind, publish_mode: mode,
         recurrence: mode === "now" ? "once" : d.recurrence, reminders_minutes: d.reminders,
       };
       if (d.module_ids.length) body.module_ids = d.module_ids; // results then feed these modules' progress
-      if (manual && chosen.length) { body.question_ids = chosen; body.unique_papers = false; }
+      if (!personal && manual && chosen.length) { body.question_ids = chosen; body.unique_papers = false; }
       if (mode === "schedule") {
         body.opens_at = d.opens_at;
         if (d.recurrence === "once" && d.closes_at) body.closes_at = d.closes_at;
@@ -339,7 +347,7 @@ function Builder({ templates, initial, offerResume, prefillModule = null }: {
       }
       const r = await post<any>("/assessments/quick-create", body);
       clearLocalDraft();
-      for (const k of ["assessments", "instances", "dashboard-kpis", "upcoming-sessions"]) qc.invalidateQueries({ queryKey: [k] });
+      for (const k of ["assessments", "instances", "dashboard-kpis", "dashboard-home", "upcoming-sessions", "my-assessments"]) qc.invalidateQueries({ queryKey: [k] });
       qc.invalidateQueries({ queryKey: templatesKey });
       toast.success(mode === "now" ? `“${d.name}” is published and opening now — ${r.people} ${r.people === 1 ? "person has" : "people have"} been notified`
         : mode === "schedule" ? `“${d.name}” is scheduled` : `“${d.name}” saved as a draft`);
@@ -350,7 +358,9 @@ function Builder({ templates, initial, offerResume, prefillModule = null }: {
       const msg = (err as Error).message;
       setServerErr(msg);
       if (msg.startsWith("Questions needed") || msg.startsWith("Some chosen questions") || msg.startsWith("These questions are not approved")) {
-        setErrors({ pool: msg }); set({ step: 2 }); toTop(); qc.invalidateQueries({ queryKey: ["exam-precheck"] });
+        if (personal) { setErrors({ people: msg }); set({ step: 1 }); }
+        else { setErrors({ pool: msg }); set({ step: 2 }); }
+        toTop(); qc.invalidateQueries({ queryKey: ["exam-precheck"] }); qc.invalidateQueries({ queryKey: ["audience-preview"] });
       }
     } finally { setBusy(null); }
   }
@@ -438,6 +448,14 @@ function Builder({ templates, initial, offerResume, prefillModule = null }: {
                 </div>
               </Panel>
               <Panel title="What it covers" icon={<Layers />}>
+                <label className="mb-4 flex cursor-pointer items-start gap-3 rounded-xl border border-slate-200 bg-slate-50/60 p-3">
+                  <input type="checkbox" className="mt-0.5 h-4 w-4 accent-[var(--brand)]" checked={personal}
+                    onChange={(e) => set({ personal_topics: e.target.checked })} />
+                  <span className="text-sm"><span className="font-medium text-slate-900">Personal papers from each person's own topics</span>
+                    <span className="block text-xs text-slate-500">One examination for everyone. Each person's questions come from the skills their department and designation require and the topics in their My Expertise. Same number of questions, same marks and the same difficulty mix for all; no question is given to two people.</span></span>
+                </label>
+                {personal ? <p className="text-xs text-slate-500">Skills are taken from each person's profile, so there is nothing to choose here.</p> : null}
+                <div className={personal ? "hidden" : undefined}>
                 <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                   <div>
                     <div className="label">Module <span className="font-normal normal-case text-slate-400">(optional — loads its mapped skills)</span></div>
@@ -457,14 +475,20 @@ function Builder({ templates, initial, offerResume, prefillModule = null }: {
                     {pool.isLoading ? "Checking the question bank…" : `${available} approved question${available === 1 ? "" : "s"} found${d.cfg.qtypes.length ? " of the chosen types" : ""}; this exam needs ${needed}.`}
                   </p>
                 )}
+                </div>
               </Panel>
             </>
           )}
 
           {d.step === 1 && (
             <>
-              <Panel title="Who sits it" icon={<Users />} aside={hasAudience ? <Badge tone={people ? "teal" : "amber"}>{audience.isFetching && !audience.data ? "Counting…" : `${people} ${people === 1 ? "person" : "people"}`}</Badge> : undefined}>
-                <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+              <Panel title="Who sits it" icon={<Users />} aside={hasAudience ? <Badge tone={people ? "teal" : "amber"}>{audPreview.isFetching && !audPreview.data ? "Counting…" : `${people} ${people === 1 ? "person" : "people"}`}</Badge> : undefined}>
+                <label className="mb-3 flex cursor-pointer items-center gap-2 text-sm font-medium text-slate-900">
+                  <input type="checkbox" className="h-4 w-4 accent-[var(--brand)]" checked={!!d.all_employees}
+                    onChange={(e) => set({ all_employees: e.target.checked })} />
+                  Entire organisation <span className="font-normal text-slate-500">— everyone who can sit an examination</span>
+                </label>
+                <div className={cn("grid grid-cols-1 gap-4 md:grid-cols-3", d.all_employees && "hidden")}>
                   <div><div className="label">Departments</div>
                     <MultiPicker loading={depts.isLoading} error={depts.error} items={depts.data} value={d.department_ids} onChange={(v) => set({ department_ids: v })} getLabel={(x: any) => x.name} placeholder="Everyone in…" /></div>
                   <div><div className="label">Designations</div>
@@ -472,7 +496,18 @@ function Builder({ templates, initial, offerResume, prefillModule = null }: {
                   <div><div className="label">People</div>
                     <MultiPicker loading={emps.isLoading} error={emps.error} items={emps.data} value={d.user_ids} onChange={(v) => set({ user_ids: v })} getLabel={(e) => e.full_name} getSub={(e) => e.email} placeholder="Search people…" /></div>
                 </div>
+                {hasAudience && (
+                  <div className="mt-4"><div className="label">Leave out <span className="font-normal normal-case text-slate-400">(optional)</span></div>
+                    <MultiPicker loading={emps.isLoading} error={emps.error} items={emps.data} value={d.exclude_user_ids ?? []} onChange={(v) => set({ exclude_user_ids: v })}
+                      getLabel={(e) => e.full_name} getSub={(e) => e.email} placeholder="People who should not get this examination…" /></div>
+                )}
+                {(hasAudience || (d.exclude_user_ids?.length ?? 0) > 0) && (
+                  <button type="button" className="mt-2 text-xs font-medium text-accent-700 hover:underline"
+                    onClick={() => set({ department_ids: [], designation_ids: [], user_ids: [], all_employees: false, exclude_user_ids: [] })}>Clear selection</button>
+                )}
                 {errors.people && <p className="mt-2 text-xs font-medium text-red-600">{errors.people}</p>}
+                {hasAudience && <div className="mt-4"><AudienceBreakdown q={audPreview} personal={personal}
+                  onExclude={(id) => set({ exclude_user_ids: Array.from(new Set([...(d.exclude_user_ids ?? []), id])) })} /></div>}
                 {profile.data && (profile.data.suggested_level || roleSkills.length > 0) && (
                   <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl bg-accent-50/60 px-3 py-2 text-xs text-slate-700 animate-fade-in">
                     <Sparkles className="h-3.5 w-3.5 text-accent-700" />

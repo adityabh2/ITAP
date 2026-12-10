@@ -583,3 +583,29 @@ are not evidence of production response times; only the statement counts are rep
 | RG-03 | An administrator can approve a person whose verification e-mail never arrived, and that person can then sign in (seen failing first: 409) | PASS |
 | UI-01 | Timeline, fact chips, card highlight and the Examinations workspace: type check, 220 frontend tests, production build | PASS |
 | UI-02 | The new dashboard and Examinations page looked at in a browser (light, dark, mobile, reduced motion) | NOT TESTED (needs a signed-in session) |
+
+## One examination for many departments and people (2026-12-10)
+
+Audit findings (what existed, what was missing) and what this change adds. Tests: `backend/tests/test_campaign.py`
+(SQLite test database, real rows through the API).
+
+| ID | Check | Result |
+| --- | --- | --- |
+| CP-01 | Audience: entire organisation, several departments, added individuals and a leave-out list; each person once; inactive people never included | PASS |
+| CP-02 | Audience preview: totals, department/designation breakdown, each person's topics, incomplete profiles named with what is missing; employees cannot call it | PASS |
+| CP-03 | Personal papers (`scope: "own_topics"`): each person's questions come from department + designation skills and their own expertise topics; same count for all; no question given to two people; one examination and one session, four assignments | PASS |
+| CP-04 | A person with no topics blocks publishing, is named, and no version is created | PASS |
+| CP-05 | Too few questions for a topic blocks publishing with the exact numbers | PASS |
+| CP-06 | The assignment records department, designation and topics at assignment; a later move does not change that examination's paper or record | PASS |
+| CP-07 | Publishing twice (double click, repeated request) keeps one version and one assignment each; a real change still makes a new version | PASS |
+| CP-08 | One request from the builder creates, publishes and allocates; same difficulty mix for everyone; the left-out person gets nothing; an employee cannot read another person's paper | PASS |
+| CP-09 | The same request keeps nothing when it is blocked | PASS |
+| CP-10 | Monitoring: filter by department and designation, average and evaluated count, reminder sent once per person and not repeated within the hour | PASS |
+| CP-11 | Two administrators publishing at the same moment on PostgreSQL (the second gets a clear conflict) | NOT TESTED (handled in code; no concurrent test yet) |
+| CP-12 | Worker restart in the middle of allocation; 100-person and larger campaigns; e-mail provider failure during a campaign | NOT TESTED in this change (allocation is all-or-nothing per session and e-mail retry already has tests) |
+| CP-13 | New screens (audience breakdown, personal papers switch, monitoring filters and Remind) in a browser | NOT TESTED (needs a signed-in session) |
+| CP-14 | Mandatory "Tell us what you work on" onboarding; automatic activation policy for invited accounts; campaign state names from the brief; background allocation job with progress | NOT BUILT yet |
+
+Known limits: an expertise topic counts for questions only when a skill with the same name exists (topics have no
+questions of their own); semantic duplicate detection is the existing identity check (same root, normalised text,
+near-identical wording), not a new model-based one.

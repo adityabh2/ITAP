@@ -20,6 +20,12 @@ export type BuilderDraft = {
   department_ids: number[];
   designation_ids: number[];
   user_ids: number[];
+  /** The whole organisation (the three lists above are then ignored). */
+  all_employees?: boolean;
+  /** People left out of an otherwise matching audience. */
+  exclude_user_ids?: number[];
+  /** Each person's questions come from their own topics (department, designation, My Expertise). */
+  personal_topics?: boolean;
   cfg: Cfg;
   publish_mode: "now" | "schedule" | "draft";
   opens_at: string;

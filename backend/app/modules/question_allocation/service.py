@@ -52,6 +52,7 @@ BLOCKED_STATUS = "archived"
 RESERVED, REPLACED = "reserved", "replaced"
 # Blueprint rule scope: each employee's questions come only from their own active work modules.
 OWN_MODULES = "own_modules"
+OWN_TOPICS = "own_topics"  # each person's questions come from their department, designation and expertise topics
 
 
 # --------------------------------------------------------------------------- per-person history
@@ -102,7 +103,16 @@ def _count(rule: dict) -> int:
 
 
 def _is_own(rule: dict) -> bool:
+    """A rule whose questions depend on who the paper is for."""
+    return rule.get("scope") in (OWN_MODULES, OWN_TOPICS)
+
+
+def _is_modules(rule: dict) -> bool:
     return rule.get("scope") == OWN_MODULES
+
+
+def _is_topics(rule: dict) -> bool:
+    return rule.get("scope") == OWN_TOPICS
 
 
 def _personal(rules: list[dict]) -> bool:
@@ -120,6 +130,7 @@ class ModuleAccess(dict):
         super().__init__(data)
         self.seen = {u: s for u, s in (seen or {}).items() if s}
         self.cat = cat
+        self.topics: dict[int, set[int]] = {}  # {user id: skill ids} for own-topic rules
 
     def already_had(self, uid: int | None, q: Question) -> bool:
         got = self.seen.get(uid) if uid is not None else None
@@ -134,7 +145,8 @@ def _module_owners(db: Session, settings: dict | None = None, instance_id: int |
     """Who may be asked about each active module (own-module blueprints), and - when history exclusion is on for
     ``settings`` - what each of ``users`` already received. ``settings=None`` means no history (verification)."""
     audience: dict[int, set[int]] = {}
-    if settings is None or _personal(_rules(settings)):
+    rules = _rules(settings) if settings is not None else []
+    if settings is None or any(_is_modules(r) for r in rules):
         from ..learning_modules.learning import module_audience  # local: learning_modules imports this module
         audience = module_audience(db)
     seen: dict[int, set[int]] = {}
@@ -142,7 +154,25 @@ def _module_owners(db: Session, settings: dict | None = None, instance_id: int |
         if users is None:
             users = set().union(*audience.values()) if audience else set()
         seen = served_history(db, users, instance_id)
-    return ModuleAccess(audience, seen, catalog(db))
+    access = ModuleAccess(audience, seen, catalog(db))
+    if settings is None or any(_is_topics(r) for r in rules):
+        access.topics = _topic_access(db, instance_id, users)
+    return access
+
+
+def _topic_access(db: Session, instance_id: int | None, users) -> dict[int, set[int]]:
+    """{user id: skill ids} for own-topic rules. Inside a session the topics recorded on the assignment win, so a
+    later change of department, designation or expertise does not change that examination."""
+    from . import profile
+    recorded: dict[int, set[int]] = {}
+    if instance_id is not None:
+        for uid, ids in db.execute(select(AssessmentAssignment.user_id, AssessmentAssignment.topic_skill_ids)
+                                   .where(AssessmentAssignment.instance_id == instance_id)):
+            if ids is not None:
+                recorded[uid] = {int(i) for i in ids}
+    wanted = set(users) if users is not None else set(recorded)
+    live = profile.topic_skills(db, sorted(wanted - set(recorded)))
+    return {**live, **{u: s for u, s in recorded.items() if users is None or u in wanted}}
 
 
 def _matches(q: Question, rule: dict, uid: int | None = None, owners: dict | None = None) -> bool:
@@ -150,8 +180,11 @@ def _matches(q: Question, rule: dict, uid: int | None = None, owners: dict | Non
     for every rule (history exclusion on) it must not be a question `uid` already received."""
     if isinstance(owners, ModuleAccess) and owners.already_had(uid, q):
         return False
-    if _is_own(rule):
+    if _is_modules(rule):
         if uid is None or q.module_id is None or uid not in (owners or {}).get(q.module_id, ()):
+            return False
+    if _is_topics(rule):
+        if uid is None or q.skill_id is None or q.skill_id not in getattr(owners, "topics", {}).get(uid, ()):
             return False
     if rule.get("category_id") and q.category_id != int(rule["category_id"]):
         return False
@@ -165,7 +198,7 @@ def _matches(q: Question, rule: dict, uid: int | None = None, owners: dict | Non
 
 
 def _label(db: Session, rule: dict, who: str | None = None) -> str:
-    parts = (["Own modules"] if _is_own(rule) else []) + ([who] if who else [])
+    parts = (["Own modules"] if _is_modules(rule) else ["Own topics"] if _is_topics(rule) else []) + ([who] if who else [])
     if rule.get("skill_id"):
         s = db.get(Skill, int(rule["skill_id"]))
         parts.append(s.name if s else f"Skill #{rule['skill_id']}")
@@ -457,6 +490,8 @@ def _capacity_personal(db: Session, settings: dict, employees: int, slots: list[
         out = []
         for q in pool:
             uids = (set(owners.get(q.module_id) or ()) & people) if q.module_id else set()
+            if q.skill_id is not None and owners.topics:
+                uids |= {u for u in people if q.skill_id in owners.topics.get(u, ())}
             if any(_matches(q, r, u, owners) for r in rules for u in (uids or {None})):
                 out.append(q)
         return out
@@ -482,15 +517,27 @@ def _capacity_personal(db: Session, settings: dict, employees: int, slots: list[
         suggestions.append("Add at least one blueprint rule (skill, category and/or difficulty with a count)")
     elif not ok:
         with_modules = set().union(*owners.values()) if owners else set()
-        for uid in sorted(short_own, key=lambda u: names[u]):
+        short_modules = {x["user_id"] for x in stats if x["user_id"] in short_own and _is_modules(rules[x["rule"]])}
+        short_topics = {x["user_id"] for x in stats if x["user_id"] in short_own and _is_topics(rules[x["rule"]])}
+        for uid in sorted(short_modules, key=lambda u: names[u]):
             if uid not in with_modules:
                 suggestions.append(f"{names[uid]} has no active work modules: add and approve one")
+        for uid in sorted(short_topics, key=lambda u: names[u]):
+            if not owners.topics.get(uid):
+                suggestions.append(f"{names[uid]} has no topics to be asked about: set their designation or add "
+                                   "expertise topics, or leave them out of this examination")
         for x, row in zip(stats, rows):
             if x["have"] >= x["need"]:
                 continue
             gap = x["need"] - x["have"]
             rule = rules[x["rule"]]
-            if x["user_id"] is not None and _is_own(rule):
+            if x["user_id"] is not None and _is_topics(rule):
+                mine = owners.topics.get(x["user_id"]) or ()
+                if mine:
+                    topics = ", ".join(sorted(n for n in (getattr(db.get(Skill, s), "name", None) for s in mine) if n))
+                    diff = f"{rule['difficulty']} " if rule.get("difficulty") else ""
+                    suggestions.append(f"Add {gap} more {diff}questions on {topics} (needed for {names[x['user_id']]})")
+            elif x["user_id"] is not None and _is_own(rule):
                 diff = f"{rule['difficulty']} " if rule.get("difficulty") else ""
                 suggestions.append(f"Generate {gap} more {diff}questions for {names[x['user_id']]}'s modules")
             elif x["user_id"] is not None:
@@ -708,7 +755,7 @@ def allocate_for_attempt(db: Session, instance: AssessmentInstance, user: User, 
 def verify(db: Session, instance: AssessmentInstance) -> dict:
     settings = _version_settings(db, instance)
     rules = _rules(settings)
-    owners = _module_owners(db) if _personal(rules) else {}
+    owners = _module_owners(db, None, instance.id) if _personal(rules) else {}
     per_paper = sum(_count(r) for r in rules)
     papers: dict[tuple[int, int], list[Question]] = defaultdict(list)
     ids = Counter()

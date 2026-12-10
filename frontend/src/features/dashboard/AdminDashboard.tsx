@@ -34,6 +34,8 @@ import {
 /** GET /dashboard/home: a section the caller may not see is null. */
 type Home = { overview: OverviewData | null; analytics: Analytics | null; activity: ActivityPage | null; summary: Summary | null };
 
+const RING = 2 * Math.PI * 74;  // circumference of the average ring in the header
+
 function greeting() {
   const h = new Date().getHours();
   return h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
@@ -105,8 +107,10 @@ export default function Overview() {
   const weekday = new Date().toLocaleDateString(undefined, { weekday: "long" });
 
   return (
-    <div className="space-y-4">
-      <header className="hero animate-page-in flex flex-wrap items-center justify-between gap-6 px-6 py-6 sm:px-8 sm:py-7">
+    <div className="dash space-y-4">
+      <header className="hero flex flex-wrap items-center justify-between gap-6 px-6 py-6 sm:px-8 sm:py-7">
+        <span aria-hidden className="hero-aurora" />
+        <span aria-hidden className="hero-light" />
         <span aria-hidden className="hero-sweep" />
         <div className="min-w-0 max-w-xl">
           <span className="hero-pill">
@@ -130,11 +134,19 @@ export default function Overview() {
             </button>
           </div>
         </div>
-        <div className="text-right">
-          <div className="figure text-[52px] leading-none text-white sm:text-[64px]">
-            {heroAvg == null ? "—" : <CountUp value={heroAvg} decimals={Number.isInteger(heroAvg) ? 0 : 1} suffix="%" />}
+        <div className="flex flex-col items-center">
+          <div className="hero-ring">
+            <svg viewBox="0 0 168 168" aria-hidden>
+              <defs><linearGradient id="hero-ring-g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#9db4fa" /><stop offset="1" stopColor="#5eead4" /></linearGradient></defs>
+              <circle className="track" cx="84" cy="84" r="74" />
+              {heroAvg != null && <circle key={heroAvg} className="value" cx="84" cy="84" r="74"
+                style={{ ["--C" as any]: RING, strokeDasharray: `${(Math.max(0, Math.min(100, heroAvg)) / 100) * RING} ${RING}` }} />}
+            </svg>
+            <div className="figure text-[40px] leading-none text-white">
+              {heroAvg == null ? "—" : <CountUp value={heroAvg} decimals={Number.isInteger(heroAvg) ? 0 : 1} suffix="%" />}
+            </div>
           </div>
-          <p className="mt-1 text-[13px] text-white/70">{team ? "Team average" : "Organisation average"}</p>
+          <p className="mt-2 text-[13px] text-white/70">{team ? "Team average" : "Organisation average"}</p>
         </div>
       </header>
 

@@ -109,6 +109,12 @@ def eligible_user_ids(db: Session, targets: dict) -> set[int]:
     if targets.get("module_owners"):
         rest = {k: v for k, v in targets.items() if k != "module_owners"}
         return module_owner_ids(db) | (eligible_user_ids(db, rest) if rest else set())
+    excluded = {int(u) for u in targets.get("exclude_user_ids") or []}
+    if excluded:
+        return eligible_user_ids(db, {k: v for k, v in targets.items() if k != "exclude_user_ids"}) - excluded
+    if targets.get("all_employees"):  # the whole organisation: everyone who can sit an exam
+        return set(db.scalars(select(User.id).join(EmployeeProfile, EmployeeProfile.user_id == User.id)
+                              .where(User.status == "active")))
     dept = targets.get("department_ids") or []
     desig = targets.get("designation_ids") or []
     users = targets.get("user_ids") or []
@@ -293,13 +299,19 @@ def assign_instance(db: Session, instance: AssessmentInstance, extra_user_ids: s
     existing = set(db.scalars(existing_q))
     published = is_published(instance)
     created = 0
-    for uid in sorted(targets - existing):
+    from ..modules.question_allocation import profile  # local: question_allocation imports this module's users
+    fresh = sorted(targets - existing)
+    place = profile.placements(db, fresh)
+    topics = profile.topic_skills(db, fresh, place) if fresh else {}
+    for uid in fresh:
         asg = db.scalar(select(AssessmentAssignment).where(AssessmentAssignment.instance_id == instance.id,
                                                            AssessmentAssignment.user_id == uid))
         if asg is not None:  # re-enrolled before the session started (module resumed, person re-activated)
             asg.status = "assigned"
         else:
-            db.add(AssessmentAssignment(instance_id=instance.id, user_id=uid))
+            dep, des = place.get(uid, (None, None))
+            db.add(AssessmentAssignment(instance_id=instance.id, user_id=uid, department_id=dep, designation_id=des,
+                                        topic_skill_ids=sorted(topics.get(uid, ()))))
         created += 1
         if published:  # before publication nobody is told anything; publish_due_instances announces later
             announce(db, instance, uid)

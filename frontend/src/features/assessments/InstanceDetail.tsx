@@ -1,15 +1,15 @@
-import { useQuery } from "@tanstack/react-query";
-import { AlertTriangle, ArrowLeft, CalendarClock, CheckCircle2, Gauge, PlayCircle, UserPlus, Users, XCircle } from "lucide-react";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { AlertTriangle, ArrowLeft, BellRing, CalendarClock, Target, CheckCircle2, Gauge, PlayCircle, UserPlus, Users, XCircle } from "lucide-react";
 import { useState } from "react";
 import { PersonAvatar } from "@/features/employees/PersonAvatar";
 import { Link, useParams } from "react-router-dom";
 import {
-  Badge, Button, Card, CardHeader, ConfirmButton, Dialog, EmptyState, ErrorBox, Field, Input, KeyValue, Loading, PageHeader, StatCard, StatGrid,
-  StatusBadge, TBody, Td, Textarea, Th, THead, Table,
+  Badge, Button, Card, CardHeader, ConfirmButton, DataPagination, Dialog, EmptyState, ErrorBox, Field, Input, KeyValue, Loading, PageHeader, StatCard, StatGrid,
+  Select, StatusBadge, TBody, Td, Textarea, Th, THead, Table,
 } from "@/components/ui";
-import { get, post } from "@/services/api-client";
+import { get, post, qs } from "@/services/api-client";
 import { useAuth } from "@/contexts/AuthContext";
-import { useAction, useEmployeeOptions } from "@/hooks/useApi";
+import { useAction, useDepartments, useDesignations, useEmployeeOptions } from "@/hooks/useApi";
 import { fmtDateTime, getOrgTimezone, localInputToIso, pct, titleCase } from "@/utils";
 import { ModeBadge, MultiPicker, SUBMIT_REASONS, ServerClockNote } from "@/components/shared/assessment";
 import { LifecycleBadge } from "@/features/assessments/lifecycle";
@@ -47,6 +47,24 @@ export default function InstanceDetail() {
   const [retake, setRetake] = useState<{ asg: any; extra: string; reason: string; err?: string } | null>(null);
 
   const inv = [["instance", id], ["instances"]];
+  // Candidates: searched, filtered and paged on the server (one examination can have hundreds of people).
+  const depts = useDepartments();
+  const desigs = useDesignations();
+  const [find, setFind] = useState({ q: "", status: "", department_id: "", designation_id: "", sort: "employee" });
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(25);
+  const setFilter = (patch: Partial<typeof find>) => { setFind((x) => ({ ...x, ...patch })); setPage(1); };
+  const people = useQuery({
+    queryKey: ["instance", id, "assignments", find, page, pageSize], placeholderData: keepPreviousData,
+    queryFn: () => get<{ items: any[]; total: number }>(`/instances/${id}/assignments${qs({
+      page, page_size: pageSize, q: find.q.trim() || undefined, status: find.status || undefined,
+      department_id: find.department_id || undefined, designation_id: find.designation_id || undefined, sort: find.sort })}`),
+  });
+  const remind = useAction(() => post<{ reminded: number; already_reminded: number }>(`/instances/${id}/remind`), {
+    success: (r: any) => r.reminded ? `Reminder sent to ${r.reminded} ${r.reminded === 1 ? "person" : "people"}`
+      : r.already_reminded ? "Everyone was already reminded in the last hour" : "Nobody is waiting to sit this examination",
+    invalidate: [["notifications"]],
+  });
   const assign = useAction((ids: number[]) => post(`/instances/${id}/assign`, { user_ids: ids }), {
     success: (r: any) => `${r.assigned} employee(s) added`, invalidate: inv, onSuccess: () => { setAddOpen(false); setAddIds([]); },
   });
@@ -76,6 +94,7 @@ export default function InstanceDetail() {
   const assigned = i.assigned || 0;
   const completed = counts.completed ?? 0;
   const finishedOrMissed = completed + (counts.missed ?? 0);
+  const waiting = (counts.assigned ?? 0) + (counts.in_progress ?? 0);
 
   function submitResched() {
     if (!resched) return;
@@ -116,6 +135,11 @@ export default function InstanceDetail() {
           {canManage && i.status === "scheduled" && !hasAttempts && new Date(i.closes_at).getTime() > now && (
             <Button variant="secondary" onClick={() => setResched({ opens: isoToLocalInput(i.opens_at), closes: isoToLocalInput(i.closes_at), publish: i.publish_at ? isoToLocalInput(i.publish_at) : "" })}><CalendarClock className="h-4 w-4" /> Change date &amp; time</Button>
           )}
+          {canManage && i.status === "scheduled" && i.is_published && !closed && waiting > 0 && (
+            <ConfirmButton size="md" variant="secondary" title="Send a reminder" confirmLabel="Send reminder"
+              message={`${waiting} ${waiting === 1 ? "person has" : "people have"} not finished this examination. Each gets one notice in the portal and one e-mail. Pressing this again within the hour tells nobody twice.`}
+              onConfirm={() => remind.mutateAsync(undefined)}><BellRing className="h-4 w-4" /> Remind</ConfirmButton>
+          )}
           {canManage && i.status === "scheduled" && !i.is_published && !closed && (
             <ConfirmButton size="md" variant="secondary" title="Publish now" confirmLabel="Publish now"
               message="Assignees can see this session immediately and are notified by e-mail and in-app. Publication cannot be undone."
@@ -133,12 +157,14 @@ export default function InstanceDetail() {
           )}
         </>} />
 
-      <StatGrid className="mb-4 md:grid-cols-5">
-        <StatCard icon={<Users />} label="Assigned" value={assigned} />
+      <StatGrid className="mb-4 md:grid-cols-3 xl:grid-cols-6">
+        <StatCard icon={<Users />} label="Candidates" value={assigned} hint={counts.assigned ? `${counts.assigned} not started` : undefined} />
         <StatCard icon={<CheckCircle2 />} label="Completed" value={completed} tone="good" />
         <StatCard icon={<PlayCircle />} label="In progress" value={counts.in_progress ?? 0} />
         <StatCard icon={<AlertTriangle />} label="Missed" value={counts.missed ?? 0} tone={counts.missed ? "bad" : "default"} />
         <StatCard icon={<Gauge />} label="Participation" value={finishedOrMissed ? pct((completed / finishedOrMissed) * 100) : "—"} hint="Completed ÷ (completed + missed)" />
+        <StatCard icon={<Target />} label="Average score" value={i.average_percent == null ? "—" : pct(i.average_percent)}
+          hint={i.evaluated ? `${i.evaluated} evaluated ${i.evaluated === 1 ? "attempt" : "attempts"}` : "Nothing evaluated yet"} />
       </StatGrid>
 
       <Card className="mb-4">
@@ -160,13 +186,27 @@ export default function InstanceDetail() {
 
       <Card>
         <CardHeader title="Assignees and attempts" description="Retakes always create a new attempt; earlier attempts and their results are never modified." />
-        {!i.assignments?.length ? (
-          <EmptyState icon={<Users />} title="No one assigned" description="Assignees come from the assessment targets. You can also add people to this session directly." />
+        <div className="grid grid-cols-1 gap-2 border-b border-slate-100 p-3 md:grid-cols-5">
+          <Input className="md:col-span-2" value={find.q} onChange={(e) => setFilter({ q: e.target.value })} placeholder="Search a person" aria-label="Search candidates" />
+          <Select value={find.status} onChange={(e) => setFilter({ status: e.target.value })} aria-label="Status">
+            <option value="">Any status</option><option value="assigned">Not started</option><option value="in_progress">In progress</option>
+            <option value="completed">Completed</option><option value="missed">Missed</option><option value="cancelled">Cancelled</option>
+          </Select>
+          <Select value={find.department_id} onChange={(e) => setFilter({ department_id: e.target.value })} aria-label="Department">
+            <option value="">Any department</option>{depts.data?.map((x: any) => <option key={x.id} value={x.id}>{x.name}</option>)}
+          </Select>
+          <Select value={find.designation_id} onChange={(e) => setFilter({ designation_id: e.target.value })} aria-label="Designation">
+            <option value="">Any designation</option>{desigs.data?.map((x: any) => <option key={x.id} value={x.id}>{x.name}</option>)}
+          </Select>
+        </div>
+        {people.isLoading ? <Loading /> : people.error ? <div className="p-4"><ErrorBox error={people.error} onRetry={() => people.refetch()} /></div> : !people.data?.items.length ? (
+          <EmptyState icon={<Users />} title={assigned ? "Nobody matches" : "No one assigned"}
+            description={assigned ? "Change the search or the filters." : "Assignees come from the assessment targets. You can also add people to this session directly."} />
         ) : (
           <Table>
-            <THead><Th>Employee</Th><Th>Status</Th><Th>Attempt</Th><Th>Started</Th><Th>Submitted</Th><Th>Reason</Th><Th>Score</Th><Th>Result</Th><Th>Review</Th><Th /></THead>
+            <THead><Th>Employee</Th><Th>Department</Th><Th>Status</Th><Th>Attempt</Th><Th>Started</Th><Th>Submitted</Th><Th>Reason</Th><Th>Score</Th><Th>Result</Th><Th>Review</Th><Th /></THead>
             <TBody>
-              {i.assignments.map((a: any) => {
+              {people.data.items.map((a: any) => {
                 const rows = a.attempts.length ? a.attempts : [null];
                 return rows.map((t: any, k: number) => (
                   <tr key={`${a.assignment_id}-${k}`} className={k > 0 ? "border-t-0" : ""}>
@@ -177,6 +217,7 @@ export default function InstanceDetail() {
                           <div>{a.full_name}{a.extra_attempts > 0 && <div className="text-xs font-normal text-slate-500">+{a.extra_attempts} retake(s) granted</div>}</div>
                         </div>
                       </Td>
+                      <Td rowSpan={rows.length} className="text-xs"><div className="text-slate-800">{a.department ?? "—"}</div><div className="text-slate-500">{a.designation ?? ""}</div></Td>
                       <Td rowSpan={rows.length}><StatusBadge status={a.status} /></Td>
                     </>}
                     {t ? <>
@@ -202,6 +243,10 @@ export default function InstanceDetail() {
               })}
             </TBody>
           </Table>
+        )}
+        {(people.data?.total ?? 0) > 0 && (
+          <DataPagination page={page} pageSize={pageSize} total={people.data?.total ?? 0} onPage={setPage}
+            onPageSize={(n) => { setPageSize(n); setPage(1); }} noun="candidates" />
         )}
       </Card>
 

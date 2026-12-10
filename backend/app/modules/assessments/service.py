@@ -8,21 +8,23 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 
 from fastapi import HTTPException
-from sqlalchemy import func, or_, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session
 
 from ...core import clock
 from ...core.permissions import scoped_user_ids
 from ...core.security import CurrentUser
 from ...models import (QUESTION_TYPES, Assessment, AssessmentAssignment, AssessmentInstance, AssessmentSchedule, AssessmentVersion,
-                       Attempt, Department, EmployeeProfile, EvaluationResult, Organization, User)
+                       Attempt, Department, Designation, EmployeeProfile, EvaluationResult, Notification, Organization, User)
+from sqlalchemy.exc import IntegrityError
+
 from ...services import scheduler
 from ...services.audit import audit
 from ...utils import get_or_404, iso, row, rows
 from ...utils.pagination import PageParams, envelope, fetch
 from ..evaluation.service import notify_result
 from ..examinations.service import merged_settings, validate_question_pool
-from ..notifications.service import notify
+from ..notifications.service import notify, queue_email
 from ..question_allocation import service as allocation
 from .schemas import AssessmentIn, PublishNowIn, RescheduleIn, RetakeIn, ScheduleIn
 
@@ -67,13 +69,15 @@ def validate_assessment(body: AssessmentIn) -> dict:
     for rule in s.get("blueprint") or []:
         if not isinstance(rule, dict):
             raise HTTPException(422, "Blueprint rules must be objects")
-        if rule.get("scope") not in (None, "own_modules"):
+        if rule.get("scope") not in (None, "own_modules", "own_topics"):
             raise HTTPException(422, "Unknown blueprint rule scope")
         if rule.get("qtypes") is not None and (not isinstance(rule["qtypes"], list)
                                                or any(t not in QUESTION_TYPES for t in rule["qtypes"])):
             raise HTTPException(422, f"Blueprint question types must be a list of: {', '.join(QUESTION_TYPES)}")
         if rule.get("scope") == "own_modules" and s["paper_mode"] != "unique":
             raise HTTPException(422, "Own-module rules need unique papers (paper_mode \"unique\")")
+        if rule.get("scope") == "own_topics" and s["paper_mode"] != "unique":
+            raise HTTPException(422, "Own-topic rules need unique papers (paper_mode \"unique\")")
     s["recording_enabled"] = False  # no continuous audio/video recording: events and event snapshots only
     sec = s["security"]
     if not isinstance(sec.get("auto_submit"), bool):
@@ -321,6 +325,13 @@ def _check_unique_capacity(db: Session, a: Assessment) -> None:
         raise HTTPException(409, {"message": allocation.shortage_message(cap), "capacity": cap})
 
 
+def audience_preview(db: Session, targets: dict) -> dict:
+    from ..question_allocation import profile
+    ids = scheduler.eligible_user_ids(db, targets)
+    ids -= scheduler.answer_key_holders(db, ids)  # they can see the answers, so they never sit the examination
+    return profile.audience_preview(db, ids)
+
+
 def publish(db: Session, cu: CurrentUser, aid: int) -> dict:
     a = get_or_404(db, Assessment, aid, "Assessment")
     if a.is_template:
@@ -335,14 +346,26 @@ def publish(db: Session, cu: CurrentUser, aid: int) -> dict:
         db.commit()
         raise
     _record_validation(a, True, None)
-    n = (db.scalar(select(func.max(AssessmentVersion.version)).where(AssessmentVersion.assessment_id == a.id)) or 0) + 1
-    v = AssessmentVersion(assessment_id=a.id, version=n, mode=a.mode, settings=merged_settings(a.settings),
-                          targets=a.targets or {}, published_by=cu.id, published_at=clock.now())
-    db.add(v)
-    db.flush()
-    a.current_version_id, a.status = v.id, "published"
-    audit(db, cu.id, "assessment.publish", "assessment", a.id, new={"version": n, "mode": a.mode})
-    db.commit()
+    # Publishing again with nothing changed (a double click, a request sent twice) is the same publication: no new
+    # version, and the sessions below are only generated where they do not exist yet.
+    current = db.get(AssessmentVersion, a.current_version_id) if a.status == "published" and a.current_version_id else None
+    if current is not None and (current.mode, current.settings, current.targets or {}) == (
+            a.mode, merged_settings(a.settings), a.targets or {}):
+        v = current
+        db.commit()
+    else:
+        n = (db.scalar(select(func.max(AssessmentVersion.version)).where(AssessmentVersion.assessment_id == a.id)) or 0) + 1
+        v = AssessmentVersion(assessment_id=a.id, version=n, mode=a.mode, settings=merged_settings(a.settings),
+                              targets=a.targets or {}, published_by=cu.id, published_at=clock.now())
+        db.add(v)
+        try:
+            db.flush()
+        except IntegrityError:  # two administrators published at the same moment: one wins
+            db.rollback()
+            raise HTTPException(409, "This examination is being published by someone else. Reload and check it.") from None
+        a.current_version_id, a.status = v.id, "published"
+        audit(db, cu.id, "assessment.publish", "assessment", a.id, new={"version": n, "mode": a.mode})
+        db.commit()
     # Future, not-yet-open instances pick up the new version; open/closed ones keep theirs.
     for inst in db.scalars(select(AssessmentInstance).where(AssessmentInstance.assessment_id == a.id,
                                                             AssessmentInstance.opens_at > clock.now(),
@@ -624,7 +647,8 @@ def _attempt_rows(db: Session, assignment_ids: list[int]) -> dict[int, list[dict
 
 
 def list_assignments(db: Session, cu: CurrentUser, iid: int, q: str | None, status: str | None,
-                     department_id: int | None, sort: str | None, page: int | None, page_size: int | None) -> list[dict] | dict:
+                     department_id: int | None, sort: str | None, page: int | None, page_size: int | None,
+                     designation_id: int | None = None) -> list[dict] | dict:
     """People assigned to one session with their attempts and results. Scope applied before counting."""
     ensure_instance_visible(db, cu, get_or_404(db, AssessmentInstance, iid, "Instance"))
     stmt = select(AssessmentAssignment).join(User, User.id == AssessmentAssignment.user_id).where(
@@ -636,9 +660,14 @@ def list_assignments(db: Session, cu: CurrentUser, iid: int, q: str | None, stat
         stmt = stmt.where(AssessmentAssignment.status.in_(status.split(",")))
     if q and q.strip():
         stmt = stmt.where(func.lower(User.full_name).like(f"%{q.strip().lower()}%"))
+    # As recorded on the assignment; rows from before that was recorded use the person's profile now.
+    unrecorded = and_(AssessmentAssignment.department_id.is_(None), AssessmentAssignment.designation_id.is_(None))
     if department_id:
-        stmt = stmt.where(AssessmentAssignment.user_id.in_(
-            select(EmployeeProfile.user_id).where(EmployeeProfile.department_id == department_id)))
+        stmt = stmt.where(or_(AssessmentAssignment.department_id == department_id, and_(unrecorded, AssessmentAssignment.user_id.in_(
+            select(EmployeeProfile.user_id).where(EmployeeProfile.department_id == department_id)))))
+    if designation_id:
+        stmt = stmt.where(or_(AssessmentAssignment.designation_id == designation_id, and_(unrecorded, AssessmentAssignment.user_id.in_(
+            select(EmployeeProfile.user_id).where(EmployeeProfile.designation_id == designation_id)))))
     key, desc = (sort or "employee").lstrip("-"), (sort or "").startswith("-")
     sorts = {"employee": User.full_name, "status": AssessmentAssignment.status,
              "percentage": select(func.max(EvaluationResult.percentage)).join(Attempt, Attempt.id == EvaluationResult.attempt_id)
@@ -648,15 +677,61 @@ def list_assignments(db: Session, cu: CurrentUser, iid: int, q: str | None, stat
     items, total = fetch(db, stmt.order_by(col.desc() if desc else col.asc(), AssessmentAssignment.id), p)
     users = {u.id: u.full_name for u in db.scalars(select(User).where(User.id.in_([a.user_id for a in items])))} if items else {}
     attempts = _attempt_rows(db, [a.id for a in items])
+    # Department and designation as recorded on the assignment; older rows fall back to the person's profile now.
+    from ..question_allocation import profile
+    place = profile.placements(db, [a.user_id for a in items if a.department_id is None and a.designation_id is None])
+    dept_names = dict(db.execute(select(Department.id, Department.name)).all()) if items else {}
+    desig_names = dict(db.execute(select(Designation.id, Designation.name)).all()) if items else {}
+
+    def placed(a: AssessmentAssignment) -> tuple:
+        dep, des = (a.department_id, a.designation_id) if (a.department_id or a.designation_id) else place.get(a.user_id, (None, None))
+        return dept_names.get(dep), desig_names.get(des)
     out = [{"assignment_id": a.id, "user_id": a.user_id, "full_name": users.get(a.user_id), "status": a.status,
+            "department": placed(a)[0], "designation": placed(a)[1],
             "extra_attempts": a.extra_attempts, "attempts": attempts.get(a.id, [])} for a in items]
     return envelope(out, total, p) if p.paged else out
+
+
+def remind(db: Session, cu: CurrentUser, iid: int) -> dict:
+    """Remind everyone who has not finished a published, still-running session: one in-app notice and one e-mail
+    each. Pressing it again within the hour tells nobody twice. An e-mail that cannot be sent stays queued and is
+    retried by the worker; it never changes the assignments."""
+    inst = get_or_404(db, AssessmentInstance, iid, "Instance")
+    if inst.status != "scheduled":
+        raise HTTPException(409, "This session is closed or cancelled, so there is nobody to remind")
+    if not scheduler.is_published(inst):
+        raise HTTPException(409, "This session is not published yet: people have not been told about it")
+    stamp = clock.now().strftime("%Y%m%d%H")
+    sent = already = 0
+    for uid in db.scalars(select(AssessmentAssignment.user_id).where(
+            AssessmentAssignment.instance_id == iid, AssessmentAssignment.status.in_(("assigned", "in_progress")))):
+        user = db.get(User, uid)
+        if user is None or user.status != "active":
+            continue
+        key = f"nudge:{iid}:{uid}:{stamp}"
+        if db.scalar(select(Notification.id).where(Notification.dedupe_key == key)):
+            already += 1
+            continue
+        ctx, _ = scheduler._context(db, inst, user)
+        notify(db, uid, "assessment", f"Reminder: {ctx['assessment']}", f"Closes {ctx['closes_at']}",
+               link="/my/assessments", dedupe_key=key)
+        queue_email(db, "assessment_reminder", user, ctx, dedupe_key=f"email:{key}")
+        sent += 1
+    audit(db, cu.id, "instance.remind", "assessment_instance", iid, new={"reminded": sent})
+    db.commit()
+    return {"reminded": sent, "already_reminded": already}
 
 
 def instance_detail(db: Session, cu: CurrentUser, iid: int) -> dict:
     inst = get_or_404(db, AssessmentInstance, iid, "Instance")
     scope = ensure_instance_visible(db, cu, inst)
     out = inst_out(db, inst, scope=scope)
+    marks = select(func.count(EvaluationResult.id), func.avg(EvaluationResult.percentage)).join(
+        Attempt, Attempt.id == EvaluationResult.attempt_id).where(Attempt.instance_id == iid)
+    if scope is not None:
+        marks = marks.where(Attempt.user_id.in_(scope))
+    n, avg = db.execute(marks).one()
+    out["evaluated"], out["average_percent"] = n or 0, round(float(avg), 1) if avg is not None else None
     people = []
     for asg, u in db.execute(select(AssessmentAssignment, User).join(User, User.id == AssessmentAssignment.user_id)
                              .where(AssessmentAssignment.instance_id == iid).order_by(User.full_name)):

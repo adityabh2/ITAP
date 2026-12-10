@@ -50,6 +50,12 @@ def validate_pool(aid: int, cu: CurrentUser = Depends(require("assessments.manag
     return service.validate_pool(db, aid)
 
 
+@router.post("/assessments/audience-preview")
+def audience_preview(body: dict, cu: CurrentUser = Depends(require("assessments.manage")), db: Session = Depends(get_db)):
+    """Who an examination with these targets would reach: totals, breakdown, topics and incomplete profiles."""
+    return service.audience_preview(db, body.get("targets") or {})
+
+
 @router.post("/assessments/{aid}/publish", response_model=AssessmentOut)
 def publish(aid: int, cu: CurrentUser = Depends(require("assessments.manage")), db: Session = Depends(get_db)):
     return service.publish(db, cu, aid)
@@ -287,12 +293,18 @@ def instance_detail(iid: int, cu: CurrentUser = Depends(require("assessments.man
 
 @router.get("/instances/{iid}/assignments")
 def list_assignments(iid: int, q: str | None = None, status: str | None = None, department_id: int | None = None,
-                     sort: str | None = None, page: int | None = Query(None, ge=1),
+                     designation_id: int | None = None, sort: str | None = None, page: int | None = Query(None, ge=1),
                      page_size: int | None = Query(None, ge=1, le=200),
                      cu: CurrentUser = Depends(require("assessments.manage", "assessments.results")),
                      db: Session = Depends(get_db)):
     """Assigned employees with their attempts and results (scoped). `sort`: employee | status | percentage."""
-    return service.list_assignments(db, cu, iid, q, status, department_id, sort, page, page_size)
+    return service.list_assignments(db, cu, iid, q, status, department_id, sort, page, page_size, designation_id)
+
+
+@router.post("/instances/{iid}/remind")
+def remind(iid: int, cu: CurrentUser = Depends(require("assessments.manage")), db: Session = Depends(get_db)):
+    """Remind everyone in this session who has not finished it."""
+    return service.remind(db, cu, iid)
 
 
 @router.post("/instances/{iid}/assign")

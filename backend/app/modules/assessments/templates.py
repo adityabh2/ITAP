@@ -612,6 +612,9 @@ class QuickCreateIn(ConfigFields):
     department_ids: list[int] = []
     designation_ids: list[int] = []
     user_ids: list[int] = []
+    all_employees: bool = False  # the whole organisation
+    exclude_user_ids: list[int] = []  # people left out of an otherwise matching audience
+    personal_topics: bool = False  # each person's questions come from their own topics (unique papers)
     publish_mode: str | None = Field(None, pattern="^(now|schedule|draft)$")
     publish: bool = True  # older clients: False = save as draft
     opens_at: datetime | None = None  # local time in the organisation's time zone
@@ -665,10 +668,32 @@ def seen(db: Session, body: SeenIn) -> list[dict]:
 def _target_people(db: Session, body: QuickCreateIn) -> tuple[int, int]:
     """(people who will sit it, people left out because they can see the answer keys)."""
     from ...services.scheduler import answer_key_holders, eligible_user_ids  # noqa: PLC0415 (avoid a circular import)
-    ids = eligible_user_ids(db, {"department_ids": body.department_ids, "designation_ids": body.designation_ids,
-                                 "user_ids": body.user_ids})
+    ids = eligible_user_ids(db, _targets(body))
     holders = answer_key_holders(db, ids)
     return len(ids - holders), len(holders)
+
+
+def _targets(body) -> dict:
+    """The audience as stored on the examination."""
+    t = {"department_ids": body.department_ids, "designation_ids": body.designation_ids, "user_ids": body.user_ids}
+    if getattr(body, "all_employees", False):
+        t["all_employees"] = True
+    if getattr(body, "exclude_user_ids", None):
+        t["exclude_user_ids"] = list(dict.fromkeys(body.exclude_user_ids))
+    return t
+
+
+def personal_blueprint(cfg: dict, total: int) -> list[dict]:
+    """`total` questions per person from that person's own topics, split by the template's difficulty mix so every
+    paper has the same shape. The largest band takes what rounding leaves."""
+    qtypes = cfg.get("qtypes") or []
+    extra = {"qtypes": qtypes} if qtypes else {}
+    mix = {d: float((cfg.get("mix") or {}).get(d, 0) or 0) for d in DIFFICULTIES}
+    if not any(mix.values()):
+        return [{"scope": "own_topics", "count": total, **extra}]
+    counts = {d: int(mix[d] * total) for d in DIFFICULTIES}
+    counts[max(DIFFICULTIES, key=lambda d: mix[d])] += total - sum(counts.values())
+    return [{"scope": "own_topics", "difficulty": d, "count": n, **extra} for d, n in counts.items() if n > 0]
 
 
 def audience_count(db: Session, department_ids: list[int], designation_ids: list[int], user_ids: list[int]) -> dict:
@@ -740,7 +765,7 @@ def quick_create(db: Session, cu: CurrentUser, body: QuickCreateIn) -> dict:
     publish_mode = body.publish_mode or ("now" if body.publish else "draft")
     if publish_mode == "schedule" and not body.opens_at:
         raise HTTPException(422, "Choose when the exam opens")
-    if not (body.department_ids or body.designation_ids or body.user_ids):
+    if not (body.department_ids or body.designation_ids or body.user_ids or body.all_employees):
         raise HTTPException(422, "Choose who sits the exam: departments, designations or people")
     module_ids = list(dict.fromkeys(body.module_ids or []))
     if module_ids:
@@ -751,8 +776,11 @@ def quick_create(db: Session, cu: CurrentUser, body: QuickCreateIn) -> dict:
     if chosen:
         cfg["questions"], cfg["unique_papers"] = len(set(chosen)), False
     total = cfg["questions"]
-    skill_ids = list(dict.fromkeys(body.skill_ids or default_skills))
-    if not skill_ids and not chosen:
+    personal = bool(body.personal_topics) and not chosen
+    skill_ids = [] if personal else list(dict.fromkeys(body.skill_ids or default_skills))
+    if personal:
+        cfg["unique_papers"] = True  # a personal paper is by definition not shared
+    if not skill_ids and not chosen and not personal:
         raise HTTPException(422, "Choose at least one skill (this template has no default skills)")
     people, excluded = _target_people(db, body)
     if not people:
@@ -777,6 +805,20 @@ def quick_create(db: Session, cu: CurrentUser, body: QuickCreateIn) -> dict:
             check = {"ok": False, "message": e.detail}
         blueprint, notes = [], []
         skill_ids = list(dict.fromkeys(q.skill_id for q in qs if q.skill_id))
+    elif personal:
+        from ...services.scheduler import answer_key_holders, eligible_user_ids  # noqa: PLC0415
+        from ..question_allocation import service as allocation  # noqa: PLC0415
+        blueprint, notes = personal_blueprint(cfg, total), []
+        ids = eligible_user_ids(db, _targets(body))
+        ids = sorted(ids - answer_key_holders(db, ids))
+        cap = allocation.capacity_for_settings(db, {"blueprint": blueprint, "paper_mode": "unique",
+                                                    "allow_repeats": cfg["allow_repeats"],
+                                                    "max_attempts": cfg.get("max_attempts") or 1}, len(ids), ids)
+        check = {"ok": cap["ok"], **({} if cap["ok"] else {"message": allocation.shortage_message(cap), "capacity": cap})}
+        if not check["ok"] and publish_mode != "draft":
+            err = HTTPException(409, check["message"])
+            err.extra = {"capacity": cap}
+            raise err
     else:
         check = precheck(db, cfg, skill_ids, body.department_ids, body.designation_ids, body.user_ids, with_fixes=False)
         if not check["ok"] and publish_mode != "draft":
@@ -794,7 +836,8 @@ def quick_create(db: Session, cu: CurrentUser, body: QuickCreateIn) -> dict:
         "multi_select": {"mode": cfg["multi_select"], "wrong_penalty": 1},
         "security": security_settings(cfg["security"]),
         "template": {"key": t.key, "name": t.name, "version": t.version, "scope": t.scope},
-        "studio": {"skill_ids": skill_ids, "qtypes": cfg["qtypes"], "mix": cfg["mix"]},
+        "studio": {"skill_ids": skill_ids, "qtypes": cfg["qtypes"], "mix": cfg["mix"],
+                   **({"personal_topics": True} if personal else {})},
         "level": cfg["level"], "allow_repeats": cfg["allow_repeats"],
         **({"question_ids": list(dict.fromkeys(chosen))} if chosen else {}),
         **({"module_ids": module_ids} if module_ids else {}),
@@ -804,8 +847,7 @@ def quick_create(db: Session, cu: CurrentUser, body: QuickCreateIn) -> dict:
     description = cfg["instructions"].strip() or f"Created from the “{t.name}” template."
     a_in = AssessmentIn(name=body.name.strip(), description=description, kind=cfg.get("kind") or "skill",
                         mode=cfg["mode"], settings=settings,
-                        targets={"department_ids": body.department_ids, "designation_ids": body.designation_ids,
-                                 "user_ids": body.user_ids})
+                        targets=_targets(body))
     a = service.create_assessment(db, cu, a_in, audit_extra={"template": t.key, "skills": skill_ids})
     instance_id = None
     if sched is not None:

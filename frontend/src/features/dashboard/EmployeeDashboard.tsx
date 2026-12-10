@@ -87,7 +87,7 @@ export default function MyDashboard() {
   const activityItems = activity.data?.pages.flatMap((p) => p.items) ?? [];
 
   return (
-    <div className="space-y-6">
+    <div className="dash space-y-6">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="eyebrow">{greeting()}, {me?.user.full_name?.split(" ")[0] ?? ""}</p>

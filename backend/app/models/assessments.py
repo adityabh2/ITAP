@@ -119,6 +119,10 @@ class AssessmentAssignment(IdMixin, TimestampMixin, Base):
     user_id: Mapped[int] = fk("users.id", nullable=False)
     status: Mapped[str] = mapped_column(String(16), default="assigned")  # assigned|in_progress|completed|missed|cancelled
     extra_attempts: Mapped[int] = mapped_column(Integer, default=0)  # retakes granted by admin
+    # How the person stood when they were assigned (migration 0022). Later moves do not change this examination.
+    department_id: Mapped[int | None] = mapped_column(Integer)
+    designation_id: Mapped[int | None] = mapped_column(Integer)
+    topic_skill_ids: Mapped[list | None] = mapped_column(JSON)
 
 
 class Attempt(IdMixin, TimestampMixin, Base):

@@ -1,7 +1,7 @@
 /**
  * Exam Creation Home: the first thing an exam manager sees on the Examinations page. A plain workbench (steps and
- * Create exam), ways to start on the left (quick start, templates) and work in hand on the right (drafts and recent
- * exams as a timeline). It is a working page, so it does not look like the dashboard.
+ * Create exam), then full-width rows: quick start, the templates, and work in hand (drafts beside recent exams, each
+ * as a timeline). It is a working page, so it does not look like the dashboard.
  */
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowRight, Copy, FilePen, History, Layers, LibraryBig, PenSquare, Plus, Sparkles, Wand2 } from "lucide-react";
@@ -78,12 +78,12 @@ export default function ExamHome({ onShowAll }: { onShowAll: () => void }) {
         </div>
       </section>
 
-      <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
-        {/* Left: ways to start. */}
-        <div className="rise-in space-y-6 xl:col-span-2">
+      <div className="space-y-6">
+        {/* Ways to start, across the full width. */}
+        <div className="rise-in space-y-6">
           <section>
             <h2 className="mb-3 font-display text-base font-semibold text-slate-900">Quick start</h2>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
               {local ? (
                 <QuickCard icon={<FilePen />} accent="bg-amber-50 text-amber-700" title="Continue draft"
                   hint={`${local.name || "Untitled exam"} · step ${local.step + 1} of 3`} to="/admin/assess/create?resume=1" />
@@ -123,9 +123,9 @@ export default function ExamHome({ onShowAll }: { onShowAll: () => void }) {
           </section>
         </div>
 
-        {/* Right: work already in hand. */}
-        <aside id="recent-exams" className="scroll-mt-24 space-y-5">
-          <div className="card">
+        {/* Work already in hand: drafts beside recent exams. */}
+        <aside id="recent-exams" className="grid scroll-mt-24 grid-cols-1 items-start gap-5 lg:grid-cols-5">
+          <div className="card lg:col-span-2">
             <div className="flex items-center justify-between px-5 pt-4">
               <h3 className="font-display text-base font-semibold text-slate-900">Drafts</h3>
               <Link to="/admin/exams/assessments?tab=list&status=draft" className="text-xs font-medium text-accent-700 hover:underline">All drafts</Link>
@@ -149,7 +149,7 @@ export default function ExamHome({ onShowAll }: { onShowAll: () => void }) {
             <div className="h-2" />
           </div>
 
-          <div className="card">
+          <div className="card lg:col-span-3">
             <div className="flex items-center justify-between px-5 pt-4">
               <h3 className="font-display text-base font-semibold text-slate-900">Recent exams</h3>
               <button type="button" onClick={onShowAll} className="text-xs font-medium text-accent-700 hover:underline">All exams</button>
