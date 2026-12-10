@@ -573,3 +573,13 @@ second examination. The figure is the number of SQL statements for one request.
 
 The millisecond figures the measurement prints come from an in-memory SQLite database on a busy development machine and
 are not evidence of production response times; only the statement counts are reported here.
+
+## Sign-in after registering, and the new look (2026-12-10)
+
+| ID | Check | Result |
+| --- | --- | --- |
+| RG-01 | With no mail delivery configured, a registration goes straight to "waiting for approval" and no verification e-mail is queued (seen failing first) | PASS |
+| RG-02 | With mail delivery configured, the address is still verified first | PASS |
+| RG-03 | An administrator can approve a person whose verification e-mail never arrived, and that person can then sign in (seen failing first: 409) | PASS |
+| UI-01 | Timeline, fact chips, card highlight and the Examinations workspace: type check, 220 frontend tests, production build | PASS |
+| UI-02 | The new dashboard and Examinations page looked at in a browser (light, dark, mobile, reduced motion) | NOT TESTED (needs a signed-in session) |

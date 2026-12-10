@@ -77,7 +77,7 @@ export default function Assessments() {
 
   return (
     <div>
-      <PageHeader title="Assessments" description={tab === "home" ? undefined : "Assessment definitions. Publishing freezes a version; schedules generate sessions from the published version."}
+      <PageHeader title="Examinations" description={tab === "home" ? "Create, schedule and follow examinations." : "Assessment definitions. Publishing freezes a version; schedules generate sessions from the published version."}
         actions={canManage && tab !== "home" && <>
           <Button variant="secondary" onClick={() => openCreate(true)}><FileStack className="h-4 w-4" /> From a saved exam</Button>
           <Button variant="secondary" onClick={() => nav("/admin/assess/templates")}><Plus className="h-4 w-4" /> Template library</Button>

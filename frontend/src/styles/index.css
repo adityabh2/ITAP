@@ -541,6 +541,54 @@ tbody tr:hover { background-color: color-mix(in srgb, var(--brand) 5%, transpare
 ::-webkit-scrollbar-thumb:hover { background-color: color-mix(in srgb, var(--mut) 65%, transparent); }
 ::selection { background: color-mix(in srgb, var(--brand) 28%, transparent); }
 
+/* Timeline: events on a thin rail (recent activity, recent work). */
+.timeline { position: relative; padding: 6px 12px 8px; }
+.timeline-item { position: relative; display: flex; align-items: flex-start; gap: 10px; padding: 3px 0; animation: slide-in 0.4s var(--ease-standard) backwards; }
+.timeline-item:nth-child(2) { animation-delay: 0.05s; } .timeline-item:nth-child(3) { animation-delay: 0.1s; }
+.timeline-item:nth-child(4) { animation-delay: 0.15s; } .timeline-item:nth-child(5) { animation-delay: 0.2s; }
+.timeline-item:nth-child(n + 6) { animation-delay: 0.25s; }
+.timeline-item::before { content: ""; position: absolute; left: 13px; top: 34px; bottom: -6px; width: 1px; background: var(--line); }
+.timeline-item:last-child::before { display: none; }
+.timeline-node { --tl: var(--accent-indigo); position: relative; z-index: 1; display: grid; place-items: center; flex: none; width: 27px; height: 27px;
+  margin-top: 5px; border-radius: 50%; color: var(--tl); background: color-mix(in srgb, var(--tl) 13%, var(--card-solid));
+  box-shadow: 0 0 0 4px var(--card-solid); transition: transform 0.25s var(--ease-standard), background-color 0.25s; }
+.timeline-node[data-tone="teal"] { --tl: var(--accent-teal); } .timeline-node[data-tone="amber"] { --tl: var(--accent-amber); }
+.timeline-node[data-tone="red"] { --tl: var(--accent-red); } .timeline-node[data-tone="violet"] { --tl: var(--accent-violet); }
+.timeline-node[data-tone="slate"] { --tl: var(--mut); }
+.timeline-node svg { width: 13px; height: 13px; }
+.timeline-node:empty::after { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--tl); }
+.timeline-body { display: flex; align-items: flex-start; gap: 10px; flex: 1; min-width: 0; padding: 6px 8px; border-radius: 10px;
+  border: 1px solid transparent; transition: background-color 0.2s, border-color 0.2s; }
+a.timeline-body:hover { background: var(--hov); border-color: var(--line); }
+.timeline-item:hover .timeline-node { transform: scale(1.1); background: color-mix(in srgb, var(--tl) 22%, var(--card-solid)); }
+
+/* Small bordered facts shown in a row under a title. */
+.meta-chip { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border-radius: 999px; font-size: 12px; font-weight: 500;
+  color: var(--ink); background: var(--card-solid); border: 1px solid var(--line); white-space: nowrap; }
+.meta-chip svg { width: 13px; height: 13px; color: var(--mut); }
+.hero .meta-chip { color: #fff; background: rgba(255, 255, 255, 0.1); border-color: rgba(255, 255, 255, 0.2); }
+.hero .meta-chip svg { color: rgba(255, 255, 255, 0.75); }
+
+/* Cards and tiles: a thin highlight along the top edge that brightens on hover. */
+@layer components { .card { position: relative; } }
+.card::after, .kpi::after { content: ""; position: absolute; left: 14px; right: 14px; top: 0; height: 1px; pointer-events: none; opacity: 0;
+  background: linear-gradient(90deg, transparent, var(--brand-bright), transparent); transition: opacity 0.35s; }
+.card:hover::after, .kpi:hover::after { opacity: 0.9; }
+
+/* Workbench: the plain working surface at the top of the Examinations page (not a dashboard banner). */
+.workbench { position: relative; overflow: hidden; border-radius: 18px; border: 1px solid var(--line); background: var(--card-solid);
+  background-image: radial-gradient(520px 180px at 100% 0, color-mix(in srgb, var(--brand-bright) 16%, transparent), transparent 70%); }
+.stepper { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 4px; }
+.stepper li { display: inline-flex; align-items: center; gap: 8px; font-size: 12.5px; font-weight: 500; color: var(--mut); }
+.stepper li > b { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; font-size: 11px; font-weight: 600;
+  color: var(--brand); background: var(--brand-soft); border: 1px solid color-mix(in srgb, var(--brand) 22%, transparent); }
+html.dark .stepper li > b { color: #a9c1ff; background: rgba(91, 140, 255, 0.14); }
+.stepper li:not(:last-child)::after { content: ""; width: 22px; height: 1px; margin: 0 6px; background: var(--control-line); }
+.rise-in > * { animation: rise-in 0.5s var(--ease-standard) backwards; }
+.rise-in > *:nth-child(2) { animation-delay: 0.06s; } .rise-in > *:nth-child(3) { animation-delay: 0.12s; }
+.rise-in > *:nth-child(n + 4) { animation-delay: 0.18s; }
+@keyframes rise-in { from { opacity: 0; transform: translateY(10px); } }
+
 @media (prefers-reduced-motion: reduce) {
   /* Every CSS animation and transition, including Tailwind animate-* and inline SVG animations. JS-driven motion
      (CountUp, Recharts) checks the same media query itself. */

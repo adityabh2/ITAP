@@ -7,6 +7,7 @@
  * people, modules, participation, daily activity) beside recent activity, then People & skills.
  * No figure is invented: an empty series shows a plain message.
  */
+import { MetaChip, Timeline } from "@/components/shared/Timeline";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Activity, CheckCircle2, ClipboardCheck, FileSearch, RefreshCw, Target, Users } from "lucide-react";
 import { useState, type ReactNode } from "react";
@@ -114,10 +115,13 @@ export default function Overview() {
           </span>
           <p className="hero-eyebrow mt-3 text-[12px] font-semibold">{weekday} overview · {a?.scope === "team" || team ? "your team" : "organisation"}</p>
           <h1 className="mt-0.5 leading-tight text-white">{greeting()}, {me?.user.full_name?.split(" ")[0]}</h1>
-          <p className="mt-1.5 text-sm text-white/70">
-            {d ? <>{d.employees} {d.employees === 1 ? "person" : "people"} in {team ? "your team" : "your organisation"}
-              {waiting ? <> · {waiting} review{waiting === 1 ? "" : "s"} waiting</> : null} · updated {fmtDateTime(d.generated_at, { dateStyle: undefined })}</> : "Loading live figures…"}
-          </p>
+          <div className="mt-3 flex flex-wrap gap-1.5">
+            {d ? <>
+              <MetaChip icon={<Users />}>{d.employees} {d.employees === 1 ? "person" : "people"} in {team ? "your team" : "your organisation"}</MetaChip>
+              {waiting ? <MetaChip icon={<FileSearch />}>{waiting} review{waiting === 1 ? "" : "s"} waiting</MetaChip> : null}
+              <MetaChip icon={<RefreshCw />}>Updated {fmtDateTime(d.generated_at, { dateStyle: undefined })}</MetaChip>
+            </> : <MetaChip>Loading live figures…</MetaChip>}
+          </div>
           <div className="mt-4 flex flex-wrap gap-2">
             {can("assessments.manage") && <Link to="/admin/assess/create" className="hero-btn hero-btn-primary"><ClipboardCheck className="h-4 w-4" /> Create examination</Link>}
             {can("employees.manage") && <Link to="/admin/people/employees" className="hero-btn hero-btn-ghost"><Users className="h-4 w-4" /> Add employee</Link>}
@@ -189,19 +193,10 @@ export default function Overview() {
               {feed.isLoading ? <div className="p-5"><SkeletonText lines={5} /></div> : feed.error ? <div className="p-4"><ErrorBox error={feed.error} /></div> : !feed.data?.items.length ? (
                 <EmptyState title="No activity" description="Nothing happened in this period for these filters." />
               ) : (
-                <ol className="space-y-0.5 px-3 py-2">
-                  {feed.data.items.map((it) => (
-                    <li key={it.id}>
-                      <Link to={it.link ?? "#"} className="flex items-start gap-3 rounded-lg px-2 py-2 hover:bg-slate-50">
-                        <span aria-hidden className="mt-1.5 h-2 w-2 shrink-0 rounded-full" style={{ background: it.kind === "incident_note" ? "var(--accent-red)" : "var(--accent-indigo)" }} />
-                        <span className="min-w-0 flex-1">
-                          <span className="block truncate text-[13px] text-slate-800">{it.title}</span>
-                          <span className="block text-[11px] text-slate-500">{fmtDateTime(it.at)}</span>
-                        </span>
-                      </Link>
-                    </li>
-                  ))}
-                </ol>
+                <Timeline label="Recent activity" items={feed.data.items.map((it) => ({
+                  id: it.id, title: it.title, to: it.link, time: fmtDateTime(it.at),
+                  tone: it.kind === "incident_note" ? "red" as const : "indigo" as const,
+                }))} />
               )}
             </Card>
           </div>
