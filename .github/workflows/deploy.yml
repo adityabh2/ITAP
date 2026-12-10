@@ -114,6 +114,33 @@ jobs:
           exit 1
           REMOTE
 
+      # An external PostgreSQL server (e.g. RDS) starts without the application's database. Create it when it is
+      # missing; an existing database is never touched here.
+      - name: Create the database if it does not exist yet
+        run: |
+          ssh itap-server 'bash -s' <<'REMOTE'
+          set -e
+          cd ~/itap
+          val() { grep -E "^$1=" .env | tail -1 | cut -d= -f2- | tr -d '\r'; }
+          case ",$(val COMPOSE_PROFILES | tr -d '[:space:]')," in *,bundled-db,*) echo "Bundled database container creates its own database."; exit 0;; esac
+          host=$(val DB_HOST | tr -d '[:space:]'); port=$(val DB_PORT | tr -d '[:space:]'); port=${port:-5432}
+          user=$(val POSTGRES_USER | tr -d '[:space:]'); user=${user:-itap}
+          db=$(val POSTGRES_DB | tr -d '[:space:]'); db=${db:-itap}
+          echo "$db" | grep -Eq '^[A-Za-z_][A-Za-z0-9_]*$' || { echo "::error::POSTGRES_DB may only contain letters, digits and underscores"; exit 1; }
+          if docker info >/dev/null 2>&1; then D="docker"; else D="sudo docker"; fi
+          # The password goes through a private temporary file, never the command line.
+          pwfile=$(mktemp); chmod 600 "$pwfile"; trap 'rm -f "$pwfile"' EXIT
+          printf 'PGPASSWORD=%s\n' "$(val POSTGRES_PASSWORD)" > "$pwfile"
+          psql() { $D run --rm --env-file "$pwfile" -e PGCONNECT_TIMEOUT=15 postgres:16-alpine psql -v ON_ERROR_STOP=1 -h "$host" -p "$port" -U "$user" "$@"; }
+          found=$(psql -d postgres -tAc "SELECT 1 FROM pg_database WHERE datname = '$db'") || { echo "::error::Could not sign in to the database server as POSTGRES_USER. Check POSTGRES_USER and POSTGRES_PASSWORD in .env against the RDS master user."; exit 1; }
+          if [ "$found" = "1" ]; then
+            echo "Database \"$db\" exists."
+          else
+            psql -d postgres -c "CREATE DATABASE \"$db\" ENCODING 'UTF8'"
+            echo "Created database \"$db\"."
+          fi
+          REMOTE
+
       - name: Copy the code
         run: |
           rsync -az --delete \
