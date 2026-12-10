@@ -16,6 +16,12 @@ class EmployeeIn(BaseModel):
     phone: str | None = None
     roles: list[str] = ["employee"]
     send_invite: bool = True
+    # Optional: the account is active at once with this password, which the person must replace at first sign-in.
+    temp_password: str | None = Field(None, max_length=200)
+
+
+class TempPasswordIn(BaseModel):
+    temp_password: str = Field(..., max_length=200)
 
 
 class EmployeeUpdate(BaseModel):
@@ -65,6 +71,8 @@ class EmployeeOut(ApiModel):
     # invited | pending_activation | active | deactivated | pending_verification | pending_approval | rejected
     account_state: str | None = None
     invitation: dict | None = None
+    # True while a temporary password set by an administrator has not been replaced by the person yet.
+    has_temp_password: bool = False
 
 
 EmployeePage = Page[EmployeeOut]

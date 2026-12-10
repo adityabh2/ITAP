@@ -1,4 +1,4 @@
-from sqlalchemy import Index, UniqueConstraint, false
+from sqlalchemy import Text, Index, UniqueConstraint, false
 
 from .base import *  # noqa: F401,F403
 
@@ -19,6 +19,8 @@ class User(IdMixin, TimestampMixin, Base):
     # Migration 0018: the account still has the password it was created with (the seeded administrator); the
     # application asks for a new one after sign-in. Cleared whenever the person sets a password themselves.
     must_change_password: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false(), nullable=False)
+    # Set by an administrator (encrypted); cleared when the person chooses their own password. Migration 0020.
+    temp_password_encrypted: Mapped[str | None] = mapped_column(Text)
 
 
 class EmployeeProfile(IdMixin, TimestampMixin, Base):

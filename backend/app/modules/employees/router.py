@@ -9,7 +9,8 @@ from ...schemas.common import OkResponse
 from ...utils import client_ip
 from . import service
 from .deletion import delete_employee
-from .schemas import ApproveIn, EmployeeIn, EmployeeOption, EmployeeOut, EmployeePage, EmployeeUpdate, MoveIn
+from .schemas import (ApproveIn, EmployeeIn, EmployeeOption, EmployeeOut, EmployeePage, EmployeeUpdate, MoveIn,
+                      TempPasswordIn)
 
 router = APIRouter(tags=["employees"])
 
@@ -83,6 +84,20 @@ def delete_employee_route(user_id: int, request: Request, confirm_name: str = Bo
                           cu: CurrentUser = Depends(require("employees.delete")), db: Session = Depends(get_db)):
     """Delete a person: the account is closed and personal data wiped; results and history stay, anonymised."""
     return delete_employee(db, cu, user_id, confirm_name, client_ip(request))
+
+
+@router.get("/employees/{user_id}/temp-password")
+def view_temp_password(user_id: int, request: Request, cu: CurrentUser = Depends(require("employees.manage")),
+                       db: Session = Depends(get_db)):
+    """The temporary password an administrator set, while the person has not chosen their own yet (audited)."""
+    return service.view_temp_password(db, cu, user_id, client_ip(request))
+
+
+@router.post("/employees/{user_id}/temp-password", response_model=EmployeeOut)
+def set_temp_password(user_id: int, body: TempPasswordIn, request: Request,
+                      cu: CurrentUser = Depends(require("employees.manage")), db: Session = Depends(get_db)):
+    """Give the person a temporary password: they can sign in at once and must choose their own; it is e-mailed."""
+    return service.set_temp_password(db, cu, user_id, body.temp_password, client_ip(request))
 
 
 @router.post("/employees/{user_id}/{action}")

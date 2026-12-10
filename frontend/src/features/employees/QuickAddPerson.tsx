@@ -14,9 +14,11 @@ import { useAction, useDepartments, useEmployeeOptions } from "@/hooks/useApi";
 import { ORG_KEYS, useRoleOptions, useSetupStatus } from "@/features/setup/api";
 import { DesignationPicker } from "@/features/setup/DesignationPicker";
 import { duplicateField, EMAIL_RE, roleChoices } from "@/features/setup/model";
+import { passwordProblem } from "@/features/authentication/password";
+import { TempPasswordField, TempPasswordReveal } from "./TempPassword";
 
 const blank = { employee_code: "", full_name: "", email: "", department_id: null as number | null, designation_id: null as number | null,
-  joining_date: "", manager_id: null as number | null, phone: "", extra_roles: [] as string[] };
+  joining_date: "", manager_id: null as number | null, phone: "", extra_roles: [] as string[], temp_password: "" };
 
 /** `onDirtyChange` tells a surrounding dialog whether closing would lose typed details. */
 export function QuickAddPerson({ onAdded, onDirtyChange }: { onAdded?: (r: any) => void; onDirtyChange?: (dirty: boolean) => void }) {
@@ -30,6 +32,7 @@ export function QuickAddPerson({ onAdded, onDirtyChange }: { onAdded?: (r: any) 
   const [more, setMore] = useState(false);
   const [invite, setInvite] = useState<boolean | null>(null);
   const [err, setErr] = useState<Record<string, string>>({});
+  const [made, setMade] = useState<{ name: string; password: string } | null>(null);  // shown once after adding
   const depts = useDepartments();
   const people = useEmployeeOptions();
   const roles = useRoleOptions();
@@ -40,8 +43,8 @@ export function QuickAddPerson({ onAdded, onDirtyChange }: { onAdded?: (r: any) 
   const extra = roleChoices(roles.data ?? [], { canAssign: can("roles.manage"), isSuper: !!me?.roles.includes("super_admin") }).filter((r) => r.code !== "employee" && !r.disabled);
 
   const save = useAction((b: any) => post("/employees", b), {
-    success: (r: any) => `${r.full_name} added${invite ? " and invited" : ""}`, invalidate: ORG_KEYS,
-    onSuccess: (r) => { const next = { ...blank, department_id: f.department_id, designation_id: f.designation_id }; setF(next); setBase(next); setErr({}); onAdded?.(r); },
+    success: (r: any) => `${r.full_name} added${r.has_temp_password ? " with a temporary password" : invite ? " and invited" : ""}`, invalidate: ORG_KEYS,
+    onSuccess: (r: any) => { setMade(f.temp_password ? { name: r.full_name, password: f.temp_password } : null); const next = { ...blank, department_id: f.department_id, designation_id: f.designation_id }; setF(next); setBase(next); setErr({}); onAdded?.(r); },
   });
   const add = () => {
     const e: Record<string, string> = {};
@@ -50,6 +53,7 @@ export function QuickAddPerson({ onAdded, onDirtyChange }: { onAdded?: (r: any) 
     if (!EMAIL_RE.test(f.email.trim())) e.email = f.email.trim() ? "Not a valid e-mail" : "Required";
     if (!f.department_id) e.department_id = "Required";
     if (!f.designation_id) e.designation_id = "Required";
+    if (f.temp_password && passwordProblem(f.temp_password)) { e.temp_password = passwordProblem(f.temp_password)!; setMore(true); }
     setErr(e);
     if (Object.keys(e).length) {  // take the user to the first problem
       requestAnimationFrame(() => box.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus());
@@ -58,7 +62,7 @@ export function QuickAddPerson({ onAdded, onDirtyChange }: { onAdded?: (r: any) 
     save.mutate({
       employee_code: f.employee_code.trim(), full_name: f.full_name.trim(), email: f.email.trim(), department_id: f.department_id,
       designation_id: f.designation_id, joining_date: f.joining_date || null, manager_id: f.manager_id, phone: f.phone.trim() || null,
-      roles: ["employee", ...f.extra_roles], send_invite: !!invite,
+      roles: ["employee", ...f.extra_roles], send_invite: !!invite && !f.temp_password, temp_password: f.temp_password || null,
     }, {
       onError: (x) => {
         if (x instanceof ApiError && x.status === 409) {
@@ -92,16 +96,21 @@ export function QuickAddPerson({ onAdded, onDirtyChange }: { onAdded?: (r: any) 
         <div className="lg:pt-6"><Button onClick={add} loading={save.isPending}><UserPlus className="h-4 w-4" /> Add</Button></div>
       </div>
       <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500">
-        <span>Role: Employee{f.extra_roles.length ? ` + ${extra.filter((r) => f.extra_roles.includes(r.code)).map((r) => r.label).join(", ")}` : ""}. {invite ? "An invitation e-mail is sent." : emailOn ? "No invitation will be sent." : "E-mail is not configured, so no invitation is sent now; send it later from the profile."}</span>
+        <span>Role: Employee{f.extra_roles.length ? ` + ${extra.filter((r) => f.extra_roles.includes(r.code)).map((r) => r.label).join(", ")}` : ""}. {f.temp_password ? "A temporary password is set and e-mailed." : invite ? "An invitation e-mail is sent." : emailOn ? "No invitation will be sent." : "E-mail is not configured, so no invitation is sent now; send it later from the profile."}</span>
         <button type="button" className="font-semibold text-accent-700 hover:underline" aria-expanded={more} onClick={() => setMore(!more)}>{more ? "Fewer details" : "More details"}</button>
+        {!more && <button type="button" className="font-semibold text-accent-700 hover:underline" onClick={() => setMore(true)}>Set a temporary password</button>}
       </div>
+      {made && <TempPasswordReveal password={made.password} who={made.name} />}
       {more && (
         <div className="grid grid-cols-1 gap-3 rounded-control border border-slate-200 p-3 sm:grid-cols-2 lg:grid-cols-4">
           <Field label="Joining date"><Input type="date" value={f.joining_date} onChange={(e) => set({ joining_date: e.target.value })} /></Field>
           <SearchField label="Manager" options={(people.data ?? []).map((p) => ({ value: p.id, label: p.full_name, hint: p.email }))} value={f.manager_id} onChange={(v) => set({ manager_id: v })} emptyLabel="None" />
           <Field label="Phone"><Input value={f.phone} onChange={(e) => set({ phone: e.target.value })} /></Field>
           <div className="space-y-1.5 pt-1">
-            <Checkbox label="Send invitation e-mail" checked={!!invite} onChange={setInvite} />
+            <Checkbox label="Send invitation e-mail" checked={!!invite && !f.temp_password} disabled={!!f.temp_password} onChange={setInvite} />
+          </div>
+          <div className="sm:col-span-2 lg:col-span-4">
+            <TempPasswordField value={f.temp_password} onChange={(v) => set({ temp_password: v })} error={err.temp_password} />
           </div>
           {extra.length > 0 && (
             <Field label="Extra roles" className="sm:col-span-2 lg:col-span-4">

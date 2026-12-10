@@ -40,7 +40,7 @@ def setup_status(db: Session, cu: CurrentUser) -> dict:
     active_desigs = [d for d in desigs if d.is_active]
     linked = set(db.scalars(select(DesignationDepartment.designation_id)))
     people = list(db.execute(select(User, EmployeeProfile).outerjoin(EmployeeProfile, EmployeeProfile.user_id == User.id)
-                             .where(User.status.notin_(["rejected"]))))
+                             .where(User.status.notin_(["rejected", "deleted"]))))
     current = [(u, p) for u, p in people if u.status != "inactive"]
     roles = _roles_by_user(db)
     heads = {d.head_user_id for d in active_depts if d.head_user_id}
@@ -128,7 +128,7 @@ def structure(db: Session, cu: CurrentUser, include_inactive: bool = False) -> d
     scope = scoped_user_ids(db, cu, "employees.view")
     org = db.scalar(select(Organization))
     stmt = (select(User, EmployeeProfile).outerjoin(EmployeeProfile, EmployeeProfile.user_id == User.id)
-            .where(User.status.notin_(["rejected"])).order_by(User.full_name, User.id))
+            .where(User.status.notin_(["rejected", "deleted"])).order_by(User.full_name, User.id))
     if not include_inactive:
         stmt = stmt.where(User.status != "inactive")
     if scope is not None:

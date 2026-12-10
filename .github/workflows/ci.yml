@@ -1,5 +1,6 @@
 # ITAP continuous integration: runs on every push and pull request.
-# Backend: lint and the full test suite (tests create their own SQLite database; no secrets are needed).
+# Backend: lint and the full test suite (tests create their own SQLite database, plus a throwaway PostgreSQL
+# service for the tests that need the real database; no secrets are needed).
 # Frontend: type check, unit tests and a production build, which is kept as a downloadable artifact.
 name: CI
 
@@ -25,6 +26,19 @@ jobs:
     defaults:
       run:
         working-directory: backend
+    # A throwaway PostgreSQL for the few tests that need the real database (the audit log's trigger).
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: ci-throwaway
+          POSTGRES_DB: itap_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      TEST_POSTGRES_URL: postgresql+psycopg://postgres:ci-throwaway@127.0.0.1:5432/itap_test
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

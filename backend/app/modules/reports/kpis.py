@@ -68,7 +68,7 @@ def kpis(db: Session, cu: CurrentUser, month: str | None = None) -> dict:
     headcount, new, left = [], [], []
     for s, e in bounds:
         headcount.append(sum(1 for uid, u in users.items() if u.status == "active" and joined(uid) < e))
-        new.append(sum(1 for uid in users if s <= joined(uid) < e))
+        new.append(sum(1 for uid, u in users.items() if u.status != "deleted" and s <= joined(uid) < e))
         left.append(sum(1 for u in users.values() if u.status == "inactive" and s <= clock.aware(u.updated_at) < e))
 
     # Exam results in the six months (plus the last 30 days for the activity chart).

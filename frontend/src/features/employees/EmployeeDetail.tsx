@@ -16,6 +16,7 @@ import { useAction, useDepartments, useDesignations, useEmployeeOptions } from "
 import { fmtDate, fmtDateTime, titleCase } from "@/utils";
 import { InlineError, LevelSelect, num, useLevelNames } from "@/components/shared/organization";
 import { PersonAvatar } from "./PersonAvatar";
+import { TempPasswordRows } from "./TempPassword";
 import { PerformanceSection } from "./PerformanceSection";
 
 export default function EmployeeDetail() {
@@ -115,6 +116,9 @@ export default function EmployeeDetail() {
                   message={<>All of {e.full_name}'s sessions will end immediately{e.status === "active" ? " and a password reset link will be e-mailed" : ""}.</>}
                   onConfirm={() => action.mutateAsync("reset-access")}>Reset access</ConfirmButton>
               </ActionRow>
+              {["active", "invited", "pending_activation"].includes(e.status) && !self && (
+                <TempPasswordRows uid={uid} name={e.full_name} hasTemp={!!e.has_temp_password} />
+              )}
             </div>
           </Card>
         ) : <div />}

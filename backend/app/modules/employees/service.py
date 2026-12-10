@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from ...core import clock
 from ...core.permissions import ensure_can_view_user, scoped_user_ids
-from ...core.security import CurrentUser
+from ...core.security import CurrentUser, hash_password, validate_password_strength
 from ...models import (Assessment, AssessmentAssignment, Department, DepartmentMembership, Designation,
                        DesignationDepartment, DevelopmentPlan, EmployeeInvitation, EmployeeProfile, Organization, RegistrationRequest, Role,
                        User, UserRole)
@@ -137,6 +137,7 @@ def emp_out(db: Session, u: User, p: EmployeeProfile | None, lookups: dict | Non
         "joining_date": p.joining_date.isoformat() if p and p.joining_date else None,
         "phone": p.phone if p else None, "roles": sorted(roles),
         "account_state": account_state(u, inv), "invitation": invitation_out(inv),
+        "has_temp_password": bool(u.temp_password_encrypted and u.must_change_password),
     }
 
 
@@ -224,6 +225,8 @@ def create_employee(db: Session, cu: CurrentUser, body: EmployeeIn, ip: str | No
     if body.employee_code and db.scalar(select(EmployeeProfile.id).where(EmployeeProfile.employee_code == body.employee_code)):
         raise HTTPException(409, f"Employee ID {body.employee_code} is already in use")
     roles = check_roles(db, cu, list(set(body.roles) | {"employee"}))
+    if body.temp_password:
+        validate_password_strength(body.temp_password)
     org = db.scalar(select(Organization))
     u = User(organization_id=org.id, email=body.email.lower(), full_name=body.full_name.strip(), status="invited")
     db.add(u)
@@ -234,10 +237,57 @@ def create_employee(db: Session, cu: CurrentUser, body: EmployeeIn, ip: str | No
     set_placement(db, u.id, body.department_id, body.designation_id, body.manager_id, cu.id)
     for r in roles:
         db.add(UserRole(user_id=u.id, role_id=r.id))
-    if body.send_invite:
+    if body.temp_password:
+        apply_temp_password(db, u, body.temp_password)
+    elif body.send_invite:
         issue_link(db, u, "activation", cu.id)
-    audit(db, cu.id, "employee.create", "user", u.id, new=body.model_dump(mode="json"), ip=ip)
+    audit(db, cu.id, "employee.create", "user", u.id,
+          new={**body.model_dump(mode="json", exclude={"temp_password"}), "temp_password_set": bool(body.temp_password)}, ip=ip)
     return u
+
+
+def apply_temp_password(db: Session, u: User, password: str) -> None:
+    """The person can sign in with `password` now and must choose their own straight after. It is kept encrypted so
+    an administrator can look it up until then, and e-mailed to the person (encrypted in the mail queue)."""
+    from ...core.crypto import encrypt_str
+    from ..notifications.service import frontend_link, queue_email
+    enc = encrypt_str(password)
+    u.password_hash = hash_password(password)
+    u.must_change_password = True
+    u.temp_password_encrypted = enc
+    u.token_version = (u.token_version or 0) + 1  # any earlier session ends
+    if u.status in ("invited", "pending_activation"):
+        u.status = "active"
+    for inv in db.scalars(select(EmployeeInvitation).where(EmployeeInvitation.user_id == u.id,
+                                                           EmployeeInvitation.used_at.is_(None))):
+        inv.used_at = clock.now()  # an open activation link would let someone else set the password
+    queue_email(db, "temp_password", u, {"link": frontend_link("/login"), "email": u.email, "password_enc": enc},
+                dedupe_key=f"email:temp_password:{u.id}:{enc[-16:]}")
+
+
+def set_temp_password(db: Session, cu: CurrentUser, user_id: int, password: str, ip: str | None) -> dict:
+    u = get_or_404(db, User, user_id, "Employee")
+    _not_deleted(u)
+    if u.id == cu.id:
+        raise HTTPException(400, "Change your own password from your profile instead")
+    if u.status not in ("active", "invited", "pending_activation"):
+        raise HTTPException(409, "This account is not active; reactivate or approve it first")
+    validate_password_strength(password)
+    apply_temp_password(db, u, password)
+    audit(db, cu.id, "employee.temp_password_set", "user", u.id, ip=ip)
+    db.commit()
+    return emp_out(db, u, _profile(db, u.id))
+
+
+def view_temp_password(db: Session, cu: CurrentUser, user_id: int, ip: str | None) -> dict:
+    """The temporary password, only while the person has not replaced it. Every look-up is audited."""
+    from ...core.crypto import decrypt_str
+    u = get_or_404(db, User, user_id, "Employee")
+    if not (u.temp_password_encrypted and u.must_change_password):
+        raise HTTPException(404, "There is no temporary password for this person (they have chosen their own)")
+    audit(db, cu.id, "employee.temp_password_view", "user", u.id, ip=ip)
+    db.commit()
+    return {"temp_password": decrypt_str(u.temp_password_encrypted)}
 
 
 def create(db: Session, cu: CurrentUser, body: EmployeeIn, ip: str | None) -> dict:

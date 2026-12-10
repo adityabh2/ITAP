@@ -24,3 +24,17 @@ describe("passwordStrength", () => {
     expect(passwordStrength("An0therStrongOne")).toBe(4);
   });
 });
+
+import { generateTempPassword } from "./password";
+
+describe("generateTempPassword", () => {
+  it("always satisfies the password rule and differs between calls", () => {
+    const made = Array.from({ length: 200 }, generateTempPassword);
+    for (const p of made) {
+      expect(passwordProblem(p)).toBeNull();
+      expect(p).toHaveLength(14);
+      expect(p).not.toMatch(/[0O1lI]/);
+    }
+    expect(new Set(made).size).toBe(200);
+  });
+});

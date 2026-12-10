@@ -25,6 +25,11 @@ DEFAULT_TEMPLATES: dict[str, tuple[str, str, str, list[str]]] = {
     "invitation": ("Account invitation", "You're invited to ITAP",
                    "Hello {{name}},\n\nAn account has been created for you on ITAP. Set your password here (valid for 72 hours):\n{{link}}\n",
                    ["name", "link"]),
+    "temp_password": ("Account with a temporary password", "Your ITAP account",
+                      "Hello {{name}},\n\nAn account has been created for you on ITAP.\n\nSign in here: {{link}}\n"
+                      "E-mail: {{email}}\nTemporary password: {{password}}\n\n"
+                      "You will be asked to choose your own password the first time you sign in.\n",
+                      ["name", "link", "email", "password"]),
     "verify_email": ("Verify e-mail", "Verify your ITAP e-mail",
                      "Hello {{name}},\n\nConfirm your e-mail address:\n{{link}}\n", ["name", "link"]),
     "password_reset": ("Password reset", "Reset your ITAP password",
@@ -78,6 +83,18 @@ DEFAULT_TEMPLATES: dict[str, tuple[str, str, str, list[str]]] = {
 
 OLD_NAMES = ("Merit", "SkillOrbit")  # earlier product names, still found in stored templates
 _VAR = re.compile(r"{{\s*(\w+)\s*}}")
+
+
+def send_context(ctx: dict | None) -> dict:
+    """The values a template is filled with. A queued value stored encrypted under `<name>_enc` (a temporary
+    password) is decrypted here, at the moment of sending, and offered to the template as `<name>`."""
+    from ...core.crypto import decrypt_str
+    out = dict(ctx or {})
+    for k, v in (ctx or {}).items():
+        if k.endswith("_enc") and v:
+            out[k[:-4]] = decrypt_str(v)
+            del out[k]
+    return out
 
 
 def render(text: str, ctx: dict) -> str:
@@ -152,7 +169,8 @@ def process_email_queue(db: Session, limit: int = 50) -> int:
         try:
             if not tpl:
                 raise RuntimeError(f"Template {job.template_code} missing")
-            smtp.send(cfg, job.to_email, render(tpl.subject, job.context), render(tpl.body, job.context))
+            values = send_context(job.context)
+            smtp.send(cfg, job.to_email, render(tpl.subject, values), render(tpl.body, values))
             job.status = "sent"
             job.sent_at = clock.now()
             job.last_error = None

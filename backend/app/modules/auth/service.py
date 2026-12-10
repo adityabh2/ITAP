@@ -189,6 +189,7 @@ def activate(db: Session, body: ActivateIn) -> dict:
     inv.used_at = clock.now()
     user.password_hash = hash_password(body.password)
     user.must_change_password = False
+    user.temp_password_encrypted = None
     user.token_version += 1  # invalidate existing sessions
     user.email_verified = True
     if user.status == "invited":
@@ -229,6 +230,7 @@ def change_password(db: Session, cu: CurrentUser, body: ChangePasswordIn) -> dic
     validate_password_strength(body.new_password)
     cu.user.password_hash = hash_password(body.new_password)
     cu.user.must_change_password = False
+    cu.user.temp_password_encrypted = None
     cu.user.token_version += 1  # signs out every other session
     audit(db, cu.id, "auth.change_password", "user", cu.id)
     db.commit()

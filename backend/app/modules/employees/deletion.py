@@ -1,9 +1,10 @@
 """Deleting a person (records kept): the account can never sign in again and personal data is wiped, but attempts,
 answers, results, skill history and the audit trail stay, shown as "Deleted user #<id>"."""
 import hashlib
+from contextlib import contextmanager
 
 from fastapi import HTTPException
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from ...core import clock
@@ -33,6 +34,21 @@ def _scrub(values: dict | None) -> dict | None:
     return {k: ("[removed]" if k in PERSONAL_KEYS and v else v) for k, v in values.items()}
 
 
+@contextmanager
+def audit_scrub(db: Session):
+    """Inside this block, UPDATEs that change only old_values / new_values of audit rows are allowed (migration
+    0019). The changes are sent to the database before the block ends and the rule is back in force afterwards,
+    within the same transaction. Other databases have no such trigger, so nothing needs switching there."""
+    pg = db.get_bind().dialect.name == "postgresql"
+    if pg:
+        db.flush()
+        db.execute(text("SET LOCAL itap.audit_scrub = 'on'"))
+    yield
+    db.flush()
+    if pg:  # after an error the transaction is rolled back, which also clears the setting
+        db.execute(text("SET LOCAL itap.audit_scrub = 'off'"))
+
+
 def delete_employee(db: Session, cu: CurrentUser, user_id: int, confirm_name: str, ip: str | None) -> dict:
     u = get_or_404(db, User, user_id, "Employee")
     if u.id == cu.id:
@@ -53,6 +69,7 @@ def delete_employee(db: Session, cu: CurrentUser, user_id: int, confirm_name: st
     u.status = "deleted"
     u.token_version += 1  # every issued token stops working
     u.password_hash = None
+    u.temp_password_encrypted = None
     u.full_name = placeholder(u.id)
     u.email = f"deleted-{u.id}@deleted.invalid"
     u.email_verified = False
@@ -65,8 +82,9 @@ def delete_employee(db: Session, cu: CurrentUser, user_id: int, confirm_name: st
         if job.status == "queued":
             job.status = "cancelled"
         job.to_email, job.context = u.email, {}
-    for row in db.scalars(select(AuditLog).where(AuditLog.entity_type == "user", AuditLog.entity_id == str(u.id))):
-        row.old_values, row.new_values = _scrub(row.old_values), _scrub(row.new_values)
+    with audit_scrub(db):
+        for row in db.scalars(select(AuditLog).where(AuditLog.entity_type == "user", AuditLog.entity_id == str(u.id))):
+            row.old_values, row.new_values = _scrub(row.old_values), _scrub(row.new_values)
     for rep in db.scalars(select(EmployeeProfile).where(EmployeeProfile.manager_id == u.id)):
         rep.manager_id = None  # their reports no longer point at a placeholder
     for ur in db.scalars(select(UserRole).where(UserRole.user_id == u.id)):

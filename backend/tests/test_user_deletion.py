@@ -114,3 +114,27 @@ def test_deletion_cancels_queued_emails_and_scrubs_audit(f, admin, db):
     for row in db.scalars(select(AuditLog).where(AuditLog.entity_type == "user", AuditLog.entity_id == str(emp.id))):
         text = f"{row.old_values} {row.new_values}"
         assert "Gina" not in text and "gone@test.local" not in text
+
+
+DASHBOARD_PATHS = ["/organization/setup-status", "/organization/structure", "/organization/structure?include_inactive=true",
+                   "/dashboard/organization", "/dashboard/overview", "/dashboard/kpis", "/dashboard/analytics",
+                   "/dashboard/performance", "/dashboard/departments/comparison"]
+
+
+def _without_clock(v):
+    """The same payload minus the fields that only say when it was produced."""
+    if isinstance(v, dict):
+        return {k: _without_clock(x) for k, x in v.items() if k not in ("generated_at", "start", "end")}
+    return [_without_clock(x) for x in v] if isinstance(v, list) else v
+
+
+def test_a_deleted_person_is_not_counted_or_listed_on_dashboards(f, admin, db):
+    """Reported from the live site: after deleting a person the dashboard still showed them."""
+    f.user("stays@test.local", "Sam Stays")
+    before = {p: _without_clock(f.api("GET", p, admin, 200).json()) for p in DASHBOARD_PATHS}
+    emp = f.user("gone@test.local", "Gina Gone")
+    _delete(f, admin, emp)
+    for p in DASHBOARD_PATHS:
+        r = f.api("GET", p, admin, 200)
+        assert f"Deleted user #{emp.id}" not in r.text, p
+        assert _without_clock(r.json()) == before[p], p  # the same people and counts as before the person existed
