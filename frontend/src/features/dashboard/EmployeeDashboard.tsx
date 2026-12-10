@@ -13,6 +13,7 @@ import { ChartCard, DonutCard, KpiTile, MarksChart, RangeChips, SkillBars, useDa
 import { Badge, Button, Card, CardHeader, EmptyState, ErrorBox, SkeletonText } from "@/components/ui";
 import { get } from "@/services/api-client";
 import { MyProgress } from "./MyProgress";
+import { MyExpertiseCard } from "@/features/expertise/Expertise";
 import { useAuth } from "@/contexts/AuthContext";
 import { CHART_TOKENS, chartMotion } from "@/styles/tokens";
 import { cn, fmtDate, fmtDateTime } from "@/utils";
@@ -205,6 +206,8 @@ export default function MyDashboard() {
           )}
         </Card>
       </div>
+
+      <MyExpertiseCard />
 
       {(flags.data ?? []).length > 0 && (
         <Card>

@@ -4,6 +4,7 @@ import { auth, post } from "@/services/api-client";
 import { useAuth } from "@/contexts/AuthContext";
 import { useAction } from "@/hooks/useApi";
 import { fmtDate } from "@/utils";
+import { MyExpertiseCard } from "@/features/expertise/Expertise";
 
 export default function MyProfile() {
   const { me } = useAuth();
@@ -28,6 +29,7 @@ export default function MyProfile() {
           </div>
         </Card>
         <ChangePassword />
+        <MyExpertiseCard className="lg:col-span-2" />
       </div>
     </div>
   );

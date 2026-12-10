@@ -116,3 +116,19 @@ def test_analytics_scope_follows_the_permission_the_caller_holds(f, admin, db, o
 def test_analytics_target_is_never_null(f, admin):
     """Final review #8: with no results in range the target still has a value (the default pass mark)."""
     assert _an(f, admin)["target_percent"] == 70.0
+
+
+def test_employee_count_leaves_out_people_who_have_left(f, admin, db):
+    """Reported from the live site: with one working person the dashboard said "Employees 3". Deactivated, rejected
+    and deleted accounts are not current employees; an invited person who has not signed in yet still is."""
+    base = f.api("GET", "/dashboard/analytics", admin, 200).json()["kpis"]
+    left, no, gone = f.user("left@test.local", "Lee Left"), f.user("no@test.local", "Nora No"), f.user("gone@test.local", "Gina Gone")
+    invited = f.api("POST", "/employees", admin, 201, json={"full_name": "Ivy Invited", "email": "ivy@test.local"}).json()
+    f.api("POST", f"/employees/{left.id}/deactivate", admin, 200)
+    no.status = "rejected"
+    db.commit()
+    f.api("DELETE", f"/employees/{gone.id}", admin, 200, json={"confirm_name": "Gina Gone"})
+    k = f.api("GET", "/dashboard/analytics", admin, 200).json()["kpis"]
+    assert invited["status"] == "invited"
+    assert k["employees"] == base["employees"] + 1          # only the invited person was added
+    assert k["active_employees"] == base["active_employees"]  # and she is not active yet

@@ -162,7 +162,8 @@ def analytics(db: Session, cu: CurrentUser, start: str | None = None, end: str |
                         "rate": round(done * 100 / len(learners), 1)})
 
     # ------------------------------------------------------------ KPIs
-    uq = select(func.count()).select_from(User).where(User.status != "deleted")
+    # Current employees only: people who left (deactivated), were rejected or were deleted are not counted.
+    uq = select(func.count()).select_from(User).where(User.status.notin_(("deleted", "inactive", "rejected")))
     if users is not None:
         uq = uq.where(User.id.in_(users or {-1}))
     if module_learners is not None:

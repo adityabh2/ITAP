@@ -1,4 +1,5 @@
 /** The nine Assessment Studio steps. Each edits the draft; the page saves it (POST/PUT /assessments). */
+import { ExamTopics } from "@/features/expertise/Expertise";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { AlertTriangle, CheckCircle2, Lock, Plus, Search, Trash2 } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
@@ -88,6 +89,7 @@ export function AudienceStep({ d, set }: StepProps) {
           <MultiPicker loading={emps.isLoading} error={emps.error} items={emps.data} value={d.targets.user_ids} onChange={(v) => setT({ user_ids: v })} getLabel={(u) => u.full_name} getSub={(u) => u.email} placeholder="Search employees…" />
         </Field>
       </div>
+      <ExamTopics topics={d.topics ?? []} onTopics={(topics) => set({ topics })} userIds={d.targets.user_ids} onUserIds={(user_ids) => setT({ user_ids })} />
       <p className="text-xs text-slate-500">The exact number of eligible employees is shown when you validate (step 5).</p>
     </Section>
   );

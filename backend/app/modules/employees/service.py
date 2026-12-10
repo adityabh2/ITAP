@@ -15,7 +15,7 @@ from ...core.permissions import ensure_can_view_user, scoped_user_ids
 from ...core.security import CurrentUser, hash_password, validate_password_strength
 from ...models import (Assessment, AssessmentAssignment, Department, DepartmentMembership, Designation,
                        DesignationDepartment, DevelopmentPlan, EmployeeInvitation, EmployeeProfile, Organization, RegistrationRequest, Role,
-                       User, UserRole)
+                       User, UserRole, UserTopic)
 from ...schemas.common import _email
 from ...services.audit import audit
 from ...utils import get_or_404, iso, row
@@ -156,7 +156,7 @@ EMPLOYEE_SORTS = {
 def list_employees(db: Session, cu: CurrentUser, q: str | None, department_id: int | None, designation_id: int | None,
                    status: str | None, page: int, page_size: int, sort: str | None = None,
                    manager_id: int | None = None, joined_from: date | None = None,
-                   joined_to: date | None = None) -> dict:
+                   joined_to: date | None = None, topic_id: int | None = None) -> dict:
     """Always paged (standard envelope); scope is applied before counting. `sort` = name | email | status | code |
     joined | last_login | created | department | designation (prefix `-` for descending)."""
     stmt = select(User, EmployeeProfile).outerjoin(EmployeeProfile, EmployeeProfile.user_id == User.id)
@@ -181,6 +181,8 @@ def list_employees(db: Session, cu: CurrentUser, q: str | None, department_id: i
         stmt = stmt.where(EmployeeProfile.joining_date >= joined_from)
     if joined_to:
         stmt = stmt.where(EmployeeProfile.joining_date <= joined_to)
+    if topic_id:  # people who list this topic under My Expertise
+        stmt = stmt.where(User.id.in_(select(UserTopic.user_id).where(UserTopic.topic_id == topic_id)))
     p = PageParams(page, page_size, cap=MAX_PAGE_SIZE)
     total = count(db, stmt)
     lk = _lookups(db)

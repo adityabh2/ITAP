@@ -1,0 +1,209 @@
+"""My Expertise: the topics people say they work with. Services commit.
+
+A topic is a personal statement. Nothing here assigns or creates an examination, and nothing here is a verified skill:
+assessed performance comes from examination results only.
+"""
+import re
+
+from fastapi import HTTPException
+from sqlalchemy import delete, func, select
+from sqlalchemy.orm import Session
+
+from ...core.permissions import ensure_can_view_user, scoped_user_ids
+from ...core.security import CurrentUser
+from ...models import Department, DepartmentTopic, EmployeeProfile, ExpertiseTopic, User, UserTopic
+from ...services.audit import audit
+from ...utils import get_or_404
+from ..organization.listing import like
+from .schemas import MAX_NAME, AssignIn
+
+LIST = 12  # how many suggestions each group shows
+
+
+def clean(name: str) -> str:
+    return re.sub(r"\s+", " ", name or "").strip()
+
+
+def _topic_out(t: ExpertiseTopic, people: int | None = None) -> dict:
+    out = {"id": t.id, "name": t.name}
+    if people is not None:
+        out["people"] = people
+    return out
+
+
+def resolve(db: Session, names: list[str], actor_id: int | None, suggested: bool = False) -> list[ExpertiseTopic]:
+    """Topics for these names, creating the ones that do not exist yet. The same name in another case or spacing is
+    the same topic, and its first spelling is kept."""
+    out: dict[str, ExpertiseTopic] = {}
+    for raw in names:
+        name = clean(raw)
+        if not name:
+            continue
+        if len(name) > MAX_NAME:
+            raise HTTPException(422, f"A topic name can be at most {MAX_NAME} characters")
+        key = name.casefold()
+        if key in out:
+            continue
+        t = db.scalar(select(ExpertiseTopic).where(ExpertiseTopic.key == key))
+        if t is None:
+            t = ExpertiseTopic(name=name, key=key, suggested=suggested, created_by=actor_id)
+            db.add(t)
+            db.flush()
+        out[key] = t
+    return list(out.values())
+
+
+def topics_of(db: Session, user_id: int) -> dict:
+    rows = db.scalars(select(ExpertiseTopic).join(UserTopic, UserTopic.topic_id == ExpertiseTopic.id)
+                      .where(UserTopic.user_id == user_id).order_by(ExpertiseTopic.key))
+    return {"topics": [_topic_out(t) for t in rows]}
+
+
+def set_topics(db: Session, cu: CurrentUser, user_id: int, names: list[str]) -> dict:
+    """Replaces the person's list. Their own list needs no permission and no approval."""
+    u = get_or_404(db, User, user_id, "Employee")
+    if u.status == "deleted":
+        raise HTTPException(404, "Employee not found")
+    want = {t.id: t for t in resolve(db, names, cu.id)}
+    have = {ut.topic_id: ut for ut in db.scalars(select(UserTopic).where(UserTopic.user_id == user_id))}
+    for tid in set(have) - set(want):
+        db.delete(have[tid])
+    for tid in set(want) - set(have):
+        db.add(UserTopic(user_id=user_id, topic_id=tid, added_by=cu.id))
+    if user_id != cu.id and set(have) != set(want):
+        audit(db, cu.id, "employee.expertise_set", "user", user_id,
+              new={"topics": sorted(t.name for t in want.values())})
+    db.commit()
+    return topics_of(db, user_id)
+
+
+def _counts(db: Session) -> dict[int, int]:
+    return dict(db.execute(select(UserTopic.topic_id, func.count()).join(User, User.id == UserTopic.user_id)
+                           .where(User.status != "deleted").group_by(UserTopic.topic_id)).all())
+
+
+def suggestions(db: Session, cu: CurrentUser, q: str | None, user_id: int | None) -> dict:
+    """What the picker shows: popular topics, the department's, recently added ones and search results. `exact` says
+    the typed text already is a topic, so the picker offers it rather than "add as new"."""
+    target = user_id or cu.id
+    if target != cu.id:
+        ensure_can_view_user(db, cu, target)
+    counts = _counts(db)
+    topics = {t.id: t for t in db.scalars(select(ExpertiseTopic))}
+    out = lambda ids: [_topic_out(topics[i], counts.get(i, 0)) for i in ids if i in topics]  # noqa: E731
+    ranked = sorted(topics, key=lambda i: (-counts.get(i, 0), not topics[i].suggested, topics[i].key))
+    popular = [i for i in ranked if counts.get(i) or topics[i].suggested][:LIST]
+
+    dept_id = db.scalar(select(EmployeeProfile.department_id).where(EmployeeProfile.user_id == target))
+    dept: list[int] = []
+    if dept_id:
+        assigned = set(db.scalars(select(DepartmentTopic.topic_id).where(DepartmentTopic.department_id == dept_id)))
+        used = dict(db.execute(
+            select(UserTopic.topic_id, func.count()).join(EmployeeProfile, EmployeeProfile.user_id == UserTopic.user_id)
+            .join(User, User.id == UserTopic.user_id)
+            .where(EmployeeProfile.department_id == dept_id, User.status != "deleted").group_by(UserTopic.topic_id)).all())
+        dept = sorted(assigned | set(used), key=lambda i: (i not in assigned, -used.get(i, 0), topics[i].key if i in topics else ""))[:LIST]
+
+    recent: list[int] = []
+    for tid in db.scalars(select(UserTopic.topic_id).order_by(UserTopic.id.desc()).limit(200)):
+        if tid not in recent:
+            recent.append(tid)
+        if len(recent) >= LIST:
+            break
+
+    results, exact = [], False
+    text = clean(q or "")
+    if text:
+        term = like(text)
+        results = list(db.scalars(select(ExpertiseTopic.id).where(func.lower(ExpertiseTopic.name).like(term, escape="\\"))
+                                  .order_by(ExpertiseTopic.key).limit(30)))
+        results.sort(key=lambda i: (not topics[i].key.startswith(text.casefold()), -counts.get(i, 0), topics[i].key))
+        exact = any(topics[i].key == text.casefold() for i in results)
+    return {"popular": out(popular), "department": out(dept), "recent": out(recent), "results": out(results), "exact": exact}
+
+
+def assign(db: Session, cu: CurrentUser, body: AssignIn) -> dict:
+    """Adds topics to chosen people and/or everyone in a department. Never removes a topic."""
+    ids = set(body.user_ids)
+    if body.department_id:
+        get_or_404(db, Department, body.department_id, "Department")
+        ids |= set(db.scalars(select(EmployeeProfile.user_id).where(EmployeeProfile.department_id == body.department_id)))
+    ids = set(db.scalars(select(User.id).where(User.id.in_(ids or {-1}), User.status.notin_(("deleted", "rejected")))))
+    scope = scoped_user_ids(db, cu, "employees.manage")
+    if scope is not None:
+        ids &= scope
+    if not ids:
+        raise HTTPException(400, "Choose at least one employee or a department with people in it")
+    topics = resolve(db, body.topics, cu.id)
+    if not topics:
+        raise HTTPException(400, "Choose at least one topic")
+    tids = [t.id for t in topics]
+    if body.department_id:
+        have = set(db.scalars(select(DepartmentTopic.topic_id).where(DepartmentTopic.department_id == body.department_id)))
+        db.add_all(DepartmentTopic(department_id=body.department_id, topic_id=t) for t in tids if t not in have)
+    existing = set(db.execute(select(UserTopic.user_id, UserTopic.topic_id)
+                              .where(UserTopic.user_id.in_(ids), UserTopic.topic_id.in_(tids))).all())
+    new = [(u, t) for u in sorted(ids) for t in tids if (u, t) not in existing]
+    db.add_all(UserTopic(user_id=u, topic_id=t, added_by=cu.id) for u, t in new)
+    audit(db, cu.id, "expertise.assign", "expertise", None,
+          new={"topics": [t.name for t in topics], "people": len(ids), "department_id": body.department_id, "added": len(new)})
+    db.commit()
+    return {"people": len(ids), "added": len(new)}
+
+
+def catalog(db: Session) -> list[dict]:
+    counts = _counts(db)
+    return [{"id": t.id, "name": t.name, "people": counts.get(t.id, 0), "suggested": t.suggested}
+            for t in db.scalars(select(ExpertiseTopic).order_by(ExpertiseTopic.key))]
+
+
+def add_suggestion(db: Session, cu: CurrentUser, name: str) -> dict:
+    found = resolve(db, [name], cu.id, suggested=True)
+    if not found:
+        raise HTTPException(422, "Type a topic name")
+    t = found[0]
+    t.suggested = True
+    db.commit()
+    return {"id": t.id, "name": t.name, "people": _counts(db).get(t.id, 0), "suggested": True}
+
+
+def set_suggested(db: Session, cu: CurrentUser, topic_id: int, suggested: bool) -> dict:
+    t = get_or_404(db, ExpertiseTopic, topic_id, "Topic")
+    t.suggested = suggested
+    db.commit()
+    return {"id": t.id, "name": t.name, "people": _counts(db).get(t.id, 0), "suggested": t.suggested}
+
+
+def remove_topic(db: Session, cu: CurrentUser, topic_id: int) -> dict:
+    """Removes a topic from the organisation and from everyone who had it (an inappropriate or duplicate entry)."""
+    t = get_or_404(db, ExpertiseTopic, topic_id, "Topic")
+    people = _counts(db).get(t.id, 0)
+    db.execute(delete(UserTopic).where(UserTopic.topic_id == t.id))
+    db.execute(delete(DepartmentTopic).where(DepartmentTopic.topic_id == t.id))
+    audit(db, cu.id, "expertise.topic_remove", "expertise", t.id, old={"name": t.name, "people": people})
+    db.delete(t)
+    db.commit()
+    return {"ok": True}
+
+
+def people_with(db: Session, cu: CurrentUser, names: list[str]) -> list[dict]:
+    """People who list any of these topics, most matches first. For an administrator choosing whom an examination
+    suits; it assigns nothing."""
+    keys = {clean(n).casefold() for n in names if clean(n)}
+    if not keys:
+        return []
+    stmt = (select(User.id, User.full_name, ExpertiseTopic.name, EmployeeProfile.department_id)
+            .join(UserTopic, UserTopic.user_id == User.id).join(ExpertiseTopic, ExpertiseTopic.id == UserTopic.topic_id)
+            .outerjoin(EmployeeProfile, EmployeeProfile.user_id == User.id)
+            .where(ExpertiseTopic.key.in_(keys), User.status.notin_(("deleted", "inactive", "rejected"))))
+    scope = scoped_user_ids(db, cu, "employees.view")
+    if scope is not None:
+        stmt = stmt.where(User.id.in_(scope or {-1}))
+    depts = dict(db.execute(select(Department.id, Department.name)).all())
+    people: dict[int, dict] = {}
+    for uid, full_name, topic, dept in db.execute(stmt):
+        p = people.setdefault(uid, {"id": uid, "full_name": full_name, "department": depts.get(dept), "matched": []})
+        p["matched"].append(topic)
+    for p in people.values():
+        p["matched"].sort(key=str.casefold)
+    return sorted(people.values(), key=lambda p: (-len(p["matched"]), p["full_name"].casefold()))

@@ -19,6 +19,8 @@ export type Draft = {
   settings: Settings;
   /** Wizard-only choices, stored in settings.studio so a saved draft reopens where it was left. */
   focus_skill_ids: number[];
+  /** Topics this examination covers (My Expertise names). They help find relevant people; they assign nobody. */
+  topics: string[];
   module_ids: number[];
   question_mode: QuestionMode;
   question_source: QuestionSource;
@@ -63,7 +65,7 @@ export function emptyDraft(): Draft {
     id: null, name: "", description: "", kind: "weekly", department_id: null, mode: "normal",
     targets: { department_ids: [], designation_ids: [], user_ids: [] },
     settings: structuredClone(DEFAULT_SETTINGS),
-    focus_skill_ids: [], module_ids: [], question_mode: "fixed", question_source: "bank",
+    focus_skill_ids: [], topics: [], module_ids: [], question_mode: "fixed", question_source: "bank",
     reminders_text: DEFAULT_SETTINGS.reminders_minutes.join(", "),
   };
 }
@@ -80,7 +82,7 @@ export function fromServer(a: any): Draft {
       department_ids: a.targets?.department_ids ?? [], designation_ids: a.targets?.designation_ids ?? [], user_ids: a.targets?.user_ids ?? [],
     },
     settings: s,
-    focus_skill_ids: studio.focus_skill_ids ?? [], module_ids: studio.module_ids ?? [],
+    focus_skill_ids: studio.focus_skill_ids ?? [], topics: studio.topics ?? [], module_ids: studio.module_ids ?? [],
     question_mode: mode, question_source: studio.question_source ?? "bank",
     reminders_text: (s.reminders_minutes ?? []).join(", "),
   };
@@ -109,7 +111,7 @@ export function toBody(d: Draft, step?: StepKey) {
     recording_enabled: d.mode === "proctored" ? !!s.recording_enabled : false,
     timezone: s.timezone || undefined,
     studio: {
-      focus_skill_ids: d.focus_skill_ids, module_ids: d.module_ids, question_mode: d.question_mode,
+      focus_skill_ids: d.focus_skill_ids, topics: d.topics ?? [], module_ids: d.module_ids, question_mode: d.question_mode,
       question_source: d.question_source, ...(step ? { step } : {}),
     },
   };

@@ -9,3 +9,4 @@ from .performance import *  # noqa: F401,F403
 from .comms import *  # noqa: F401,F403
 from .system import *  # noqa: F401,F403
 from .learning import *  # noqa: F401,F403
+from .expertise import *  # noqa: F401,F403

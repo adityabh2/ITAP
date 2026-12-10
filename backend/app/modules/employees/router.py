@@ -19,12 +19,12 @@ router = APIRouter(tags=["employees"])
 def list_employees(q: str | None = None, department_id: int | None = None, designation_id: int | None = None,
                    status: str | None = None, page: int = Query(1, ge=1), page_size: int = Query(50, ge=1),
                    sort: str | None = None, manager_id: int | None = None, joined_from: date | None = None,
-                   joined_to: date | None = None,
+                   joined_to: date | None = None, topic_id: int | None = None,
                    cu: CurrentUser = Depends(require("employees.view")), db: Session = Depends(get_db)):
     """Paged directory within the caller's scope. `status` may be comma-separated; `sort` = name | email | status |
     code | joined | last_login | created | department | designation (prefix `-` for descending)."""
     return service.list_employees(db, cu, q, department_id, designation_id, status, page, page_size, sort,
-                                  manager_id, joined_from, joined_to)
+                                  manager_id, joined_from, joined_to, topic_id)
 
 
 @router.get("/employees/options", response_model=list[EmployeeOption])

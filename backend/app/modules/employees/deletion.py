@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from ...core import clock
 from ...core.security import CurrentUser
 from ...models import (Assessment, AssessmentInstance, AuditLog, EmailNotificationJob, EmployeeInvitation,
-                       EmployeeProfile, ModuleAssignment, Role, User, UserRole)
+                       EmployeeProfile, ModuleAssignment, Role, User, UserRole, UserTopic)
 from ...services.audit import audit
 from ...utils import get_or_404
 
@@ -87,6 +87,8 @@ def delete_employee(db: Session, cu: CurrentUser, user_id: int, confirm_name: st
             row.old_values, row.new_values = _scrub(row.old_values), _scrub(row.new_values)
     for rep in db.scalars(select(EmployeeProfile).where(EmployeeProfile.manager_id == u.id)):
         rep.manager_id = None  # their reports no longer point at a placeholder
+    for ut in db.scalars(select(UserTopic).where(UserTopic.user_id == u.id)):
+        db.delete(ut)  # their My Expertise list is personal
     for ur in db.scalars(select(UserRole).where(UserRole.user_id == u.id)):
         db.delete(ur)
     for inv in db.scalars(select(EmployeeInvitation).where(EmployeeInvitation.user_id == u.id,

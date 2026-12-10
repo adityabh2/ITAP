@@ -17,6 +17,7 @@ import { fmtDate, fmtDateTime, titleCase } from "@/utils";
 import { InlineError, LevelSelect, num, useLevelNames } from "@/components/shared/organization";
 import { PersonAvatar } from "./PersonAvatar";
 import { TempPasswordRows } from "./TempPassword";
+import { EmployeeExpertiseCard } from "@/features/expertise/Expertise";
 import { PerformanceSection } from "./PerformanceSection";
 
 export default function EmployeeDetail() {
@@ -125,6 +126,7 @@ export default function EmployeeDetail() {
       </div>
       {can("employees.delete") && !self && <DeleteUser uid={uid} name={e.full_name} />}
 
+      {e.status !== "deleted" && <EmployeeExpertiseCard uid={uid} name={e.full_name} canManage={manage} />}
       {can("roles.manage") && <RolesCard uid={uid} current={e.roles} />}
       <SkillMatrix uid={uid} canRate={can("skills.rate")} isSelf={self} />
       <Memberships uid={uid} />

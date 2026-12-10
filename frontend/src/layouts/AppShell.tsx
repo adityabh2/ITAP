@@ -10,7 +10,7 @@ import { entryVisible, MANAGE, MY, visibleTabs, type NavEntry } from "@/app/navi
 import CommandPalette from "@/components/shared/CommandPalette";
 import { Logo } from "@/components/shared/Logo";
 import ErrorBoundary from "@/components/shared/ErrorBoundary";
-import { buildNav, isMyPath } from "./navModel";
+import { buildNav } from "./navModel";
 import { Tooltip } from "@/components/ui";
 
 
@@ -46,18 +46,13 @@ function NavItem({ e, can, compact, path, nested }: { e: NavEntry; can: (...p: s
   );
 }
 
-/** Sidebar navigation: one list, then the "Me" group (an admin's own pages). The active highlight is one element
+/** Sidebar navigation: one list, then the admin's own pages under a divider. The active highlight is one element
  * that slides to the current entry. */
-function NavSection({ main, me, meOpen, can, compact }: { main: NavEntry[]; me: NavEntry[]; meOpen: boolean; can: (...p: string[]) => boolean; compact?: boolean }) {
+function NavSection({ main, me, can, compact }: { main: NavEntry[]; me: NavEntry[]; can: (...p: string[]) => boolean; compact?: boolean }) {
   const loc = useLocation();
   const box = useRef<HTMLDivElement>(null);
   const [ind, setInd] = useState<{ top: number; height: number } | null>(null);
   const [ready, setReady] = useState(false);
-  const [open, setOpen] = useState(meOpen);
-  // Open on the admin's own pages, closed elsewhere: re-evaluated on every navigation, so a hand-opened group closes
-  // again when the admin moves on to another management page.
-  useEffect(() => setOpen(meOpen), [meOpen, loc.pathname]);
-  const onMe = isMyPath(loc.pathname);
   const sig = [...main, ...me].map((e) => e.to).join("|");
 
   useLayoutEffect(() => {
@@ -74,29 +69,12 @@ function NavSection({ main, me, meOpen, can, compact }: { main: NavEntry[]; me: 
     measure();
     const t = window.setTimeout(measure, 320);  // again once the collapse animation settles
     return () => window.clearTimeout(t);
-  }, [loc.pathname, compact, sig, open]);
+  }, [loc.pathname, compact, sig]);
   useEffect(() => {
     if (ind && !ready) { const r = requestAnimationFrame(() => setReady(true)); return () => cancelAnimationFrame(r); }
   }, [ind, ready]);
 
   if (!main.length && !me.length) return null;
-  const meHeader = compact ? (
-    <Tooltip content="Me" side="right">
-      <NavLink to="/my" aria-label="Me — your own exams and results" data-active={onMe ? "true" : undefined} aria-current={onMe ? "page" : undefined}
-        className={cn("relative flex h-9 items-center gap-3 rounded-md px-[15px] transition-colors duration-150", onMe ? "text-white" : "text-slate-400 hover:bg-white/[.04] hover:text-slate-100")}>
-        <User aria-hidden className={cn("h-[17px] w-[17px] shrink-0", onMe ? "text-accent-300" : "text-slate-500")} />
-      </NavLink>
-    </Tooltip>
-  ) : (
-    <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-controls="nav-me"
-      data-active={onMe && !open ? "true" : undefined}
-      className={cn("relative flex h-9 w-full items-center gap-3 rounded-md px-[15px] text-[13.5px] font-medium transition-colors duration-150",
-        onMe ? "text-white" : "text-slate-400 hover:bg-white/[.04] hover:text-slate-100")}>
-      <User aria-hidden className={cn("h-[17px] w-[17px] shrink-0", onMe ? "text-accent-300" : "text-slate-500")} />
-      <span className="flex-1 truncate text-left">Me</span>
-      <ChevronRight aria-hidden className={cn("h-3.5 w-3.5 shrink-0 text-slate-500 transition-transform duration-200", open && "rotate-90")} />
-    </button>
-  );
   return (
     <div ref={box} className="relative px-3">
       {ind && (
@@ -110,12 +88,10 @@ function NavSection({ main, me, meOpen, can, compact }: { main: NavEntry[]; me: 
       </div>
       {me.length > 0 && (
         <div className="mt-3 border-t border-white/[.07] pt-3">
-          {meHeader}
-          {!compact && open && (
-            <div id="nav-me" role="group" aria-label="Me" className="mt-0.5 space-y-0.5 animate-fade">
-              {me.map((e) => <NavItem key={e.to} e={e} can={can} path={loc.pathname} nested />)}
-            </div>
-          )}
+          {/* The administrator's own pages, listed directly (no "Me" group to open first). */}
+          <div role="group" aria-label="Your own pages" className="space-y-0.5">
+            {me.map((e) => <NavItem key={e.to} e={e.to === "/my" ? { ...e, label: "My Dashboard" } : e} can={can} compact={compact} path={loc.pathname} />)}
+          </div>
         </div>
       )}
     </div>
@@ -186,7 +162,7 @@ export default function AppShell({ groups, mySpace, children }: { groups: NavGro
         </div>
       )}
       <nav className={cn("flex-1 overflow-y-auto overflow-x-hidden pb-4", (compact || !me?.organization?.name) && "pt-4")} aria-label="Main">
-        <NavSection main={model.main} me={model.me} meOpen={model.meOpen} can={can} compact={compact} />
+        <NavSection main={model.main} me={model.me} can={can} compact={compact} />
       </nav>
       <div className="border-t border-white/[.06] p-3">
         {compact ? (

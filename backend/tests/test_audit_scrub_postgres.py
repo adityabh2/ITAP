@@ -113,3 +113,21 @@ def test_deleting_a_person_works_on_postgresql(pg):
     rows = list(pg.scalars(select(AuditLog).where(AuditLog.entity_type == "user", AuditLog.entity_id == str(emp.id))))
     assert {r.action for r in rows} == {"employee.create", "employee.delete"}
     assert all("Gina" not in f"{r.old_values} {r.new_values}" and "@pg.test" not in f"{r.old_values} {r.new_values}" for r in rows)
+
+
+def test_expertise_tables_exist_after_the_migrations_and_keep_a_topic_unique(pg):
+    """Migration 0021 on PostgreSQL: the topic tables are there and the same topic cannot be stored twice."""
+    import uuid
+
+    from sqlalchemy.exc import IntegrityError
+
+    from app.models import ExpertiseTopic
+    key = f"topic-{uuid.uuid4().hex[:8]}"
+    pg.add(ExpertiseTopic(name=key.upper(), key=key))
+    pg.flush()
+    assert pg.execute(text("SELECT suggested FROM expertise_topics WHERE key = :k"), {"k": key}).scalar_one() is False
+    for table in ("user_topics", "department_topics"):
+        assert pg.execute(text(f"SELECT count(*) FROM {table}")).scalar_one() >= 0
+    pg.add(ExpertiseTopic(name=key, key=key))
+    with pytest.raises(IntegrityError):
+        pg.flush()

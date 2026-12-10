@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { AssignTopicsButton, TopicCatalogButton, TopicFilter } from "@/features/expertise/Expertise";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Network, Search, SearchX, Upload, UserPlus, Users } from "lucide-react";
@@ -30,6 +31,8 @@ export default function Employees() {
       <PageHeader title="Employees" description="Everyone in your organisation. Click a row to open the profile."
         actions={<>
           {manage && <Button onClick={() => setAdding(true)}><UserPlus className="h-4 w-4" /> Add employee</Button>}
+          {manage && <AssignTopicsButton />}
+          {manage && <TopicCatalogButton />}
           {manage && <Button variant="ghost" onClick={() => setParams({ tab: "import" }, { replace: true })}><Upload className="h-4 w-4" /> Bulk import</Button>}
           <Button variant="ghost" asChild><Link to="/admin/people/structure"><Network className="h-4 w-4" /> Structure</Link></Button>
         </>} />
@@ -54,7 +57,7 @@ export default function Employees() {
 
 // ---------------------------------------------------------------- list
 
-const EMP_FILTERS = ["q", "department_id", "designation_id"];
+const EMP_FILTERS = ["q", "department_id", "designation_id", "topic_id"];
 
 export function EmployeeList({ onAdd }: { onAdd?: () => void }) {
   const lp = useListParams();
@@ -86,6 +89,7 @@ export function EmployeeList({ onAdd }: { onAdd?: () => void }) {
           <option value="">All designations</option>
           {desigs.data?.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
         </Select>
+        <TopicFilter value={lp.get("topic_id")} onChange={(v) => lp.set({ topic_id: v })} />
         {filtered && <Button variant="ghost" size="sm" onClick={clear}>Clear</Button>}
       </div>
       {q.isLoading ? <Loading /> : q.error ? <div className="p-4"><ErrorBox error={q.error} onRetry={() => q.refetch()} /></div> : !q.data?.items?.length ? (
