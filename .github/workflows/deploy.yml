@@ -100,12 +100,18 @@ jobs:
           host=$(val DB_HOST); port=$(val DB_PORT); port=${port:-5432}
           [ -n "$host" ] && [ "$host" != "db" ] || { echo "::error::.env has no bundled database (COMPOSE_PROFILES) and no external DB_HOST. Set one of them."; exit 1; }
           getent hosts "$host" >/dev/null || { echo "::error::The server cannot resolve the database host name in DB_HOST. Check it for typos."; exit 1; }
-          if timeout 10 bash -c "exec 3<>/dev/tcp/$host/$port" 2>/dev/null; then
-            echo "Database port $port is reachable."
-          else
-            echo "::error::The server cannot reach the database on port $port (connection timed out). This is a network setting in AWS, not a code problem: in the RDS instance's security group add an inbound rule 'PostgreSQL, TCP $port' whose source is this EC2 server's security group (or its private IP). The RDS instance must be in the same VPC as the server, or be publicly accessible."
-            exit 1
-          fi
+          # Shown so a wrong value in .env is easy to spot (compare with the endpoint in the RDS console).
+          echo "Testing DB_HOST=$host (resolves to $(getent hosts "$host" | awk '{print $1}' | head -1)) DB_PORT=$port from $(hostname)"
+          try() {
+            if command -v nc >/dev/null 2>&1; then nc -z -w 8 "$host" "$port" 2>&1; else timeout 8 bash -c "exec 3<>/dev/tcp/$host/$port" 2>&1; fi
+          }
+          for i in 1 2 3; do
+            if out=$(try); then echo "Database port $port is reachable."; exit 0; fi
+            echo "Attempt $i failed: ${out:-no answer}"
+            sleep 3
+          done
+          echo "::error::The server cannot reach DB_HOST on port $port. Compare the DB_HOST and DB_PORT printed above with the RDS endpoint. If they are right, this is an AWS network setting: in the RDS security group add an inbound rule 'PostgreSQL, TCP $port' whose source is this EC2 server's security group (or its private IP)."
+          exit 1
           REMOTE
 
       - name: Copy the code
