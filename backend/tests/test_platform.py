@@ -244,6 +244,9 @@ def test_only_super_admin_grants_super_admin(f, admin, org):
 
 def test_self_registration_flow(f, admin, org, client, db):
     f.api("PUT", "/organization/settings", admin, 200, json={"require_registration_code": True, "registration_code": "ORBIT-26"})
+    from app.models import EmailProviderSettings  # e-mail verification is only asked for when mail can be sent
+    db.add(EmailProviderSettings(host="smtp.test.local", port=587, sender_email="itap@test.local", is_enabled=True))
+    db.commit()
     body = {"full_name": "New Person", "email": "new@test.local", "password": PASSWORD, "department_id": org["qa"]["id"]}
     assert client.post("/api/auth/register", json={**body, "registration_code": "wrong"}).status_code == 403
     assert client.post("/api/auth/register", json={**body, "registration_code": "ORBIT-26", "password": "weak"}).status_code == 422

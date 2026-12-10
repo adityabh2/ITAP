@@ -481,7 +481,9 @@ def summary(db: Session, cu: CurrentUser, *, start=None, end=None, department_id
         raise HTTPException(422, "start must be on or before end")
     days = (e - s).days + 1
     ps, pe = s - timedelta(days=days), s - timedelta(days=1)
-    everyone = people_for(db, cu, department_id, user_id=user_id, active_only=False)
+    # Current employees only: people who left (deactivated), were rejected or were deleted are not counted.
+    everyone = {i: p for i, p in people_for(db, cu, department_id, user_id=user_id, active_only=False).items()
+                if p["status"] not in ("inactive", "rejected", "deleted")}
     people = {i: p for i, p in everyone.items() if p["status"] == "active"}
     recs = records(db, list(people), module_id, assessment_id)
     flat = [r for rs in recs.values() for r in rs]

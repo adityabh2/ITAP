@@ -544,3 +544,32 @@ The green theme above was replaced the same day by the owner's reference design:
 | GM-05 | Full backend suite | PASS | 591 passed, 0 failed, 1 skipped (counted from `docs/qa-evidence/backend-full-2026-12-10.log`; the log has no summary line); ruff clean |
 | GM-06 | Frontend type check, tests, build | PASS | tsc clean; 213/213; `frontend/dist` rebuilt |
 | GM-07 | Screens in the browser after this change | NOT TESTED | The preview signed itself out after inactivity; nobody signed in again |
+
+## Dashboard speed and layout (2026-12-10)
+
+Measured by `backend/tests/test_dashboard_queries.py` (SQLite test database; `DASHBOARD_QUERY_REPORT=1` prints the
+table). Each endpoint is called with a small organisation (5 people, 1 examination) and again after 9 more people sat a
+second examination. The figure is the number of SQL statements for one request.
+
+| Endpoint | Before: small → larger | After: small → larger |
+| --- | --- | --- |
+| `GET /dashboard/overview` | 168 → 314 | 31 → 33 |
+| `GET /my/assessments` | 8 → 12 | 8 → 8 |
+| `GET /dashboard/analytics` | 18 → 18 | unchanged |
+| `GET /dashboard/activity` | 16 → 16 | unchanged |
+| `GET /performance-centre/summary` | 11 → 11 | unchanged |
+| `GET /dashboard/home` (new: the four above in one request) | not available | 65 → 67 |
+| `GET /my/performance/*`, `/my/flags`, `/my/activity`, `/dashboard/me/progress` | 5 to 23 each, not growing | unchanged |
+
+| ID | Check | Result |
+| --- | --- | --- |
+| DS-01 | The admin overview no longer runs a skill matrix per person; skill gaps for everyone match the per-person matrix exactly (department, designation, individual requirement, inactive skill) | PASS |
+| DS-02 | No dashboard endpoint runs more statements when the organisation grows (allowance: 3) | PASS |
+| DS-03 | `GET /dashboard/home` returns exactly what the four separate requests return; an employee gets 403; a department head gets their team | PASS |
+| DS-04 | The "Employees" tile (`/performance-centre/summary`) leaves out deactivated, rejected and deleted accounts (seen failing first: 5 instead of 2) | PASS |
+| DS-05 | Admin dashboard first screen: 4 data requests became 1 (the filter option lists and the setup status are unchanged) | PASS (code and type check; not watched in a browser) |
+| DS-06 | Response times, Core Web Vitals (LCP, INP, CLS), PostgreSQL query plans, large data volume and concurrent users | NOT TESTED |
+| DS-07 | New admin and employee dashboard layouts looked at in a browser, desktop and mobile | NOT TESTED (needs a signed-in session) |
+
+The millisecond figures the measurement prints come from an in-memory SQLite database on a busy development machine and
+are not evidence of production response times; only the statement counts are reported here.

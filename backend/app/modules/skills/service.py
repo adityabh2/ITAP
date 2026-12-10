@@ -49,6 +49,51 @@ def required_skills(db: Session, user_id: int) -> dict[int, dict]:
     return {k: v for k, v in out.items() if k in active}
 
 
+def skill_gaps_for(db: Session, user_ids: list[int]) -> dict[int, list[dict]]:
+    """{user_id: [{skill_id, skill, required_level, gap}]} for every required skill a person is below, by skill name.
+    The same answer as the rows of `skill_matrix` with a required level and a gap, for many people in a fixed number
+    of statements (dashboards read it for everyone in scope)."""
+    if not user_ids:
+        return {}
+    ids = list(user_ids)
+    chunks = [ids[i:i + 900] for i in range(0, len(ids), 900)]
+    place: dict[int, tuple[int | None, int | None]] = {}
+    for c in chunks:
+        for uid, dep, des in db.execute(select(EmployeeProfile.user_id, EmployeeProfile.department_id,
+                                               EmployeeProfile.designation_id).where(EmployeeProfile.user_id.in_(c))):
+            place[uid] = (dep, des)
+    by_dept: dict[int, dict[int, int]] = {}
+    for dc in db.scalars(select(DepartmentCompetency)):
+        by_dept.setdefault(dc.department_id, {})[dc.skill_id] = dc.required_level
+    by_desig: dict[int, dict[int, int]] = {}
+    for dc in db.scalars(select(DesignationCompetency)):
+        by_desig.setdefault(dc.designation_id, {})[dc.skill_id] = dc.required_level
+    override: dict[int, dict[int, int]] = {}
+    current: dict[tuple[int, int], int | None] = {}
+    for c in chunks:
+        for uid, sid, req, cur in db.execute(select(
+                EmployeeSkillProfile.user_id, EmployeeSkillProfile.skill_id, EmployeeSkillProfile.required_level_override,
+                EmployeeSkillProfile.current_level).where(EmployeeSkillProfile.user_id.in_(c))):
+            current[(uid, sid)] = cur
+            if req is not None:
+                override.setdefault(uid, {})[sid] = req
+    names = dict(db.execute(select(Skill.id, Skill.name).where(Skill.is_active.is_(True))).all())
+    out: dict[int, list[dict]] = {}
+    for uid in ids:
+        dep, des = place.get(uid, (None, None))
+        req = {**by_dept.get(dep, {}), **by_desig.get(des, {}), **override.get(uid, {})}  # later wins
+        rows = []
+        for sid, required in req.items():
+            if sid not in names or not required:
+                continue
+            gap = max(required - (current.get((uid, sid)) or 0), 0)
+            if gap > 0:
+                rows.append({"skill_id": sid, "skill": names[sid], "required_level": required, "gap": gap})
+        if rows:
+            out[uid] = sorted(rows, key=lambda r: r["skill"])
+    return out
+
+
 def assigned_skills(db: Session, user_id: int) -> dict[int, list[str]]:
     """{skill_id: [module names]} for the skills of the active modules a person owns or is assigned."""
     from ..learning_modules.learning import modules_of  # learning imports this module

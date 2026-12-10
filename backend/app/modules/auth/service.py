@@ -19,7 +19,7 @@ from ...models import (Department, Designation, EmployeeInvitation, EmployeeProf
                        OrganizationSettings, Permission, RegistrationRequest, Role, RolePermission, User, UserRole)
 from ...services.audit import audit
 from ...utils import row
-from ..notifications.service import frontend_link, notify, queue_email
+from ..notifications.service import can_send_email, frontend_link, notify, queue_email
 from .schemas import ActivateIn, ChangePasswordIn, LoginIn, RegisterIn
 
 STATUS_MESSAGES = {"pending_verification": "Please verify your e-mail address first",
@@ -107,9 +107,12 @@ def register(db: Session, body: RegisterIn, ip: str | None) -> dict:
                                                                           Department.is_active.is_(True))):
         raise HTTPException(422, "Unknown department")
     org = db.scalar(select(Organization))
+    # Verifying by e-mail only makes sense when e-mail can be sent. Without mail delivery the verification link would
+    # never arrive and the person could never sign in, so the registration goes to an administrator for approval.
+    verify = bool(s.require_email_verification) and can_send_email(db)
     user = User(organization_id=org.id, email=body.email.lower(), full_name=body.full_name.strip(),
                 password_hash=hash_password(body.password),
-                status="pending_verification" if s.require_email_verification else "pending_approval")
+                status="pending_verification" if verify else "pending_approval")
     db.add(user)
     db.flush()
     # The department is only a request; an approver confirms it. Employees can never create departments.
@@ -119,7 +122,7 @@ def register(db: Session, body: RegisterIn, ip: str | None) -> dict:
                                employee_code=body.employee_code))
     emp_role = db.scalar(select(Role).where(Role.code == "employee"))
     db.add(UserRole(user_id=user.id, role_id=emp_role.id))
-    if s.require_email_verification:
+    if verify:
         raw, h = new_token()
         db.add(EmployeeInvitation(user_id=user.id, token_hash=h, purpose="verify_email",
                                   expires_at=clock.now() + timedelta(hours=48)))
@@ -158,6 +161,7 @@ def approve_registration(db: Session, req: RegistrationRequest, actor_id: int | 
     user = db.get(User, req.user_id)
     req.status, req.decided_by, req.decided_at = "approved", actor_id, clock.now()
     user.status = "active"
+    user.email_verified = True  # an approver vouches for the person, whether or not the verification e-mail arrived
     set_placement(db, user.id, department_id or req.requested_department_id, designation_id, manager_id, actor_id)
     queue_email(db, "account_approved", user, {"link": frontend_link("/login")}, dedupe_key=f"email:approved:{user.id}")
     notify(db, user.id, "account", "Welcome to ITAP", "Your account has been approved.",

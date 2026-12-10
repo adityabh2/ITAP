@@ -24,3 +24,18 @@ describe("KPI counters", () => {
     expect(countable(null)).toBeNull();
   });
 });
+
+import { activeNow, completionRate } from "./ExamPulse";
+
+describe("the four key figures", () => {
+  const activity = { scheduled: 2, available: 3, in_progress: 1, completed: 12, missed: 2 };
+  it("completion rate is completed out of everything assigned, and a dash when nothing was assigned", () => {
+    expect(completionRate(activity)).toBe(60);
+    expect(completionRate({ scheduled: 0, available: 0, in_progress: 0, completed: 0, missed: 0 })).toBeNull();
+    expect(completionRate(undefined)).toBeNull();
+  });
+  it("active examinations are the ones people can sit now", () => {
+    expect(activeNow(activity)).toBe(4);
+    expect(activeNow(undefined)).toBe(0);
+  });
+});

@@ -19,7 +19,7 @@ from ...models import (Assessment, AssessmentAssignment, AssessmentInstance, Ass
                        LearningProgress, ModuleAssignment, MonthlyPerformanceReview, Question,
                        ReviewQueueItem, Skill, WorkModule)
 from ...utils import iso
-from ..skills.service import skill_matrix
+from ..skills.service import skill_gaps_for
 
 MATRIX_CAP = 500          # employees evaluated for skill statistics per request
 SESSION_HORIZON_DAYS = 14  # upcoming sessions listed
@@ -236,7 +236,7 @@ def _score_windows(db: Session, ids: list[int], now) -> dict[int, dict]:
     return out
 
 
-def _people_section(db: Session, people: dict[int, dict], now) -> tuple[list, list, list]:
+def _people_section(db: Session, people: dict[int, dict], now, gap_rows: dict[int, list[dict]]) -> tuple[list, list, list]:
     """(needs_attention, improving, departments_with_gaps)."""
     ids = list(people)
     missed = defaultdict(int)
@@ -255,7 +255,7 @@ def _people_section(db: Session, people: dict[int, dict], now) -> tuple[list, li
         p = people[uid]
         d = dept[p["department_id"]]
         d["employees"] += 1
-        gaps = [r for r in skill_matrix(db, uid) if r["required_level"] and r["gap"] > 0]
+        gaps = gap_rows.get(uid, [])
         if gaps:
             d["with_gaps"] += 1
             d["gaps"] += len(gaps)
@@ -304,16 +304,15 @@ def _people_section(db: Session, people: dict[int, dict], now) -> tuple[list, li
     return attention, improving[:8], depts
 
 
-def _skill_gaps(db: Session, people: dict[int, dict]) -> list[dict]:
+def _skill_gaps(people: dict[int, dict], gap_rows: dict[int, list[dict]]) -> list[dict]:
     """Skills with the most employees below the required level in scope (largest average shortfall breaks ties)."""
     per = defaultdict(lambda: {"employees": 0, "total_gap": 0, "skill_id": None})
     for uid in list(people)[:MATRIX_CAP]:
-        for r in skill_matrix(db, uid):
-            if r["required_level"] and r["gap"] > 0:
-                x = per[r["skill"]]
-                x["employees"] += 1
-                x["total_gap"] += r["gap"]
-                x["skill_id"] = r["skill_id"]
+        for r in gap_rows.get(uid, []):
+            x = per[r["skill"]]
+            x["employees"] += 1
+            x["total_gap"] += r["gap"]
+            x["skill_id"] = r["skill_id"]
     out = [{"skill": k, "skill_id": v["skill_id"], "employees": v["employees"],
             "average_gap": round(v["total_gap"] / v["employees"], 1), "link": "/admin/growth/skills"}
            for k, v in per.items()]
@@ -337,7 +336,9 @@ def overview(db: Session, cu: CurrentUser) -> dict:
     automation = _automation(db, now) if org and any(cu.has(p) for p in AUTOMATION_VIEW) else None
     email = _email(db, now) if org and cu.has("email.manage") else None
     reviews = _reviews(db, cu, now)
-    attention_people, improving, dept_gaps = _people_section(db, people, now)
+    # Everyone's skill gaps, read once in a fixed number of statements (not a skill matrix per person).
+    gap_rows = skill_gaps_for(db, list(people)[:MATRIX_CAP])
+    attention_people, improving, dept_gaps = _people_section(db, people, now, gap_rows)
     failing_validation = []
     if cu.has("assessments.manage"):
         for a in db.scalars(select(Assessment).where(Assessment.status.notin_(("archived", "deleted")), Assessment.is_template.is_(False))):
@@ -390,7 +391,7 @@ def overview(db: Session, cu: CurrentUser) -> dict:
         "people_attention": attention_people[:LIST_CAP],
         "people_attention_total": len(attention_people),
         "improving": improving,
-        "skill_gaps": _skill_gaps(db, people),
+        "skill_gaps": _skill_gaps(people, gap_rows),
         "departments_with_gaps": dept_gaps,
     }
 

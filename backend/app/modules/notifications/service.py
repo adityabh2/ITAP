@@ -143,6 +143,11 @@ def frontend_link(path: str) -> str:
     return settings.frontend_url.rstrip("/") + path
 
 
+def can_send_email(db: Session) -> bool:
+    """True when an enabled mail server is configured, so a queued e-mail can actually leave."""
+    return db.scalar(select(EmailProviderSettings.id).where(EmailProviderSettings.is_enabled.is_(True)).limit(1)) is not None
+
+
 def send_direct(db: Session, to: str, subject: str, body: str) -> None:
     cfg = db.scalar(select(EmailProviderSettings).order_by(EmailProviderSettings.id.desc()))
     if not cfg:

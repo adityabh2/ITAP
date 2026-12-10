@@ -122,6 +122,7 @@ def test_employee_count_leaves_out_people_who_have_left(f, admin, db):
     """Reported from the live site: with one working person the dashboard said "Employees 3". Deactivated, rejected
     and deleted accounts are not current employees; an invited person who has not signed in yet still is."""
     base = f.api("GET", "/dashboard/analytics", admin, 200).json()["kpis"]
+    tile = f.api("GET", "/performance-centre/summary", admin, 200).json()["kpis"]  # the tiles on the dashboard
     left, no, gone = f.user("left@test.local", "Lee Left"), f.user("no@test.local", "Nora No"), f.user("gone@test.local", "Gina Gone")
     invited = f.api("POST", "/employees", admin, 201, json={"full_name": "Ivy Invited", "email": "ivy@test.local"}).json()
     f.api("POST", f"/employees/{left.id}/deactivate", admin, 200)
@@ -132,3 +133,5 @@ def test_employee_count_leaves_out_people_who_have_left(f, admin, db):
     assert invited["status"] == "invited"
     assert k["employees"] == base["employees"] + 1          # only the invited person was added
     assert k["active_employees"] == base["active_employees"]  # and she is not active yet
+    t = f.api("GET", "/performance-centre/summary", admin, 200).json()["kpis"]
+    assert (t["employees"], t["active_employees"]) == (tile["employees"] + 1, tile["active_employees"])

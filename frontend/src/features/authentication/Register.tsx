@@ -41,12 +41,12 @@ export default function Register() {
   }
   if (done) {
     return (
-      <AuthShell title="Check your e-mail" footer={<Link className="font-medium text-accent-700 hover:underline" to="/login">Back to sign in</Link>}>
+      <AuthShell title={done === "pending_verification" ? "Check your e-mail" : done === "pending_approval" ? "Waiting for approval" : "You're in"} footer={<Link className="font-medium text-accent-700 hover:underline" to="/login">Back to sign in</Link>}>
         <p className="text-sm text-slate-600">
           {done === "pending_verification"
             ? "We sent you a verification link. After you confirm your e-mail, an administrator will review your registration."
             : done === "pending_approval"
-              ? "Your registration was received and is waiting for approval. You'll get an e-mail when your account is active."
+              ? "Your registration was received. An administrator needs to approve it before you can sign in."
               : "Your account is active. You can sign in now."}
         </p>
       </AuthShell>

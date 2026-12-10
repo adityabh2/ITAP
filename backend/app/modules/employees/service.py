@@ -737,9 +737,7 @@ def approve(db: Session, cu: CurrentUser, req_id: int, body: ApproveIn) -> dict:
     req = get_or_404(db, RegistrationRequest, req_id, "Registration")
     if req.status != "pending":
         raise HTTPException(409, "Already decided")
-    u = db.get(User, req.user_id)
-    if not u.email_verified:
-        raise HTTPException(409, "The applicant has not verified their e-mail yet")
+    # An administrator may approve someone who has not verified their e-mail (the message may never have arrived).
     req.decision_note = body.note
     approve_registration(db, req, cu.id, body.department_id, body.designation_id, body.manager_id)
     db.commit()

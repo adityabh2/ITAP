@@ -1,9 +1,10 @@
 /**
  * Admin and manager dashboard (design 2026-12-07): organisation-wide performance and flagged activity, within the
  * caller's scope. Filters (date range, department, designation, employee, module, assessment) live in the address
- * bar; every chart reads GET /dashboard/analytics, can be exported as CSV and drills down to the underlying list.
- * Kept short: five key figures, what needs attention, the trend, one tabbed Breakdown card (departments, skills,
- * people, modules, participation, daily activity) beside recent activity, then People & skills (GET /dashboard/overview).
+ * bar; the whole first screen comes from one request (GET /dashboard/home); charts can be exported as CSV and drill
+ * down to the underlying list. Most important first: four key figures, the score trend beside what needs attention,
+ * examination activity beside what is coming up, then the detail: one tabbed Breakdown card (departments, skills,
+ * people, modules, participation, daily activity) beside recent activity, then People & skills.
  * No figure is invented: an empty series shows a plain message.
  */
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -22,12 +23,15 @@ import { monthLabel } from "@/components/shared/performance";
 import { useSetupStatus } from "@/features/setup/api";
 import { isEmptyOrganisation, needsSetup } from "@/features/setup/model";
 import { SetupChecklist } from "./SetupChecklist";
-import { ExamPulse, useSummary } from "./ExamPulse";
-import { fetchAnalytics, peopleSplit, type Analytics, type Filters } from "./orgAnalytics";
+import { ExamPulse, type Summary } from "./ExamPulse";
+import { analyticsQuery, peopleSplit, type Analytics, type Filters } from "./orgAnalytics";
 import type { ActivityPage } from "./personal";
 import {
-  AttentionList, DepartmentGapsCard, ImprovingCard, PeopleAttentionCard, ReviewsCard, SkillGapsCard, type Overview as OverviewData,
+  AttentionList, DepartmentGapsCard, ImprovingCard, PeopleAttentionCard, ReviewsCard, SessionsCard, SkillGapsCard, type Overview as OverviewData,
 } from "./parts";
+
+/** GET /dashboard/home: a section the caller may not see is null. */
+type Home = { overview: OverviewData | null; analytics: Analytics | null; activity: ActivityPage | null; summary: Summary | null };
 
 function greeting() {
   const h = new Date().getHours();
@@ -58,19 +62,22 @@ function useFilterOptions(can: (p: string) => boolean) {
 export default function Overview() {
   const { me, can } = useAuth();
   const qc = useQueryClient();
-  const ov = useQuery({ queryKey: ["dashboard-overview"], queryFn: () => get<OverviewData>("/dashboard/overview"), refetchInterval: 60_000 });
+  const range = useDateRange("quarter");
+  const [f, setF] = useUrlFilters(["department_id", "designation_id", "user_id", "module_id", "assessment_id"] as const);
+  const filters: Filters = { ...f, start: range.start, end: range.end };
+  // One request for the whole first screen (it was four): overview, analytics, recent activity and the examination summary.
+  const home = useQuery({ queryKey: ["dashboard-home", filters], queryFn: () => get<Home>(`/dashboard/home${analyticsQuery(filters)}`),
+    placeholderData: (p) => p, refetchInterval: 60_000 });
+  const section = <T,>(data: T | null | undefined) => ({ data: data ?? undefined, isLoading: home.isLoading, isFetching: home.isFetching, error: home.error, refetch: () => home.refetch() });
+  const ov = section(home.data?.overview);
   const d = ov.data;
   const team = d?.scope === "team";
   const setup = useSetupStatus(!team);
   const showChecklist = !team && needsSetup(setup.data);
   const empty = !team && isEmptyOrganisation(setup.data);
 
-  const range = useDateRange("quarter");
-  const [f, setF] = useUrlFilters(["department_id", "designation_id", "user_id", "module_id", "assessment_id"] as const);
-  const filters: Filters = { ...f, start: range.start, end: range.end };
-  const an = useQuery({ queryKey: ["dashboard-analytics", filters], queryFn: () => fetchAnalytics(filters), placeholderData: (p) => p });
-  const feed = useQuery({ queryKey: ["dashboard-activity", filters], queryFn: () => get<ActivityPage>(`/dashboard/activity?page_size=6${
-    Object.entries(filters).filter(([, v]) => v).map(([k, v]) => `&${k}=${encodeURIComponent(v!)}`).join("")}`) });
+  const an = section(home.data?.analytics);
+  const feed = section(home.data?.activity);
   const options = useFilterOptions(can);
   const defs: FilterDef[] = [
     { key: "department_id", label: "Departments", options: options.department_id, value: f.department_id },
@@ -81,7 +88,7 @@ export default function Overview() {
   ].filter((x) => x.options.length || x.value);
 
   const refresh = () => {
-    for (const k of ["dashboard-overview", "dashboard-analytics", "dashboard-activity", "dashboard-summary"]) qc.invalidateQueries({ queryKey: [k] });
+    qc.invalidateQueries({ queryKey: ["dashboard-home"] });
   };
   const a = an.data;
   const k = a?.kpis;
@@ -89,7 +96,8 @@ export default function Overview() {
   const people = peopleSplit(a?.employees);
   // The examination figures need results access; without it the dashboard keeps its four basic figures.
   const pulse = can("reports.view") || can("assessments.results");
-  const sum = useSummary(filters, pulse && !empty).data;
+  const summary = section(home.data?.summary);
+  const sum = pulse && !empty ? summary.data : undefined;
   const live = sum?.activity.in_progress ?? 0;
   const heroAvg = pulse ? sum?.kpis.average : k?.average_percent;
   const waiting = d ? Object.values(d.reviews ?? {}).reduce((n, r) => n + (r?.count ?? 0), 0) : 0;
@@ -133,7 +141,14 @@ export default function Overview() {
             onClear={() => setF({ department_id: undefined, designation_id: undefined, user_id: undefined, module_id: undefined, assessment_id: undefined })}
             leading={<RangeChips value={range.kind} onChange={range.setKind} start={range.start} end={range.end} onDates={range.setDates} kinds={["month", "quarter", "custom"]} />} />
 
-          {pulse ? <ExamPulse filters={filters} /> : an.error ? <ErrorBox error={an.error} onRetry={() => an.refetch()} /> : (
+          {pulse ? <ExamPulse filters={filters} q={summary}
+            attention={d ? (
+              <div className="space-y-4">
+                {team ? <PeopleAttentionCard items={d.people_attention} total={d.people_attention_total} /> : <AttentionList items={d.attention} />}
+                <ReviewsCard reviews={d.reviews} />
+              </div>
+            ) : <SkeletonCard lines={6} />}
+            upcoming={d?.sessions ? <SessionsCard sessions={d.sessions} title="Running and upcoming examinations" /> : undefined} /> : an.error ? <ErrorBox error={an.error} onRetry={() => an.refetch()} /> : (
             <div className="pop-in grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
               <KpiTile loading={loading} tone="indigo" icon={<Users />} label="Employees" value={k?.employees ?? 0}
                 hint={k ? `${k.active_employees} active` : undefined} href="/admin/people/employees" />
@@ -143,7 +158,7 @@ export default function Overview() {
             </div>
           )}
 
-          <Section id="action" title={team ? "Your team" : "Needs your attention"}
+          {!pulse && <Section id="action" title={team ? "Your team" : "Needs your attention"}
             description={team ? "People and reviews waiting on you." : "Open problems and decisions waiting on you."}>
             {ov.isLoading ? (
               <div className="grid grid-cols-1 gap-4 xl:grid-cols-3"><SkeletonCard className="xl:col-span-2" lines={4} /><SkeletonCard lines={4} /></div>
@@ -155,7 +170,7 @@ export default function Overview() {
                 <ReviewsCard reviews={d.reviews} />
               </div>
             )}
-          </Section>
+          </Section>}
 
           <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">
             <ChartCard className="xl:col-span-2" title="Performance trend" subtitle="Average marks and pass rate by month" loading={loading}

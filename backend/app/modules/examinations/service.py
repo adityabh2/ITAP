@@ -585,22 +585,35 @@ def my_assessments(db: Session, cu: CurrentUser) -> dict:
     from ..evaluation.service import result_visible
     now = clock.now()
     out = []
-    for asg, inst in db.execute(select(AssessmentAssignment, AssessmentInstance)
-                                .join(AssessmentInstance, AssessmentInstance.id == AssessmentAssignment.instance_id)
-                                .where(AssessmentAssignment.user_id == cu.id)
-                                .order_by(AssessmentInstance.opens_at.desc()).limit(300)):
-        if not instance_published(inst, now):
-            continue  # not published yet: invisible to the employee
-        a = db.get(Assessment, inst.assessment_id)
-        v = db.get(AssessmentVersion, inst.version_id)
-        s = merged_settings(v.settings)
-        attempts = list(db.scalars(select(Attempt).where(Attempt.assignment_id == asg.id).order_by(Attempt.attempt_number)))
-        for att in attempts:  # close anything whose deadline passed while nobody was looking
+    # Not published yet: invisible to the employee.
+    rows = [(asg, inst) for asg, inst in db.execute(
+        select(AssessmentAssignment, AssessmentInstance)
+        .join(AssessmentInstance, AssessmentInstance.id == AssessmentAssignment.instance_id)
+        .where(AssessmentAssignment.user_id == cu.id)
+        .order_by(AssessmentInstance.opens_at.desc()).limit(300)) if instance_published(inst, now)]
+    # Everything the list needs is read once for all rows (not a few statements per examination).
+    asg_ids = [asg.id for asg, _ in rows] or [-1]
+    assessments = {x.id: x for x in db.scalars(select(Assessment).where(
+        Assessment.id.in_({inst.assessment_id for _, inst in rows} or {-1})))}
+    versions = {x.id: x for x in db.scalars(select(AssessmentVersion).where(
+        AssessmentVersion.id.in_({inst.version_id for _, inst in rows} or {-1})))}
+    attempts_by: dict[int, list[Attempt]] = {}
+    for att in db.scalars(select(Attempt).where(Attempt.assignment_id.in_(asg_ids)).order_by(Attempt.attempt_number)):
+        attempts_by.setdefault(att.assignment_id, []).append(att)
+    for atts in attempts_by.values():  # close anything whose deadline passed while nobody was looking
+        for att in atts:
             if att.status == "in_progress":
                 ensure_closed_if_expired(db, att)
+    att_ids = [att.id for atts in attempts_by.values() for att in atts] or [-1]
+    results = {r.attempt_id: r for r in db.scalars(select(EvaluationResult).where(EvaluationResult.attempt_id.in_(att_ids)))}
+    for asg, inst in rows:
+        a = assessments[inst.assessment_id]
+        v = versions[inst.version_id]
+        s = merged_settings(v.settings)
+        attempts = attempts_by.get(asg.id, [])
         att_out = []
         for att in attempts:
-            res = db.scalar(select(EvaluationResult).where(EvaluationResult.attempt_id == att.id))
+            res = results.get(att.id)
             visible = res is not None and result_visible(att, inst)
             att_out.append({"id": att.id, "attempt_number": att.attempt_number, "status": att.status,
                             "submit_reason": att.submit_reason, "submitted_at": iso(att.submitted_at),

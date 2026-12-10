@@ -1,7 +1,7 @@
 """Dashboards and exportable reports (read-only)."""
 from datetime import datetime
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import HTTPException, APIRouter, Depends, Query
 from fastapi.responses import Response, StreamingResponse
 from sqlalchemy.orm import Session
 
@@ -140,6 +140,45 @@ def dashboard_overview(cu: CurrentUser = Depends(require("reports.view", "employ
     email, reviews, people_attention, improving, skill_gaps, departments_with_gaps}. Sections the caller may not see
     are null; organization-wide queues (automation, e-mail) are shown to organization-wide callers only."""
     return overview.overview(db, cu)
+
+
+HOME_SECTIONS = {  # section -> the permissions its own endpoint accepts
+    "overview": ("reports.view", "employees.view", "assessments.manage", "assessments.results"),
+    "analytics": ("reports.view", "employees.view", "assessments.manage"),
+    "activity": ("reports.view", "employees.view", "integrity.view"),
+    "summary": centre.PERMS,
+}
+
+
+@router.get("/dashboard/home")
+def dashboard_home(start: str | None = None, end: str | None = None, department_id: int | None = None,
+                   designation_id: int | None = None, user_id: int | None = None, module_id: int | None = None,
+                   assessment_id: int | None = None,
+                   cu: CurrentUser = Depends(require("reports.view", "employees.view", "assessments.manage",
+                                                     "assessments.results")),
+                   db: Session = Depends(get_db)):
+    """The admin dashboard's first screen in one request: {overview, analytics, activity, summary}, each exactly what
+    its own endpoint returns for these filters (/dashboard/overview, /dashboard/analytics, /dashboard/activity with
+    six items, /performance-centre/summary). A section the caller may not see is null."""
+    def section(name, build):
+        if not any(cu.has(p) for p in HOME_SECTIONS[name]):
+            return None
+        try:
+            return build()
+        except HTTPException as e:  # out of this caller's scope for that section only
+            if e.status_code == 403:
+                return None
+            raise
+    return {
+        "overview": section("overview", lambda: overview.overview(db, cu)),
+        "analytics": section("analytics", lambda: org_analytics.analytics(
+            db, cu, start, end, department_id, designation_id, user_id, module_id, assessment_id)),
+        "activity": section("activity", lambda: activity.org_activity(
+            db, cu, start, end, department_id, designation_id, user_id, module_id, assessment_id, None, None, 6)),
+        "summary": section("summary", lambda: centre.summary(
+            db, cu, start=start, end=end, department_id=department_id, user_id=user_id, module_id=module_id,
+            assessment_id=assessment_id)),
+    }
 
 
 @router.get("/dashboard/kpis")
