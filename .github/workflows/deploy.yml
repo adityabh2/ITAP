@@ -1,14 +1,23 @@
-# Deploys ITAP to the EC2 server over SSH. Started by hand: Actions -> Deploy -> Run workflow
+# Deploys ITAP to the EC2 server over SSH.
+# Runs automatically after CI passes on main (called from ci.yml), or by hand: Actions -> Deploy -> Run workflow
 #
-# Repository variables:  EC2_HOST (server address), EC2_USER (e.g. ubuntu)
-# Repository secret:     EC2_SSH_KEY (private key whose public half is in the server's ~/.ssh/authorized_keys)
+# Repository variables:  EC2_HOST (server address), EC2_USER (optional, default "ubuntu")
+# Repository secrets:    EC2_SSH_KEY (private key whose public half is in the server's ~/.ssh/authorized_keys)
+#                        ENV_FILE    (optional: the full contents of the server's .env; written to ~/itap/.env
+#                                     on every deploy. Without it, ~/itap/.env must already exist on the server.)
 #
-# The server needs Docker with the Compose plugin, and a filled-in ~/itap/.env (copy .env.example).
-# The .env file, the database and uploaded evidence on the server are never overwritten by a deploy.
+# Docker is installed on the server on the first run if it is missing (Ubuntu/Debian, needs sudo).
+# The database and uploaded evidence on the server are never overwritten by a deploy.
 name: Deploy
 
 on:
   workflow_dispatch:
+  workflow_call:
+    secrets:
+      EC2_SSH_KEY:
+        required: true
+      ENV_FILE:
+        required: false
 
 concurrency:
   group: deploy
@@ -19,11 +28,12 @@ permissions:
 
 jobs:
   deploy:
+    name: Deploy to the server
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     env:
       EC2_HOST: ${{ vars.EC2_HOST }}
-      EC2_USER: ${{ vars.EC2_USER }}
+      EC2_USER: ${{ vars.EC2_USER || 'ubuntu' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -32,7 +42,6 @@ jobs:
           EC2_SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
         run: |
           [ -n "$EC2_HOST" ] || { echo "::error::Repository variable EC2_HOST is not set"; exit 1; }
-          [ -n "$EC2_USER" ] || { echo "::error::Repository variable EC2_USER is not set"; exit 1; }
           [ -n "$EC2_SSH_KEY" ] || { echo "::error::Repository secret EC2_SSH_KEY is not set"; exit 1; }
 
       - name: Set up SSH
@@ -40,19 +49,45 @@ jobs:
           EC2_SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
         run: |
           install -m 700 -d ~/.ssh
-          printf '%s\n' "$EC2_SSH_KEY" > ~/.ssh/deploy_key
+          printf '%s\n' "$EC2_SSH_KEY" | tr -d '\r' > ~/.ssh/deploy_key
           chmod 600 ~/.ssh/deploy_key
-          ssh-keyscan -H "$EC2_HOST" >> ~/.ssh/known_hosts 2>/dev/null
-          printf 'Host itap-server\n  HostName %s\n  User %s\n  IdentityFile ~/.ssh/deploy_key\n  IdentitiesOnly yes\n' "$EC2_HOST" "$EC2_USER" > ~/.ssh/config
+          ssh-keygen -y -f ~/.ssh/deploy_key >/dev/null 2>&1 || { echo "::error::EC2_SSH_KEY is not a valid private key (paste the whole .pem file, including the BEGIN and END lines)"; exit 1; }
+          for i in 1 2 3; do
+            ssh-keyscan -T 10 -H "$EC2_HOST" >> ~/.ssh/known_hosts 2>/dev/null || true
+            [ -s ~/.ssh/known_hosts ] && break
+            sleep 5
+          done
+          [ -s ~/.ssh/known_hosts ] || { echo "::error::Cannot reach the server on port 22. Allow SSH (port 22) in the EC2 security group."; exit 1; }
+          printf 'Host itap-server\n  HostName %s\n  User %s\n  IdentityFile ~/.ssh/deploy_key\n  IdentitiesOnly yes\n  ServerAliveInterval 30\n  ConnectTimeout 20\n' "$EC2_HOST" "$EC2_USER" > ~/.ssh/config
+          ssh itap-server true || { echo "::error::SSH sign-in as $EC2_USER failed. Check EC2_USER and that the key matches the server."; exit 1; }
 
-      - name: Check the server
+      - name: Prepare the server (installs Docker if missing)
         run: |
           ssh itap-server 'bash -s' <<'REMOTE'
           set -e
-          docker compose version >/dev/null 2>&1 || { echo "::error::Docker with the Compose plugin is not installed on the server (or this user cannot run docker)"; exit 1; }
+          if ! (docker compose version >/dev/null 2>&1 || sudo -n docker compose version >/dev/null 2>&1); then
+            echo "Installing Docker..."
+            sudo -n true 2>/dev/null || { echo "::error::Docker is missing and this user cannot use sudo without a password. Install Docker with the Compose plugin by hand."; exit 1; }
+            export DEBIAN_FRONTEND=noninteractive
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq docker.io docker-compose-v2 rsync curl
+            sudo systemctl enable --now docker
+            sudo usermod -aG docker "$USER" || true
+          fi
+          command -v rsync >/dev/null 2>&1 || sudo apt-get install -y -qq rsync
+          command -v curl >/dev/null 2>&1 || sudo apt-get install -y -qq curl
           mkdir -p ~/itap
-          [ -f ~/itap/.env ] || { echo "::error::~/itap/.env is missing on the server. Copy .env.example to ~/itap/.env and fill it in."; exit 1; }
           REMOTE
+
+      - name: Write the server's .env (only when the ENV_FILE secret is set)
+        env:
+          ENV_FILE: ${{ secrets.ENV_FILE }}
+        run: |
+          if [ -n "$ENV_FILE" ]; then
+            printf '%s\n' "$ENV_FILE" | tr -d '\r' | ssh itap-server 'umask 077; cat > ~/itap/.env.new && mv ~/itap/.env.new ~/itap/.env'
+            echo "Wrote ~/itap/.env from the ENV_FILE secret"
+          fi
+          ssh itap-server '[ -s ~/itap/.env ]' || { echo "::error::The server has no ~/itap/.env. Add a repository secret named ENV_FILE holding the full .env contents, or create ~/itap/.env on the server."; exit 1; }
 
       - name: Copy the code
         run: |
@@ -67,21 +102,24 @@ jobs:
           ssh itap-server 'bash -s' <<'REMOTE'
           set -e
           cd ~/itap
-          docker compose up -d --build --remove-orphans
-          docker compose ps
+          if docker info >/dev/null 2>&1; then D="docker"; else D="sudo docker"; fi
+          $D compose up -d --build --remove-orphans || { $D compose logs --tail 80 migrate backend; exit 1; }
+          $D compose ps
+          $D image prune -f >/dev/null 2>&1 || true
           REMOTE
 
       - name: Check the site answers
         run: |
           ssh itap-server 'bash -s' <<'REMOTE'
           cd ~/itap
-          port=$(grep -E '^WEB_PORT=' .env | tail -1 | cut -d= -f2)
+          if docker info >/dev/null 2>&1; then D="docker"; else D="sudo docker"; fi
+          port=$(grep -E '^WEB_PORT=' .env | tail -1 | cut -d= -f2 | tr -d '[:space:]')
           port=${port:-8080}
-          for i in $(seq 1 30); do
+          for i in $(seq 1 36); do
             curl -fsS -o /dev/null "http://127.0.0.1:${port}/" && { echo "ITAP answers on port ${port}"; exit 0; }
             sleep 5
           done
           echo "::error::ITAP did not answer on port ${port}"
-          docker compose logs --tail 60 migrate backend frontend
+          $D compose logs --tail 80 migrate backend frontend
           exit 1
           REMOTE

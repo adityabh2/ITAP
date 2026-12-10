@@ -66,9 +66,11 @@ On first start the `migrate` service applies all database migrations and loads r
 An `.env` written before these settings existed must add `COMPOSE_PROFILES=bundled-db`, or the bundled database will not start.
 
 **Deploying to the server.** `.github/workflows/deploy.yml` copies the code to `~/itap` on the server over SSH and runs
-`docker compose up -d --build`. It is started by hand (GitHub → Actions → Deploy → Run workflow) and uses the repository
-variables `EC2_HOST` and `EC2_USER` and the secret `EC2_SSH_KEY`. Before the first run the server needs Docker with the
-Compose plugin and a filled-in `~/itap/.env` (copy `.env.example`); a deploy never overwrites `.env`.
+`docker compose up -d --build`. It runs automatically after CI passes on `main`, or by hand (GitHub → Actions → Deploy →
+Run workflow). It uses the repository variables `EC2_HOST` and `EC2_USER` (default `ubuntu`) and the secret
+`EC2_SSH_KEY`. Docker is installed on the server on the first run if it is missing. The server also needs a filled-in
+`~/itap/.env`: either create it there, or store its full contents in a repository secret named `ENV_FILE`, which is
+written to the server on every deploy.
 
 ## 2. Develop without Docker
 

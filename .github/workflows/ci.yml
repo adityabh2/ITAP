@@ -11,7 +11,8 @@ on:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # A newer push cancels an older pull-request run, but never a run on main (it may be deploying).
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -66,3 +67,11 @@ jobs:
           name: itap-frontend-dist
           path: frontend/dist
           retention-days: 14
+
+  # After both jobs pass on main, put the code on the server (skipped when EC2_HOST is not configured).
+  deploy:
+    name: Deploy
+    needs: [backend, frontend]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.EC2_HOST != ''
+    uses: ./.github/workflows/deploy.yml
+    secrets: inherit
