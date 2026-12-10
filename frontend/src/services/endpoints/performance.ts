@@ -49,7 +49,7 @@ export const selfReview = <T = any>(rid: number | string, body?: unknown) => put
 /** PUT /performance/reviews/{rid}/manager */
 export const managerReview = <T = any>(rid: number | string, body?: unknown) => put<T>(`/performance/reviews/${rid}/manager`, body);
 
-/** Draft the monthly summary (Claude when ANTHROPIC_API_KEY is set, else a deterministic template). The draft */
+/** Draft the monthly summary (AI when ANTHROPIC_API_KEY or GEMINI_API_KEY is set, else a deterministic template). The draft */
 export const draftSummary = <T = any>(rid: number | string) => post<T>(`/performance/reviews/${rid}/summary/draft`);
 
 /** PUT /performance/reviews/{rid}/summary */

@@ -43,6 +43,11 @@ class Settings(BaseSettings):
     anthropic_api_key: str = ""
     question_gen_model: str = "claude-sonnet-5-5"
     question_gen_timeout_seconds: float = 90.0
+    # Gemini as an alternative AI provider (integrations/ai/provider.py). With both keys set, AI_PROVIDER
+    # ("anthropic" or "gemini") decides; empty = Claude first.
+    gemini_api_key: str = ""
+    gemini_model: str = "gemini-3.8-flash"
+    ai_provider: str = ""
     # Interactive API docs and the OpenAPI schema are served only when this is true (S-013).
     enable_api_docs: bool = False
 

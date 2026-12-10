@@ -19,7 +19,7 @@ Email = Annotated[str, AfterValidator(_email)]
 
 # Keys that must never appear in an API response, at any depth.
 SECRET_KEYS = frozenset({"password", "password_hash", "token_hash", "secret", "secret_key", "smtp_password",
-                         "password_encrypted", "api_key", "anthropic_api_key", "storage_key", "encryption_key"})
+                         "password_encrypted", "api_key", "anthropic_api_key", "gemini_api_key", "storage_key", "encryption_key"})
 
 
 def strip_secrets(value: Any) -> Any:

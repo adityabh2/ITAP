@@ -47,4 +47,5 @@ class GenerateIn(BaseModel):
 
 class GeneratorStatus(ApiModel):
     ai_available: bool
+    provider: str | None = None  # "anthropic" | "gemini" | None
     model: str | None

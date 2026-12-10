@@ -9,6 +9,7 @@ import json
 import logging
 
 from ...core.config import settings
+from . import gemini, provider
 
 log = logging.getLogger("itap.review_summary")
 
@@ -20,19 +21,16 @@ SYSTEM_PROMPT = (
 
 
 def ai_available() -> bool:
-    if not settings.anthropic_api_key:
-        return False
-    try:
-        import anthropic  # noqa: F401
-    except ImportError:
-        return False
-    return True
+    return provider.active() is not None
 
 
 def draft_summary(facts: dict) -> str | None:
     """Plain-text summary drafted from `facts` (component scores, comparison, development areas), or None."""
     if not ai_available():
         return None
+    prompt = "Evidence for this month (JSON):\n" + json.dumps(facts, default=str)
+    if provider.active() == "gemini":
+        return (gemini.complete(SYSTEM_PROMPT, prompt, max_tokens=800, timeout=30) or "").strip() or None
     try:
         import anthropic
         client = anthropic.Anthropic(api_key=settings.anthropic_api_key, timeout=30, max_retries=1)
@@ -40,7 +38,7 @@ def draft_summary(facts: dict) -> str | None:
             model=settings.question_gen_model,
             max_tokens=800,
             system=SYSTEM_PROMPT,
-            messages=[{"role": "user", "content": "Evidence for this month (JSON):\n" + json.dumps(facts, default=str)}],
+            messages=[{"role": "user", "content": prompt}],
         )
     except Exception as e:  # noqa: BLE001 - the AI path must never break the review
         log.warning("Review summary: Claude call failed (%s); using the template", type(e).__name__)

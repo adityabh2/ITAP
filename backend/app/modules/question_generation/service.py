@@ -37,8 +37,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ...core import clock
-from ...core.config import settings as app_settings
 from ...core.security import CurrentUser
+from ...integrations.ai import provider as ai_provider
 from ...integrations.ai import question_ai
 from ...integrations.ai.question_ai import DIFFICULTIES, GEN_TYPES
 from ...models import Department, Designation, LearningMaterial, Question, QuestionOption, Skill, User, WorkModule
@@ -615,8 +615,7 @@ def process_generation_requests(db: Session, limit: int = 5) -> int:
 # --------------------------------------------------------------------------- endpoint functions
 
 def generator_status() -> dict:
-    ai = question_ai.ai_available()
-    return {"ai_available": ai, "model": app_settings.question_gen_model if ai else None}
+    return {"ai_available": ai_provider.active() is not None, "model": ai_provider.model(), "provider": ai_provider.active()}
 
 
 def _topics(body: GenerateIn) -> list[str] | None:

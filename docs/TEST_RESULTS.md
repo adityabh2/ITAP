@@ -530,5 +530,17 @@ The green theme above was replaced the same day by the owner's reference design:
 | FD-02 | Page width at 2300 px and above (frame 1840 px); dark mode at 1920 px | NOT TESTED | Rule written, not viewed |
 | FD-03 | Frontend type check, tests, production build | PASS | 213 of 213 tests; `frontend/dist` rebuilt |
 | FD-04 | Backend lint | PASS | ruff clean; backend tests not re-run (no backend change since 576 passed) |
-| FD-05 | `.github/workflows/ci.yml` | NOT RUN | File parses as YAML; it has never run on GitHub (no remote, no commit yet) |
-| FD-06 | Git repository initialised in the itap folder | DONE | Branch `main`, nothing committed; `.env`, `backups/`, `pgdata/`, `.superpowers/` are ignored |
+| FD-05 | `.github/workflows/ci.yml` | NOT CONFIRMED | Pushed to GitHub in commit `cca0a7b`; the run result on GitHub has not been seen |
+| FD-06 | Git repository initialised in the itap folder | DONE | Branch `main`, commit `cca0a7b` pushed to `origin`; `.env`, `backups/`, `pgdata/`, `.superpowers/` are ignored |
+
+## Gemini as an AI provider (2026-12-10)
+
+| ID | What was checked | Result | Evidence / notes |
+|---|---|---|---|
+| GM-01 | Provider choice: no key, Gemini key only, both keys with `AI_PROVIDER` | PASS | `tests/test_gemini_provider.py` (13 tests, written first and seen failing) |
+| GM-02 | Request shape for the Interactions API (URL, key in header only, `store: false`, JSON schema) | PASS | Same file; the HTTP call is replaced by a stand-in, no request left the machine |
+| GM-03 | Question generation, question review and monthly summary go through Gemini; any failure falls back | PASS | Same file |
+| GM-04 | A real call to Gemini with a real key | NOT TESTED | No key is set in `.env` (`GEMINI_API_KEY` is empty). The request format and the model id `gemini-3.8-flash` come from Google's documentation, not from a live reply |
+| GM-05 | Full backend suite | PASS | 591 passed, 0 failed, 1 skipped (counted from `docs/qa-evidence/backend-full-2026-12-10.log`; the log has no summary line); ruff clean |
+| GM-06 | Frontend type check, tests, build | PASS | tsc clean; 213/213; `frontend/dist` rebuilt |
+| GM-07 | Screens in the browser after this change | NOT TESTED | The preview signed itself out after inactivity; nobody signed in again |

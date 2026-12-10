@@ -110,7 +110,7 @@ def test_earlier_employee_proposal_is_approved_by_a_manager(f, org, db):
 
 def test_question_generator_status_without_key(f, org, monkeypatch):
     monkeypatch.setattr(app_settings, "anthropic_api_key", "")
-    assert f.api("GET", "/question-generator", org.emps[0], 200).json() == {"ai_available": False, "model": None}
+    assert f.api("GET", "/question-generator", org.emps[0], 200).json() == {"ai_available": False, "model": None, "provider": None}
 
 
 # ---------------------------------------------------------------- template generation
@@ -259,7 +259,7 @@ def _response(items, stop_reason="end_turn"):
 def test_ai_generation_validates_and_drops_invalid(f, org, db, monkeypatch):
     msgs = _fake_client(monkeypatch, _response(AI_ITEMS))
     status = f.api("GET", "/question-generator", org.lead, 200)
-    assert status.json() == {"ai_available": True, "model": "claude-sonnet-5-5"}
+    assert status.json() == {"ai_available": True, "model": "claude-sonnet-5-5", "provider": "anthropic"}
     assert "sk-test" not in status.text
     m = _module(f, org.lead, "Billing API", ["Invoices", "Refunds"], user=org.emps[0], skill_id=org.skill.id)
     out = _gen(f, org.lead, m["id"], 8)

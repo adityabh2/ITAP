@@ -14,6 +14,7 @@ import logging
 from collections import Counter
 
 from ...core.config import settings
+from . import gemini, provider
 
 log = logging.getLogger("itap.question_gen")
 
@@ -98,13 +99,18 @@ def truncate_material(sections: list[tuple[str, str]], limit: int = MAX_MATERIAL
 
 
 def ai_available() -> bool:
-    if not settings.anthropic_api_key:
-        return False
+    return provider.active() is not None
+
+
+def _json_field(text: str | None, field: str, what: str) -> list | None:
+    """`field` (a list) from a JSON reply, or None when the reply is not the expected JSON."""
     try:
-        import anthropic  # noqa: F401
-    except ImportError:
-        return False
-    return True
+        items = json.loads(text or "")[field]
+        assert isinstance(items, list)
+    except (ValueError, KeyError, TypeError, AssertionError):
+        log.warning("%s: the AI reply was not the expected JSON", what)
+        return None
+    return items
 
 
 def build_prompt(ctx, difficulties: list[str]) -> str:
@@ -163,7 +169,12 @@ def parse_response(response) -> list | None:
 
 
 def generate_items(ctx, difficulties: list[str]) -> list | None:
-    """Raw (unvalidated) items from Claude, or None when the AI path failed."""
+    """Raw (unvalidated) items from the configured AI provider, or None when the AI path failed."""
+    if provider.active() == "gemini":
+        text = gemini.complete(SOURCE_SYSTEM_PROMPT if getattr(ctx, "material", None) else SYSTEM_PROMPT,
+                               build_prompt(ctx, difficulties), schema=OUTPUT_SCHEMA, max_tokens=16000,
+                               timeout=settings.question_gen_timeout_seconds)
+        return _json_field(text, "questions", "Question generation") if text else None
     try:
         import anthropic
     except ImportError:
@@ -228,6 +239,11 @@ def ai_review(context: str, questions: list[dict]) -> list[dict] | None:
     caller then leaves the questions as drafts for a person to review."""
     if not questions or not ai_available():
         return None
+    if provider.active() == "gemini":
+        text = gemini.complete(REVIEW_SYSTEM_PROMPT, build_review_prompt(context, questions), schema=REVIEW_SCHEMA,
+                               max_tokens=4000, timeout=settings.question_gen_timeout_seconds)
+        raw = _json_field(text, "reviews", "Question review") if text else None
+        return None if raw is None else _align_reviews(raw, len(questions))
     try:
         import anthropic
     except ImportError:
@@ -247,14 +263,19 @@ def ai_review(context: str, questions: list[dict]) -> list[dict] | None:
     if response.stop_reason not in ("end_turn", "stop_sequence"):
         return None
     text = next((b.text for b in response.content if getattr(b, "type", None) == "text"), None)
+    raw = _json_field(text, "reviews", "Question review")
+    return None if raw is None else _align_reviews(raw, len(questions))
+
+
+def _align_reviews(raw: list, n: int) -> list[dict] | None:
+    """One review per question, in order; a question the model skipped counts as not passed."""
     try:
-        raw = json.loads(text or "")["reviews"]
         by_index = {int(r["index"]): r for r in raw if isinstance(r, dict)}
     except (ValueError, KeyError, TypeError):
-        log.warning("Question review: Claude response was not the expected JSON; questions stay drafts")
+        log.warning("Question review: the AI reply was not the expected JSON; questions stay drafts")
         return None
     out = []
-    for i in range(len(questions)):
+    for i in range(n):
         r = by_index.get(i)
         out.append({"index": i, "passed": bool(r and r.get("passed") is True),
                     "reason": str((r or {}).get("reason") or "Not reviewed")[:500]})

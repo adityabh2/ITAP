@@ -12,7 +12,7 @@ This is the operator procedure for the Docker Compose stack (`docker-compose.yml
 | Evidence / file volume | Docker volume `<project>_evidence`, mounted at `/data/evidence` in `backend` and `worker` | Proctoring snapshots and recordings (`snapshots/`, `recordings/`) **and uploaded learning-module materials** (`learning/`). Every file is Fernet-encrypted with `ENCRYPTION_KEY` |
 | `ENCRYPTION_KEY` | `.env` | Decrypts every evidence/material file and the stored SMTP password (`email_provider_settings.password_encrypted`) |
 | `SECRET_KEY` | `.env` | Signs sign-in tokens. **If `ENCRYPTION_KEY` is empty, the encryption key is derived from `SECRET_KEY`** (`backend/app/core/crypto.py`), so then `SECRET_KEY` is also the encryption key |
-| Rest of `.env` | `.env` | Database credentials, ports, SMTP seed, `ANTHROPIC_API_KEY` |
+| Rest of `.env` | `.env` | Database credentials, ports, SMTP seed, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY` |
 
 `<project>` is the Compose project name — by default the folder name in lower case (`itap`). Confirm the real
 names with:

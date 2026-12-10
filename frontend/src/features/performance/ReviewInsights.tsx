@@ -117,7 +117,7 @@ export function SummaryCard({ r }: { r: any }) {
     <Card>
       <CardHeader title="Monthly summary"
         description={<>A draft for you to edit and approve. The employee sees only the approved text, after publication. It never changes the rating.
-          {status !== "none" && <> · {s.source === "ai" ? "Drafted with Claude" : s.source === "template" ? "Drafted from the evidence template" : "Written manually"}</>}</>}
+          {status !== "none" && <> · {s.source === "ai" ? "Drafted with AI" : s.source === "template" ? "Drafted from the evidence template" : "Written manually"}</>}</>}
         actions={<span className="flex items-center gap-2">
           {status === "approved" ? <Badge tone="green">Approved</Badge> : status === "draft" ? <Badge tone="amber">Draft — not visible to employee</Badge> : <Badge>No summary</Badge>}
           {!locked && <Button size="sm" variant="secondary" loading={draft.isPending} onClick={() => draft.mutate(undefined)}>
@@ -126,7 +126,7 @@ export function SummaryCard({ r }: { r: any }) {
         </span>} />
       <div className="space-y-2 p-5">
         {status === "none" && !text ? (
-          <p className="text-sm text-slate-500">Generate a draft from this month's evidence{s?.ai_available ? " (Claude is configured)" : ""}, or write one yourself.</p>
+          <p className="text-sm text-slate-500">Generate a draft from this month's evidence{s?.ai_available ? " (AI is configured)" : ""}, or write one yourself.</p>
         ) : null}
         <Textarea aria-label="Monthly summary" rows={9} value={text} disabled={locked} onChange={(e) => setText(e.target.value)} placeholder="Write the monthly summary…" />
         {s?.approved_at && <p className="text-xs text-slate-500">Approved by {s.approved_by ?? "—"} on {fmtDateTime(s.approved_at)}</p>}

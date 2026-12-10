@@ -21,6 +21,9 @@ Set these in the repository-root `.env` (read by `docker-compose.yml`) or in `ba
 | `WORKER_INTERVAL_SECONDS` | no | Background worker tick (default 5) |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_SENDER_EMAIL`, `SMTP_SENDER_NAME`, `SMTP_ENCRYPTION` | no | Seeds the e-mail configuration on first start (`SMTP_ENCRYPTION` = `starttls`, `ssl` or `none`). Afterwards SMTP is managed under *Email & Notifications*; the password is stored encrypted and never returned by the API |
 | `ANTHROPIC_API_KEY` | no | Enables Claude for question generation and for drafting monthly performance summaries. Empty = built-in template generator / deterministic summary template; nothing else changes |
+| `GEMINI_API_KEY` | no | Enables Gemini (Google AI Studio key) for the same AI features, called over the Interactions REST API. |
+| `GEMINI_MODEL` | no | Gemini model id. Default `gemini-3.8-flash`. |
+| `AI_PROVIDER` | no | `anthropic` or `gemini`. Only matters when both keys are set; empty = Claude first. |
 | `QUESTION_GEN_MODEL`, `QUESTION_GEN_TIMEOUT_SECONDS` | no | Claude model and timeout (defaults `claude-sonnet-5-5`, 90 s; summaries use a 30 s timeout) |
 
 When running with Docker, make sure `ANTHROPIC_API_KEY` is also passed through to the `backend` and `worker` services

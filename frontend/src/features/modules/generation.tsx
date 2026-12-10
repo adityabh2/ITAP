@@ -58,7 +58,7 @@ export function GenerateDialog({ m, aiOn, canPublish, onClose, invalidate }: {
   }
   return (
     <Dialog open wide onOpenChange={(o) => !o && onClose()} title={`Generate questions · ${m.name}`}
-      description={aiOn ? "Claude writes objective questions. Invalid items are dropped and duplicates are skipped." : "No AI key is set on the server, so the built-in template generator is used."}
+      description={aiOn ? "AI writes objective questions. Invalid items are dropped and duplicates are skipped." : "No AI key is set on the server, so the built-in template generator is used."}
       footer={<>
         <Button variant="secondary" onClick={onClose}>Cancel</Button>
         <Button loading={run.isPending} disabled={count < 1 || count > 50 || !types.length || (useMaterial && (!withText.length || !materialTypesOk))}
