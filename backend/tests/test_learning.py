@@ -173,13 +173,13 @@ def test_material_access_control(f, org, admin, db):
     f.api("GET", f"/modules/{m['id']}/materials", org.omar, 403)
     # The owner of a module sees it too, but only administrators attach material — even to an earlier proposal.
     assert f.api("GET", f"/modules/{m['id']}/materials", org.raj, 200).status_code == 200
-    f.api("POST", "/modules", org.raj, 403, json={"name": "Ledger", "topics": ["Journals"]})
+    f.api("POST", "/modules", org.raj, 403, json={"name": "Ledger", "topics": ["Journals"], "user_id": org.priya.id})
     own = legacy_proposal(db, org.raj, "Ledger", ["Journals"])
     _upload(f, org.raj, own["id"], "journal.md", b"Journals record every ledger movement in order.", expect=403)
     f.api("POST", f"/modules/{own['id']}/approve", org.lead, 200)
     _upload(f, org.raj, own["id"], "later.md", b"Approved modules are changed by managers only.", expect=403)
     # Archived modules are read-only.
-    f.api("POST", f"/modules/{m['id']}/archive", org.lead, 200)
+    f.api("POST", f"/modules/{m['id']}/archive", admin, 200)
     _upload(f, org.lead, m["id"], "x.txt", b"Archived modules cannot take more material.", expect=409)
 
 

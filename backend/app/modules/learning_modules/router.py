@@ -53,7 +53,7 @@ def approve_module(mid: int, cu: CurrentUser = Depends(require(PERM)), db: Sessi
 
 
 @router.post("/modules/{mid}/archive", response_model=ModuleOut)
-def archive_module(mid: int, cu: CurrentUser = Depends(require(PERM)), db: Session = Depends(get_db)):
+def archive_module(mid: int, cu: CurrentUser = Depends(get_current_user), db: Session = Depends(get_db)):
     return service.archive_module(db, cu, mid)
 
 

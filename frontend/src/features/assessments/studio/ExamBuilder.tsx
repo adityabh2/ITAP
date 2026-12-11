@@ -291,7 +291,7 @@ function Builder({ templates, initial, offerResume, prefillModule = null }: {
     if (upTo >= LAST_STEP) { // publishing / scheduling only: a draft may be saved with a shortfall
       if (personal) {
         const bare = (audPreview.data?.incomplete ?? []).filter((x) => x.missing.includes("topics"));
-        if (bare.length) e.people = `${bare.length} ${bare.length === 1 ? "person has" : "people have"} no topics to be asked about. Complete the profile or leave ${bare.length === 1 ? "them" : "them"} out.`;
+        if (bare.length) e.people = `${bare.length} ${bare.length === 1 ? "person has" : "people have"} no topics to be asked about. Complete the profile or untick them.`;
       } else if (manual) {
         if (!chosen.length) e.pool = "Choose at least one question, or switch back to picking automatically";
         else if (seenCount && !d.cfg.allow_repeats) e.pool = `${seenCount} chosen question${seenCount === 1 ? " was" : "s were"} already seen by people sitting this exam. Remove ${seenCount === 1 ? "it" : "them"} or allow repeats.`;
@@ -505,17 +505,14 @@ function Builder({ templates, initial, offerResume, prefillModule = null }: {
                   <div><div className="label">People</div>
                     <MultiPicker loading={sitters.isLoading} error={sitters.error} items={sitters.data} value={d.user_ids} onChange={(v) => set({ user_ids: v })} getLabel={(e) => e.full_name} getSub={(e) => e.email} placeholder="Search people…" /></div>
                 </div>
-                {hasAudience && (
-                  <div className="mt-4"><div className="label">Leave out <span className="font-normal normal-case text-slate-400">(optional)</span></div>
-                    <MultiPicker loading={sitters.isLoading} error={sitters.error} items={sitters.data} value={d.exclude_user_ids ?? []} onChange={(v) => set({ exclude_user_ids: v })}
-                      getLabel={(e) => e.full_name} getSub={(e) => e.email} placeholder="People who should not get this examination…" /></div>
-                )}
                 {(hasAudience || (d.exclude_user_ids?.length ?? 0) > 0) && (
                   <button type="button" className="mt-2 text-xs font-medium text-accent-700 hover:underline"
                     onClick={() => set({ department_ids: [], designation_ids: [], user_ids: [], all_employees: false, exclude_user_ids: [] })}>Clear selection</button>
                 )}
                 {errors.people && <p className="mt-2 text-xs font-medium text-red-600">{errors.people}</p>}
                 {hasAudience && <div className="mt-4"><AudienceBreakdown q={audPreview} personal={personal}
+                  unticked={(d.exclude_user_ids ?? []).map((id) => ({ id, name: sitters.data?.find((p) => p.id === id)?.full_name ?? "…" }))}
+                  onInclude={(id) => set({ exclude_user_ids: (d.exclude_user_ids ?? []).filter((x) => x !== id) })}
                   onExclude={(id) => set({ exclude_user_ids: Array.from(new Set([...(d.exclude_user_ids ?? []), id])) })} /></div>}
                 {profile.data && (profile.data.suggested_level || roleSkills.length > 0) && (
                   <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl bg-accent-50/60 px-3 py-2 text-xs text-slate-700 animate-fade-in">

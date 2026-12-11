@@ -35,8 +35,10 @@ export function useAudiencePreview(t: Targets) {
 
 const MISSING: Record<string, string> = { department: "no department", designation: "no designation", topics: "no topics to be asked about" };
 
-export function AudienceBreakdown({ q, personal, onExclude }: {
+export function AudienceBreakdown({ q, personal, onExclude, unticked = [], onInclude }: {
   q: ReturnType<typeof useAudiencePreview>; personal: boolean; onExclude: (userId: number) => void;
+  /** People who match the choice but were unticked, so they will not get the examination. */
+  unticked?: { id: number; name: string }[]; onInclude?: (userId: number) => void;
 }) {
   if (q.isLoading) return <Skeleton className="h-32" />;
   if (q.error) return <ErrorBox error={q.error} onRetry={() => q.refetch()} />;
@@ -66,6 +68,34 @@ export function AudienceBreakdown({ q, personal, onExclude }: {
           </table>
         </div>
       )}
+      {(p.people.length > 0 || unticked.length > 0) && (
+        <div>
+          <div className="mb-1 flex items-center justify-between text-xs font-medium text-slate-500">
+            <span>Who sits this examination — untick anyone who should not</span>
+            <span>{p.total} selected{unticked.length ? ` · ${unticked.length} not selected` : ""}</span>
+          </div>
+          <ul className="max-h-64 divide-y divide-slate-100 overflow-y-auto rounded-xl border border-slate-200">
+            {p.people.map((x) => (
+              <li key={x.user_id}>
+                <label className="flex cursor-pointer items-center gap-3 px-3 py-2 hover:bg-slate-50">
+                  <input type="checkbox" className="h-4 w-4 accent-[var(--brand)]" checked onChange={() => onExclude(x.user_id)} aria-label={`${x.name} sits this examination`} />
+                  <span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium text-slate-800">{x.name}</span>
+                    <span className="block truncate text-xs text-slate-500">{[x.designation, x.department].filter(Boolean).join(" · ") || "No department or designation"}{x.topics.length ? ` · ${x.topics.join(", ")}` : ""}</span></span>
+                </label>
+              </li>
+            ))}
+            {unticked.map((x) => (
+              <li key={`out-${x.id}`}>
+                <label className="flex cursor-pointer items-center gap-3 bg-slate-50/60 px-3 py-2 hover:bg-slate-50">
+                  <input type="checkbox" className="h-4 w-4 accent-[var(--brand)]" checked={false} onChange={() => onInclude?.(x.id)} aria-label={`${x.name} does not sit this examination`} />
+                  <span className="min-w-0 flex-1 truncate text-sm text-slate-500">{x.name} <span className="text-xs">— not selected</span></span>
+                </label>
+              </li>
+            ))}
+          </ul>
+          {p.people_truncated && <p className="mt-1 text-xs text-slate-500">Only the first 500 people are listed; everyone counted above still gets the examination.</p>}
+        </div>
+      )}
       {p.topics.length > 0 && (
         <div>
           <div className="mb-1 text-xs font-medium text-slate-500">Topics these people can be asked about</div>
@@ -77,14 +107,14 @@ export function AudienceBreakdown({ q, personal, onExclude }: {
           <div className="flex items-center gap-2 text-sm font-medium text-slate-900"><AlertTriangle className="h-4 w-4 text-amber-600" />
             {p.incomplete.length} incomplete {p.incomplete.length === 1 ? "profile" : "profiles"}</div>
           <p className="mt-0.5 text-xs text-slate-600">{personal
-            ? "Personal papers need topics for each person. Complete the profile (designation or My Expertise), or leave the person out."
+            ? "Personal papers need topics for each person. Complete the profile (designation or My Expertise), or untick the person."
             : "These people still get the examination; their profile is missing details."}</p>
           <ul className="mt-2 divide-y divide-slate-200/70">
             {p.incomplete.slice(0, 30).map((x) => (
               <li key={x.user_id} className="flex items-center gap-2 py-1.5 text-sm">
                 <span className="min-w-0 flex-1 truncate"><span className="font-medium text-slate-800">{x.name}</span>
                   <span className="text-slate-500"> — {x.missing.map((m) => MISSING[m] ?? m).join(", ")}</span></span>
-                <Button size="sm" variant="ghost" onClick={() => onExclude(x.user_id)}>Leave out</Button>
+                <Button size="sm" variant="ghost" onClick={() => onExclude(x.user_id)}>Untick</Button>
               </li>
             ))}
           </ul>

@@ -13,10 +13,10 @@ export function ChartCard({ title, subtitle, actions, csv, loading, empty, empty
   loading?: boolean; empty?: boolean; emptyText?: ReactNode; className?: string; children?: ReactNode; height?: number;
 }) {
   return (
-    <section className={cn("card flex min-w-0 flex-col", className)}>
+    <section className={cn("card chart-card flex min-w-0 flex-col", className)}>
       <header className="flex flex-wrap items-start justify-between gap-2 px-5 pb-1 pt-4">
         <div className="min-w-0">
-          <h2 className="text-sm font-semibold text-slate-900">{title}</h2>
+          <h2 className="chart-title font-semibold text-slate-900">{title}</h2>
           {subtitle && <p className="mt-0.5 text-xs text-slate-500">{subtitle}</p>}
         </div>
         <div className="flex shrink-0 items-center gap-1.5">

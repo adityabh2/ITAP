@@ -51,6 +51,7 @@ export const DEFAULT_SETTINGS: Settings = {
     block_copy_paste: true, block_right_click: true, require_fullscreen: true,
     snapshot_events: ["tab_switch", "window_blur", "fullscreen_exit", "face_not_visible", "multiple_faces", "camera_obstructed", "camera_lost"],
     snapshot_min_interval_seconds: 10,
+    auto_submit: true,  // after two warnings the exam ends (the "submit" step of the policy below)
     policy: {
       tab_switch: ["warn", "final_warn", "submit"], window_blur: ["warn", "final_warn", "submit"],
       fullscreen_exit: ["warn", "warn", "final_warn"], camera_lost: ["warn", "final_warn", "submit"],
@@ -62,7 +63,7 @@ export const DEFAULT_SETTINGS: Settings = {
 
 export function emptyDraft(): Draft {
   return {
-    id: null, name: "", description: "", kind: "weekly", department_id: null, mode: "normal",
+    id: null, name: "", description: "", kind: "weekly", department_id: null, mode: "proctored",
     targets: { department_ids: [], designation_ids: [], user_ids: [] },
     settings: structuredClone(DEFAULT_SETTINGS),
     focus_skill_ids: [], topics: [], module_ids: [], question_mode: "fixed", question_source: "bank",

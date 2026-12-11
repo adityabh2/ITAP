@@ -60,10 +60,10 @@ def _bank_question(db, qid) -> tuple[Question, list[QuestionOption]]:
 
 # ---------------------------------------------------------------- modules + RBAC
 
-def test_earlier_employee_proposal_is_approved_by_a_manager(f, org, db):
-    """Employees can no longer create modules (ITAP); proposals made before that still wait for a manager."""
+def test_earlier_employee_proposal_is_approved_by_a_manager(f, org, db, admin):
+    """An employee's own proposal waits for a manager; an employee cannot add a module for someone else."""
     priya, raj = org.emps[0], org.emps[1]
-    _module(f, priya, "Billing API", ["Invoices", "Refunds"], expect=403)
+    _module(f, priya, "Not mine to add", ["Invoices"], user=raj, expect=403)
     m = legacy_proposal(db, priya, "Billing API", ["Invoices", "Refunds"], description="Public billing endpoints")
     assert set(m) == MODULE_KEYS
     assert m["status"] == "pending" and m["user_id"] == priya.id and m["owner_name"] == "Priya Raman"
@@ -104,7 +104,8 @@ def test_earlier_employee_proposal_is_approved_by_a_manager(f, org, db):
     mm = _module(f, org.lead, "Payments", ["Cards"], user=raj)
     assert mm["status"] == "active" and mm["approved_at"]
     _module(f, org.lead, "Nope", ["x"], user=org.outsider, expect=403)
-    assert f.api("POST", f"/modules/{mm['id']}/archive", org.lead, 200).json()["status"] == "archived"
+    f.api("POST", f"/modules/{mm['id']}/archive", org.lead, 403)  # deleting is for the Super Administrator
+    assert f.api("POST", f"/modules/{mm['id']}/archive", admin, 200).json()["status"] == "archived"
     assert [x["id"] for x in f.api("GET", "/modules?status=archived", org.lead, 200).json()] == [mm["id"]]
 
 

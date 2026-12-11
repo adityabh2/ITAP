@@ -17,6 +17,9 @@ import { clearFilters, hasFilters, SortTh } from "@/features/organization/listin
 import { useLocalListParams, type LocalListParams } from "@/features/modules/useLocalListParams";
 import { checkFile, fmtBytes, modulesApi, uploadMaterial, type Material } from "@/features/modules/api";
 import type { WorkModule } from "@/features/modules/components";
+import { ConfirmButton as DeleteConfirm } from "@/components/ui";
+import { post as postApi } from "@/services/api-client";
+import { useAuth } from "@/contexts/AuthContext";
 import { DEFAULT_PAGE_SIZE } from "@/components/ui/pagination";
 
 export function ModuleManager({ m, onClose, onEdit, listKey }: { m: WorkModule; onClose: () => void; onEdit: () => void; listKey: unknown[] }) {
@@ -68,7 +71,10 @@ function Overview({ m, onEdit }: { m: WorkModule; onEdit: () => void }) {
           ))}
         </ul>
       </div>
-      {m.status !== "archived" && <Button variant="secondary" size="sm" onClick={onEdit}>Edit details, topics and skills</Button>}
+      <div className="flex flex-wrap items-center gap-2">
+        {m.status !== "archived" && <Button variant="secondary" size="sm" onClick={onEdit}>Edit details, topics and skills</Button>}
+        {m.status !== "archived" && <DeleteModule m={m} />}
+      </div>
     </div>
   );
 }
@@ -417,5 +423,18 @@ function Learners({ m, lp }: { m: WorkModule; lp: LocalListParams }) {
         </Dialog>
       )}
     </div>
+  );
+}
+
+/** Deleting a module archives it (past results keep their module). Only a Super Administrator sees the button; the
+ * server refuses everyone else. */
+function DeleteModule({ m }: { m: WorkModule }) {
+  const { me } = useAuth();
+  const del = useAction(() => postApi(`/modules/${m.id}/archive`), { success: "Module deleted", invalidate: [["modules"], ["learning"]] });
+  if (!me?.roles.includes("super_admin")) return null;
+  return (
+    <DeleteConfirm size="sm" variant="ghost" title={`Delete “${m.name}”?`} confirmLabel="Delete module"
+      message="The module is archived: nobody is examined on it any more and it leaves the lists. Past results stay. This cannot be undone from this screen."
+      onConfirm={() => del.mutateAsync(undefined)}><Trash2 className="h-3.5 w-3.5" /> Delete module</DeleteConfirm>
   );
 }

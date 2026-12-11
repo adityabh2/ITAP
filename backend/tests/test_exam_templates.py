@@ -32,7 +32,7 @@ def test_quick_create_publishes_and_chooses_questions_by_skill(f, admin, db):
     o = _setup(f, admin, db)
     _bank(f, admin, o["linux"]["id"], 12)
     body = {"template": "quick_check", "name": "Linux pulse", "skill_ids": [o["linux"]["id"]],
-            "user_ids": [o["emp"].id], "window_hours": 24}
+            "user_ids": [o["emp"].id], "window_hours": 24, "mode": "normal"}  # built-ins are proctored by default
     out = f.api("POST", "/assessments/quick-create", admin, 201, json=body).json()
     assert out["questions"] == 10 and out["instance_id"]
     assert sum(r["count"] for r in out["blueprint"]) == 10
@@ -117,7 +117,7 @@ def test_edit_and_reset_template_and_security_toggles(f, admin, db):
     assert a3.mode == "normal" and a3.settings["security"]["require_camera"] is False
 
     back = f.api("DELETE", "/assessment-templates/quick_check/customisation", admin, 200).json()
-    assert not back["customised"] and back["questions"] == 10 and back["mode"] == "normal"
+    assert not back["customised"] and back["questions"] == 10 and back["mode"] == "proctored"
 
 
 def test_quick_create_never_counts_answer_key_holders(f, admin, db):
@@ -234,7 +234,7 @@ def test_question_types_and_recurring_schedules(f, admin, db):
     r = f.api("POST", "/assessments/quick-create", admin, 409, json={
         "template": "scenario", "name": "Scen", "skill_ids": [o["linux"]["id"]], "user_ids": [o["emp"].id]})
     assert "scenario" in r.json()["detail"]
-    out = f.api("POST", "/assessments/quick-create", admin, 201, json={
+    out = f.api("POST", "/assessments/quick-create", admin, 201, json={"mode": "normal", 
         "template": "scenario", "name": "Scen", "skill_ids": [o["linux"]["id"]], "user_ids": [o["emp"].id],
         "question_count": 3}).json()
     assert all(r["qtypes"] == ["scenario", "situation"] for r in out["blueprint"])

@@ -287,10 +287,11 @@ def list_modules(db: Session, cu: CurrentUser, user_id: int | None, status: str 
 
 
 def create_module(db: Session, cu: CurrentUser, body: ModuleIn) -> dict:
-    # ITAP: the module library is administrator-controlled; employees only consume assigned modules.
-    if not cu.has(PERM):
-        raise HTTPException(403, "Only administrators can create modules")
+    # An employee may propose a module for themselves: it stays "pending" until an administrator approves it.
+    # Creating a module for someone else, and everything after creation, needs the module-management permission.
     owner_id = body.user_id or cu.id
+    if not cu.has(PERM) and owner_id != cu.id:
+        raise HTTPException(403, "You can add a module for yourself; only administrators add modules for other people")
     if not db.get(User, owner_id):
         raise HTTPException(404, "Employee not found")
     if owner_id != cu.id:
@@ -428,6 +429,9 @@ def approve_module(db: Session, cu: CurrentUser, mid: int) -> dict:
 
 
 def archive_module(db: Session, cu: CurrentUser, mid: int) -> dict:
+    """Deleting a module (it is archived, so past results keep their module). Super Administrators only."""
+    if "super_admin" not in cu.roles:
+        raise HTTPException(403, "Only a Super Administrator can delete a module")
     m = module_for_manager(db, cu, mid)
     if m.status == "archived":
         raise HTTPException(409, "Module is already archived")

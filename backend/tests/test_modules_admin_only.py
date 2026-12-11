@@ -1,7 +1,7 @@
-"""ITAP brief §8: the module library is administrator-controlled. An employee (no `modules.manage`) cannot create,
-edit, archive, assign or attach material to a module — checked directly against the API, not the screens. Modules
+"""Modules: an employee may propose a module for themselves (it waits for approval), but cannot edit, approve,
+assign or attach material to a module, and only a Super Administrator can delete (archive) one — checked directly against the API, not the screens. Modules
 that employees proposed earlier are kept; their owners simply can no longer change them."""
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from app.models import Department, EmployeeProfile, Organization, WorkModule
 
@@ -20,11 +20,26 @@ def _body(**kw):
     return {"name": "Refund handling", "topics": ["Refund rules"], **kw}
 
 
-def test_employee_cannot_create_a_module(f, admin, db):
-    _, emp = _people(f, db)
-    f.api("POST", "/modules", emp, 403, json=_body())
-    f.api("POST", "/modules", emp, 403, json=_body(user_id=emp.id))
-    assert db.scalar(select(WorkModule.id)) is None
+def test_employee_can_propose_their_own_module_but_not_one_for_someone_else(f, admin, db):
+    lead, emp = _people(f, db)
+    m = f.api("POST", "/modules", emp, 201, json=_body()).json()
+    assert m["status"] == "pending" and m["user_id"] == emp.id   # waits for an administrator to approve it
+    f.api("POST", "/modules", emp, 403, json=_body(name="For my lead", user_id=lead.id))
+    assert db.scalar(select(func.count()).select_from(WorkModule)) == 1
+    f.api("POST", f"/modules/{m['id']}/approve", emp, 403)
+    assert f.api("POST", f"/modules/{m['id']}/approve", admin, 200).json()["status"] == "active"
+
+
+def test_only_a_super_administrator_can_delete_a_module(f, admin, db):
+    lead, emp = _people(f, db)
+    mine = f.api("POST", "/modules", emp, 201, json=_body()).json()
+    team = f.api("POST", "/modules", lead, 201, json=_body(name="Ledgers", user_id=emp.id)).json()
+    for mid in (mine["id"], team["id"]):
+        f.api("POST", f"/modules/{mid}/archive", emp, 403)
+        r = f.api("POST", f"/modules/{mid}/archive", lead, 403).json()
+        assert "Super Administrator" in r["detail"]
+    assert f.api("POST", f"/modules/{team['id']}/archive", admin, 200).json()["status"] == "archived"
+    assert f.api("POST", f"/modules/{mine['id']}/archive", admin, 200).json()["status"] == "archived"
 
 
 def test_admin_module_is_active_at_once(f, admin, db):

@@ -677,6 +677,42 @@ html.dark .card::before, html.dark .kpi::before, html.dark .workbench::before {
   animation: sheen 7s linear infinite; }
 @keyframes sheen { to { background-position: -220% 0; } }
 
+/* ------------------------------------------------------------------ dashboard tiles and charts (2026-12-11) */
+/* Tiles: a tint of the tile's own colour, a soft light in the corner, a larger figure and a glowing icon. */
+.kpi { padding: 18px 18px 14px; border-radius: 18px; border-color: color-mix(in srgb, var(--kpi-c, var(--brand)) 16%, var(--card-border));
+  background: linear-gradient(155deg, color-mix(in srgb, var(--kpi-c, var(--brand)) 9%, var(--card-solid)) 0%, var(--card-solid) 58%); }
+.kpi.kpi::after { left: auto; right: -34px; top: -34px; width: 130px; height: 130px; border-radius: 50%; opacity: 1;
+  background: radial-gradient(color-mix(in srgb, var(--kpi-c, var(--brand)) 20%, transparent), transparent 68%); transition: transform 0.5s var(--ease-standard); }
+.kpi.kpi:hover::after { opacity: 1; transform: scale(1.25); }
+.kpi > * { position: relative; z-index: 1; }
+.kpi .figure { font-size: 34px; letter-spacing: -0.03em; }
+.kpi-icon { width: 38px; height: 38px; border-radius: 12px;
+  background: linear-gradient(140deg, var(--kpi-c, var(--brand)), color-mix(in srgb, var(--kpi-c, var(--brand)) 62%, #fff)) !important;
+  box-shadow: 0 12px 22px -10px var(--kpi-c, var(--brand)), inset 0 1px 0 rgba(255, 255, 255, 0.35); }
+.kpi-icon svg { width: 18px; height: 18px; }
+.kpi-pill { padding: 2px 9px; background: color-mix(in srgb, var(--kpi-c, var(--brand)) 9%, var(--card-solid)); }
+html.dark .kpi { background: linear-gradient(155deg, color-mix(in srgb, var(--kpi-c, var(--brand)) 16%, var(--card-solid)) 0%, var(--card-solid) 60%); }
+
+/* Chart cards: rounder, a faint wash at the top, a coloured mark before the title. */
+.chart-card { border-radius: 20px; background-image: linear-gradient(180deg, color-mix(in srgb, var(--brand-bright) 7%, transparent), transparent 110px); }
+.chart-title { display: flex; align-items: center; gap: 8px; font-size: 14.5px; }
+.chart-title::before { content: ""; flex: none; width: 4px; height: 16px; border-radius: 4px; background: linear-gradient(180deg, var(--accent-indigo), var(--accent-violet)); }
+
+/* Charts themselves (Recharts): dotted grid, lines with a soft shadow, lit points, glass tooltip. */
+.recharts-cartesian-grid line { stroke-dasharray: 2 6; stroke-opacity: 0.9; }
+.recharts-line-curve { filter: drop-shadow(0 6px 6px rgba(49, 87, 224, 0.22)); stroke-linecap: round; stroke-linejoin: round; }
+.recharts-active-dot circle, .recharts-line-dots circle { filter: drop-shadow(0 0 5px rgba(49, 87, 224, 0.55)); }
+.recharts-bar-rectangle path { transition: opacity 0.2s, filter 0.2s; }
+.recharts-bar-rectangle:hover path { filter: brightness(1.1) drop-shadow(0 6px 8px rgba(49, 87, 224, 0.3)); }
+.recharts-pie-sector path { transition: transform 0.25s var(--ease-standard), filter 0.25s; transform-origin: center; }
+.recharts-pie-sector:hover path { filter: brightness(1.08) drop-shadow(0 4px 10px rgba(16, 26, 58, 0.25)); }
+.recharts-tooltip-cursor { stroke-dasharray: 3 4; }
+.recharts-default-tooltip { border-radius: 14px !important; border: 1px solid var(--line) !important; padding: 10px 12px !important;
+  background: color-mix(in srgb, var(--card-solid) 88%, transparent) !important; -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+  box-shadow: 0 18px 40px -22px rgba(16, 26, 58, 0.45) !important; }
+.recharts-tooltip-label { font-weight: 600; color: var(--ink) !important; margin-bottom: 4px !important; }
+.recharts-wrapper { animation: fade 0.6s 0.1s both; }
+
 @media (prefers-reduced-motion: reduce) {
   /* Every CSS animation and transition, including Tailwind animate-* and inline SVG animations. JS-driven motion
      (CountUp, Recharts) checks the same media query itself. */

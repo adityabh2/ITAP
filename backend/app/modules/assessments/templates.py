@@ -56,13 +56,21 @@ BEHAVIOUR = {"negative_marking": False, "shuffle_questions": True, "shuffle_opti
              "multi_select": "exact", "instructions": "", "unique_papers": True, "window_hours": 48}
 
 
+PROCTORED_DEFAULT_KEY = "exam_templates_proctored_default"  # system_settings marker: stored rows were moved once
+
+
 def _sys(key, name, category, icon, description, questions, minutes, pass_pct, mode, level, best_for, **extra) -> dict:
+    # Every built-in template ships proctored with every check on (camera, microphone, full screen, copy and
+    # right-click blocked, snapshots, manual review) and "warn twice, then end the exam" for leaving it. An
+    # administrator can still switch a template or a single examination to normal.
+    mode = "proctored"
+    extra.pop("security", None)
     cfg = {"kind": extra.pop("kind", "skill"), "questions": questions, "duration_minutes": minutes,
            "pass_percentage": pass_pct, "mode": mode, "mix": level_mix(level), "level": level, "best_for": best_for,
            "allow_repeats": False, "qtypes": extra.pop("qtypes", []),
            "max_attempts": extra.pop("max_attempts", 1), "result_policy": extra.pop("result_policy", "immediate"),
            "show_correct_answers": extra.pop("show_correct_answers", True), "skill_ids": [],
-           "security": {**(PROCTORED_SECURITY if mode == "proctored" else NORMAL_SECURITY), **extra.pop("security", {})},
+           "security": dict(PROCTORED_SECURITY),
            **BEHAVIOUR, **extra}
     return {"key": key, "name": name, "category": category, "icon": icon, "description": description, "config": cfg}
 
@@ -219,6 +227,7 @@ def ensure_system(db: Session) -> None:
     legacy = dict(legacy_row.value or {}) if legacy_row else {}
     _upgrade_system_levels(db)
     _upgrade_system_defaults(db)
+    _upgrade_proctored_default(db)
     if have >= set(SYSTEM_BY_KEY) and not legacy_row:
         return
     try:
@@ -267,6 +276,17 @@ def _upgrade_system_defaults(db: Session) -> None:
         row.config = cfg
     if changed:
         db.commit()
+
+
+def _upgrade_proctored_default(db: Session) -> None:
+    """Once: built-in templates stored with the earlier defaults become proctored with every check on. A marker row
+    records that it ran, so a template an administrator later sets back to normal is left alone."""
+    if db.scalar(select(SystemSetting.id).where(SystemSetting.key == PROCTORED_DEFAULT_KEY)):
+        return
+    for row in db.scalars(select(ExamTemplate).where(ExamTemplate.scope == "system")):
+        row.config = {**(row.config or {}), "mode": "proctored", "security": dict(PROCTORED_SECURITY)}
+    db.add(SystemSetting(key=PROCTORED_DEFAULT_KEY, value={"done": True}))
+    db.commit()
 
 
 def _upgrade_system_levels(db: Session) -> None:

@@ -12,7 +12,7 @@
     "questions": 30,
     "duration_minutes": 45,
     "pass_percentage": 60,
-    "mode": "normal",
+    "mode": "proctored",
     "level": "intermediate",
     "max_attempts": 1,
     "navigation": "free",
