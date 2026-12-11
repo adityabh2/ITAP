@@ -70,6 +70,7 @@ class MeOut(ApiModel):
     permissions: list[str]
     organization: OrganizationBrief | None
     session: SessionInfo | None = None
+    onboarding_required: bool = False
 
 
 class LoginOut(ApiModel):

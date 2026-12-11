@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 from ...api.dependencies import CurrentUser, get_current_user, get_db, require
 from ...core.permissions import ensure_can_manage_user, ensure_can_view_user
 from ...schemas.common import OkResponse
-from . import service
+from . import onboarding, service
 from .schemas import AssignIn, TopicIn, TopicPatch, TopicsIn
 
 router = APIRouter(tags=["expertise"])
@@ -20,6 +20,17 @@ def my_topics(cu: CurrentUser = Depends(get_current_user), db: Session = Depends
 def set_my_topics(body: TopicsIn, cu: CurrentUser = Depends(get_current_user), db: Session = Depends(get_db)):
     """Replaces your own list. No approval, no levels."""
     return service.set_topics(db, cu, cu.id, body.topics)
+
+
+@router.get("/me/onboarding")
+def my_onboarding(cu: CurrentUser = Depends(get_current_user), db: Session = Depends(get_db)):
+    """What the first sign-in form still needs from you, and the departments and designations to choose from."""
+    return onboarding.state(db, cu)
+
+
+@router.post("/me/onboarding")
+def complete_onboarding(body: onboarding.OnboardingIn, cu: CurrentUser = Depends(get_current_user), db: Session = Depends(get_db)):
+    return onboarding.complete(db, cu, body)
 
 
 @router.get("/expertise/suggestions")

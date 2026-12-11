@@ -9,14 +9,17 @@ import { ArrowRight, Award, BookOpen, CalendarClock, CheckCircle2, ClipboardChec
 import type { ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { ChartCard, KpiTile, MarksChart, RangeChips, useDateRange } from "@/components/dashboard";
-import { Badge, Button, Card, CardHeader, EmptyState, ErrorBox, SkeletonText } from "@/components/ui";
+import { Badge, Button, Card, CardHeader, CountUp, EmptyState, ErrorBox, SkeletonText } from "@/components/ui";
 import { get } from "@/services/api-client";
+import { MetaChip } from "@/components/shared/Timeline";
 import { MyProgress } from "./MyProgress";
 import { MyExpertiseCard } from "@/features/expertise/Expertise";
 import { useAuth } from "@/contexts/AuthContext";
 import { cn, fmtDate, fmtDateTime } from "@/utils";
 import { Countdown } from "@/components/shared/Countdown";
 import { flagNoticeText, personalApi, trendLabel } from "./personal";
+
+const RING = 2 * Math.PI * 74;  // circumference of the average ring in the header
 
 function greeting() {
   const h = new Date().getHours();
@@ -85,26 +88,61 @@ export default function MyDashboard() {
 
   const points = marks.data?.points ?? [];
   const activityItems = activity.data?.pages.flatMap((p) => p.items) ?? [];
+  const avg: number | null = s?.average_percent ?? null;
 
   return (
     <div className="dash space-y-6">
-      <header className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className="eyebrow">{greeting()}, {me?.user.full_name?.split(" ")[0] ?? ""}</p>
-          <h1 className="mt-1 font-display text-[24px] font-semibold tracking-tight text-slate-900">My performance</h1>
-          <p className="mt-1 text-sm text-slate-500">{loadingTodos ? "Checking what is waiting for you…" : todos.length ? `${todos.length} thing${todos.length === 1 ? "" : "s"} to do.` : "You're all caught up."}</p>
+      <header className="hero flex flex-wrap items-center justify-between gap-6 px-6 py-6 sm:px-8 sm:py-7">
+        <span aria-hidden className="hero-aurora" />
+        <span aria-hidden className="hero-light" />
+        <span aria-hidden className="hero-sweep" />
+        <div className="min-w-0 max-w-xl">
+          <span className="hero-pill">
+            <i aria-hidden className={cn("live-dot", !todos.length && "opacity-40 [animation:none]")} />
+            {loadingTodos ? "Checking what is waiting for you…" : todos.length ? `${todos.length} thing${todos.length === 1 ? "" : "s"} to do` : "You're all caught up"}
+          </span>
+          <p className="hero-eyebrow mt-3 text-[12px] font-semibold">My dashboard</p>
+          <h1 className="mt-0.5 leading-tight text-white">{greeting()}, {me?.user.full_name?.split(" ")[0] ?? ""}</h1>
+          <div className="mt-3 flex flex-wrap gap-1.5">
+            {(me?.department || me?.designation) && <MetaChip icon={<GraduationCap />}>{[me?.designation, me?.department].filter(Boolean).join(" · ")}</MetaChip>}
+            <MetaChip icon={<CalendarClock />}>{s?.pending_assessments ?? 0} pending {s?.pending_assessments === 1 ? "exam" : "exams"}</MetaChip>
+            <MetaChip icon={<CheckCircle2 />}>{s?.total_assessments ?? 0} completed</MetaChip>
+            {nextExam && <MetaChip icon={<PlayCircle />}>Next: {nextExam.name}</MetaChip>}
+          </div>
+          <div className="mt-4 flex flex-wrap gap-2">
+            <Link to="/my/exams" className="hero-btn hero-btn-primary"><ClipboardCheck className="h-4 w-4" /> My examinations</Link>
+            <Link to="/my/progress/results" className="hero-btn hero-btn-ghost"><Award className="h-4 w-4" /> My results</Link>
+          </div>
         </div>
+        <div className="flex flex-col items-center">
+          <div className="hero-ring">
+            <svg viewBox="0 0 168 168" aria-hidden>
+              <defs><linearGradient id="hero-ring-g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#9db4fa" /><stop offset="1" stopColor="#5eead4" /></linearGradient></defs>
+              <circle className="track" cx="84" cy="84" r="74" />
+              {avg != null && <circle key={avg} className="value" cx="84" cy="84" r="74"
+                style={{ ["--C" as any]: RING, strokeDasharray: `${(Math.max(0, Math.min(100, avg)) / 100) * RING} ${RING}` }} />}
+            </svg>
+            <div className="figure text-[40px] leading-none text-white">
+              {avg == null ? "—" : <CountUp value={avg} decimals={Number.isInteger(avg) ? 0 : 1} suffix="%" />}
+            </div>
+          </div>
+          <p className="mt-2 text-[13px] text-white/70">{avg == null ? "No results yet" : "My average score"}</p>
+        </div>
+      </header>
+
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="font-display text-base font-semibold text-slate-900">My performance</h2>
         <RangeChips value={range.kind} onChange={range.setKind} start={range.start} end={range.end} onDates={range.setDates}
           kinds={["all", "month", "quarter", "custom"]} />
-      </header>
+      </div>
 
       {summary.error ? <ErrorBox error={summary.error} onRetry={() => summary.refetch()} /> : (
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           <KpiTile loading={summary.isLoading} tone="teal" icon={<CheckCircle2 />} label="Completed exams" value={s?.total_assessments ?? 0} href="/my/progress/results"
             hint={s && s.total_assessments ? `${s.passed} passed` : undefined} />
           <KpiTile loading={summary.isLoading} tone="amber" icon={<CalendarClock />} label="Pending exams" value={s?.pending_assessments ?? 0} href="/my/exams" />
-          <KpiTile loading={summary.isLoading} tone="indigo" icon={<Target />} label="Average score" value={pct(s?.average_percent)}
-            delta={marks.data?.change ?? null} deltaLabel=" pts" hint={s?.average_marks != null ? `${s.average_marks} marks on average` : undefined} />
+          <KpiTile loading={summary.isLoading} tone="indigo" icon={<Target />} label="Passed" value={s?.passed ?? 0}
+            delta={marks.data?.change ?? null} deltaLabel=" pts" hint={s && s.total_assessments ? `of ${s.total_assessments} completed` : undefined} />
           <KpiTile loading={summary.isLoading} tone="violet" icon={<Award />} label="Best result" value={pct(s?.highest_percent)} />
         </div>
       )}

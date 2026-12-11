@@ -28,6 +28,11 @@ STATUS_MESSAGES = {"pending_verification": "Please verify your e-mail address fi
                    "invited": "Please activate your account using the invitation link"}
 
 
+def _onboarding_missing(db: Session, user_id: int, perms) -> list[str]:
+    from ..expertise.onboarding import missing  # local: expertise imports auth helpers
+    return missing(db, user_id, perms)
+
+
 def me_payload(db: Session, user: User) -> dict:
     roles, perms = load_roles_permissions(db, user.id)
     if "super_admin" in roles:
@@ -48,6 +53,8 @@ def me_payload(db: Session, user: User) -> dict:
         "organization": {"name": org.name, "timezone": org.timezone} if org else None,
         # The client signs out after this much inactivity too (server: core.security.enforce_idle; 0 = off).
         "session": {"idle_minutes": settings.idle_minutes},
+        # An employee without a department, designation or topics completes them first (expertise/onboarding.py).
+        "onboarding_required": bool(_onboarding_missing(db, user.id, perms)),
     }
 
 

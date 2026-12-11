@@ -14,6 +14,8 @@ export type Me = {
   organization: { name: string; timezone: string } | null;
   /** Idle timeout in minutes (0 = off). The server refuses idle tokens with 401 code "session_idle". */
   session?: { idle_minutes: number } | null;
+  /** An employee without a department, designation or topics completes them first (see Onboarding). */
+  onboarding_required?: boolean;
 };
 
 /** Why the user was signed out, shown once on the sign-in screen. */

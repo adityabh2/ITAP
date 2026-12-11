@@ -155,7 +155,7 @@ function Registrations() {
   const [rejecting, setRejecting] = useState<any | null>(null);
   return (
     <Card>
-      <CardHeader title="Registrations" description="Self-registered people. Applicants must verify their e-mail before they can be approved." />
+      <CardHeader title="Registrations" description="Self-registered people. Approving someone lets them sign in, whether or not they verified their e-mail." />
       <div className="grid grid-cols-1 gap-3 border-b border-slate-100 px-4 py-3 sm:grid-cols-2 lg:grid-cols-5">
         <Field label="Search" className="lg:col-span-2">
           <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Name, e-mail or employee ID" aria-label="Search registrations" />
@@ -205,7 +205,7 @@ function Registrations() {
                   <Td>
                     {r.status === "pending" && (
                       <div className="flex justify-end gap-1.5">
-                        <Button size="sm" disabled={!r.email_verified} title={r.email_verified ? undefined : "Waiting for e-mail verification"} onClick={() => setApproving(r)}>Approve</Button>
+                        <Button size="sm" onClick={() => setApproving(r)}>Approve</Button>
                         <Button size="sm" variant="secondary" onClick={() => setRejecting(r)}>Reject</Button>
                       </div>
                     )}

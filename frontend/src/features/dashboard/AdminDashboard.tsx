@@ -8,6 +8,7 @@
  * No figure is invented: an empty series shows a plain message.
  */
 import { MetaChip, Timeline } from "@/components/shared/Timeline";
+import { PendingRegistrationsCard } from "@/features/employees/PendingRegistrations";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Activity, CheckCircle2, ClipboardCheck, FileSearch, RefreshCw, Target, Users } from "lucide-react";
 import { useState, type ReactNode } from "react";
@@ -150,6 +151,7 @@ export default function Overview() {
         </div>
       </header>
 
+      {can("registrations.approve") && <PendingRegistrationsCard />}
       {showChecklist && setup.data && <SetupChecklist status={setup.data} />}
       {!empty && (
         <>

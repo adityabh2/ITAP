@@ -12,6 +12,7 @@ const p = (f: () => Promise<{ default: ComponentType<any> }>) => lazy(f);
 // Public / authentication
 const Login = p(() => import("@/features/authentication/Login"));
 const FirstPassword = p(() => import("@/features/authentication/FirstPassword"));
+const Onboarding = p(() => import("@/features/authentication/Onboarding"));
 const Register = p(() => import("@/features/authentication/Register"));
 const Activate = p(() => import("@/features/authentication/Activate"));
 const VerifyEmail = p(() => import("@/features/authentication/VerifyEmail"));
@@ -42,6 +43,8 @@ function RequireAuth({ children }: { children: ReactNode }) {
   if (!me) return <Navigate to="/login" replace state={{ from: loc.pathname }} />;
   // An account still on the password it was created with chooses its own before anything else opens.
   if (me.user.must_change_password) return <FirstPassword />;
+  // Then an employee says which department and designation they have and what they work with.
+  if (me.onboarding_required) return <Onboarding />;
   return <>{children}</>;
 }
 
