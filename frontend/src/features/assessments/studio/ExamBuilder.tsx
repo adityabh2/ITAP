@@ -17,7 +17,7 @@ import { toast } from "sonner";
 import { Badge, Button, Card, Dialog, EmptyState, ErrorBox, Field, Input, Select, Skeleton } from "@/components/ui";
 import { get, post, qs } from "@/services/api-client";
 import { useAuth } from "@/contexts/AuthContext";
-import { useDepartments, useDesignations, useEmployeeOptions, useSkills } from "@/hooks/useApi";
+import { useDepartments, useDesignations, useExamCandidates, useSkills } from "@/hooks/useApi";
 import { MultiPicker } from "@/components/shared/assessment";
 import { ASSESSMENT_KINDS } from "@/features/assessments/lifecycle";
 import { cn, getOrgTimezone, titleCase } from "@/utils";
@@ -140,7 +140,8 @@ function Builder({ templates, initial, offerResume, prefillModule = null }: {
   const skills = useSkills();
   const depts = useDepartments();
   const desigs = useDesignations();
-  const emps = useEmployeeOptions();
+  // Only people who can sit an examination are offered (administrators and question managers see the answer keys).
+  const sitters = useExamCandidates();
   const modules = useQuery({ queryKey: ["modules", "options"], staleTime: 60_000,
     queryFn: async () => { const r = await get<any>("/modules?status=active"); return (Array.isArray(r) ? r : r.items ?? []) as any[]; } });
   const [d, setD] = useState<BuilderDraft>(initial);
@@ -198,6 +199,14 @@ function Builder({ templates, initial, offerResume, prefillModule = null }: {
   const hasAudience = hasTargets(targets);
   const personal = !!d.personal_topics;
   const audPreview = useAudiencePreview(targets);
+  // People chosen earlier who can no longer sit an examination (role changed, account closed) drop out of the lists.
+  useEffect(() => {
+    if (!sitters.data) return;
+    const ok = new Set(sitters.data.map((p) => p.id));
+    const users = d.user_ids.filter((id) => ok.has(id));
+    const out = (d.exclude_user_ids ?? []).filter((id) => ok.has(id));
+    if (users.length !== d.user_ids.length || out.length !== (d.exclude_user_ids ?? []).length) set({ user_ids: users, exclude_user_ids: out });
+  }, [sitters.data, d.user_ids, d.exclude_user_ids]);  // eslint-disable-line react-hooks/exhaustive-deps
   const people = hasAudience ? audPreview.data?.total ?? 0 : 0;
   const excluded = hasAudience ? audience.data?.excluded_answer_key_holders ?? 0 : 0;
   const needed = d.cfg.questions * (d.cfg.unique_papers ? Math.max(1, people) : 1);
@@ -494,11 +503,11 @@ function Builder({ templates, initial, offerResume, prefillModule = null }: {
                   <div><div className="label">Designations</div>
                     <MultiPicker loading={desigs.isLoading} error={desigs.error} items={desigs.data} value={d.designation_ids} onChange={(v) => set({ designation_ids: v })} getLabel={(x: any) => x.name} placeholder="Everyone with…" /></div>
                   <div><div className="label">People</div>
-                    <MultiPicker loading={emps.isLoading} error={emps.error} items={emps.data} value={d.user_ids} onChange={(v) => set({ user_ids: v })} getLabel={(e) => e.full_name} getSub={(e) => e.email} placeholder="Search people…" /></div>
+                    <MultiPicker loading={sitters.isLoading} error={sitters.error} items={sitters.data} value={d.user_ids} onChange={(v) => set({ user_ids: v })} getLabel={(e) => e.full_name} getSub={(e) => e.email} placeholder="Search people…" /></div>
                 </div>
                 {hasAudience && (
                   <div className="mt-4"><div className="label">Leave out <span className="font-normal normal-case text-slate-400">(optional)</span></div>
-                    <MultiPicker loading={emps.isLoading} error={emps.error} items={emps.data} value={d.exclude_user_ids ?? []} onChange={(v) => set({ exclude_user_ids: v })}
+                    <MultiPicker loading={sitters.isLoading} error={sitters.error} items={sitters.data} value={d.exclude_user_ids ?? []} onChange={(v) => set({ exclude_user_ids: v })}
                       getLabel={(e) => e.full_name} getSub={(e) => e.email} placeholder="People who should not get this examination…" /></div>
                 )}
                 {(hasAudience || (d.exclude_user_ids?.length ?? 0) > 0) && (

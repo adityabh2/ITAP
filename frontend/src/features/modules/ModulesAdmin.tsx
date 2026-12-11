@@ -7,7 +7,7 @@
  * drafts, Write question, Pause/Resume, Edit, More (materials and learners).
  */
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { Bot, Boxes, CalendarDays, Check, ChevronDown, ChevronUp, ClipboardCheck, FolderOpen, PenLine, Settings2, Upload, UserPlus, Wand2, X } from "lucide-react";
+import { Bot, Boxes, Check, ChevronDown, ChevronUp, ClipboardCheck, FolderOpen, PenLine, Upload, UserPlus, Wand2, X } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import {
@@ -22,7 +22,7 @@ import type { Page } from "@/features/organization/listing";
 import { AddModuleButton, ModuleDialog, type WorkModule } from "@/features/modules/components";
 import { ModuleManager } from "@/features/modules/ModuleManager";
 import { GenerateDialog } from "@/features/modules/generation";
-import { examApi, fmtExamDate, modulesApi, type ExamOverview, type PoolModule, type QuestionDraftBody } from "@/features/modules/api";
+import { examApi, modulesApi, type PoolModule, type QuestionDraftBody } from "@/features/modules/api";
 import { AssignDialog } from "@/features/modules/AssignDialog";
 import { CreateModuleDialog } from "@/features/modules/CreateModuleDialog";
 import { cardCounts, createAssessmentHref, modulePageHref } from "@/features/modules/helpers";
@@ -61,10 +61,9 @@ export default function ModulesAdmin() {
   return (
     <div>
       <PageHeader title="Modules & exams"
-        description="Add a module, assign people, keep its questions ready. Everyone with a module sits the fortnightly exam on the 15th and 30th."
+        description="Add a module, assign people and keep its questions ready."
         actions={<AddModuleButton label="Create module" onClick={() => setCreating(true)} />} />
 
-      {examAdmin && <ExamCard ov={ov.data} loading={ov.isLoading} error={ov.error} aiOn={aiOn} />}
 
       <Card className="mb-3 flex flex-wrap items-end gap-3 p-3">
         <Field label="Search" className="min-w-[220px] flex-1">
@@ -101,84 +100,6 @@ export default function ModulesAdmin() {
       {editing !== undefined && <ModuleDialog open forOthers onOpenChange={(o) => !o && setEditing(undefined)} module={editing} invalidate={INVALIDATE} />}
       {managed && <ModuleManager m={list.find((x) => x.id === managed.id) ?? managed} listKey={KEY} onClose={() => setManaged(null)}
         onEdit={() => { setEditing(managed); setManaged(null); }} />}
-    </div>
-  );
-}
-
-/* ------------------------------------------------------------------ the fortnightly exam */
-
-function ExamCard({ ov, loading, error, aiOn }: { ov?: ExamOverview; loading: boolean; error: unknown; aiOn: boolean }) {
-  const s = ov?.settings;
-  const [editing, setEditing] = useState(false);
-  const save = useAction((body: any) => examApi.save(body), {
-    success: (r: any) => (r.enabled ? "Fortnightly exam is on" : "Fortnightly exam paused"), invalidate: INVALIDATE,
-    onSuccess: () => setEditing(false),
-  });
-  const supply = useAction(() => examApi.supply(), { success: "Question pools checked", invalidate: INVALIDATE });
-  if (loading) return <Card className="mb-4"><Loading /></Card>;
-  if (error) return <div className="mb-4"><ErrorBox error={error} /></div>;
-  if (!s) return null;
-  return (
-    <Card className="mb-4 p-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <CalendarDays className="h-4 w-4 text-accent-600" />
-            <h2 className="text-[15px] font-semibold text-slate-900">Fortnightly module exam</h2>
-            <Badge tone={s.enabled ? "green" : "slate"}>{s.enabled ? "On" : "Paused"}</Badge>
-            <Badge tone={aiOn ? "green" : "amber"}>{aiOn ? "AI: connected" : "AI: not connected — questions need manual approval"}</Badge>
-          </div>
-          <p className="mt-1 text-sm text-slate-600">
-            15th and 30th (last day in February) at {s.time} ({s.timezone}) · {s.questions_per_exam} questions · {s.duration_minutes} min
-            {s.ai_auto_approve && aiOn ? " · AI-reviewed questions are approved automatically" : ""}
-          </p>
-          <p className="mt-1 text-sm text-slate-700">
-            Next: {ov!.next_exams.map((d) => <b key={d.date} className="mr-2">{fmtExamDate(d.date)}</b>)}
-            {ov!.short_count > 0
-              ? <span className="text-amber-700">· {ov!.short_count} {ov!.short_count === 1 ? "person needs" : "people need"} questions</span>
-              : ov!.people.length ? <span className="text-emerald-700">· all {ov!.people.length} ready</span> : <span className="text-slate-500">· nobody has a module yet</span>}
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <Button size="sm" variant={s.enabled ? "secondary" : "primary"} loading={save.isPending && !editing}
-            onClick={() => save.mutate({ ...pick(s), enabled: !s.enabled })}>{s.enabled ? "Pause" : "Turn on"}</Button>
-          <Button size="sm" variant="secondary" onClick={() => setEditing((v) => !v)}><Settings2 className="h-3.5 w-3.5" /> Settings</Button>
-          {s.enabled && <Button size="sm" variant="ghost" loading={supply.isPending} onClick={() => supply.mutate(undefined)}>Check pools now</Button>}
-          <Button size="sm" variant="ghost" asChild><Link to="/admin/exams/calendar">Sessions</Link></Button>
-          <Button size="sm" variant="ghost" asChild><Link to="/admin/results/review">Results</Link></Button>
-        </div>
-      </div>
-      {editing && <ExamSettingsForm s={s} saving={save.isPending} onSave={(b) => save.mutate(b)} />}
-      {ov!.sessions.length > 0 && (
-        <div className="mt-3 flex flex-wrap gap-2 text-xs text-slate-600">
-          {ov!.sessions.map((x) => (
-            <span key={x.id} className="rounded-full bg-slate-100 px-2 py-0.5">{fmtExamDate(x.opens_at)} · {x.status} · {x.papers} papers</span>
-          ))}
-        </div>
-      )}
-    </Card>
-  );
-}
-
-const pick = (s: ExamOverview["settings"]) => ({
-  enabled: s.enabled, questions_per_exam: s.questions_per_exam, time: s.time, window_minutes: s.window_minutes,
-  duration_minutes: s.duration_minutes, ai_auto_approve: s.ai_auto_approve,
-});
-
-function ExamSettingsForm({ s, saving, onSave }: { s: ExamOverview["settings"]; saving: boolean; onSave: (b: any) => void }) {
-  const [v, setV] = useState(pick(s));
-  return (
-    <div className="mt-3 grid grid-cols-2 gap-3 border-t border-slate-100 pt-3 md:grid-cols-6">
-      <Field label="Questions"><Input type="number" min={1} max={50} value={v.questions_per_exam} onChange={(e) => setV({ ...v, questions_per_exam: Number(e.target.value) || 1 })} /></Field>
-      <Field label="Opens at"><Input type="time" value={v.time} onChange={(e) => setV({ ...v, time: e.target.value })} /></Field>
-      <Field label="Open for (min)" hint="Empty = rest of the day">
-        <Input type="number" min={15} max={1440} value={v.window_minutes ?? ""} onChange={(e) => setV({ ...v, window_minutes: e.target.value ? Number(e.target.value) : null })} />
-      </Field>
-      <Field label="Duration (min)"><Input type="number" min={5} max={180} value={v.duration_minutes} onChange={(e) => setV({ ...v, duration_minutes: Number(e.target.value) || 20 })} /></Field>
-      <div className="col-span-2 flex items-end gap-3">
-        <Checkbox label="Approve AI-reviewed questions automatically" checked={v.ai_auto_approve} onChange={(x) => setV({ ...v, ai_auto_approve: x })} disabled={!s.ai_available} />
-        <Button size="sm" loading={saving} onClick={() => onSave(v)}>Save</Button>
-      </div>
     </div>
   );
 }

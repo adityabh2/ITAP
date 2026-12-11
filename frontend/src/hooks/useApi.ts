@@ -15,6 +15,9 @@ export const useQuestionCategories = () => useQuery({ queryKey: ["question-categ
 /** Active people within the caller's authorised scope (for assignee / manager / mentor pickers). */
 export const useEmployeeOptions = () =>
   useQuery({ queryKey: ["employee-options"], queryFn: () => get<{ id: number; full_name: string; email: string }[]>("/employees/options"), staleTime: 60_000 });
+/** People an examination can be given to: active employees whose role does not let them see the answer keys. */
+export const useExamCandidates = () =>
+  useQuery({ queryKey: ["employee-options", "can-sit"], queryFn: () => get<{ id: number; full_name: string; email: string }[]>("/employees/options?can_sit=true"), staleTime: 60_000 });
 export const useProficiencyLevels = () => useQuery({ queryKey: ["proficiency-levels"], queryFn: () => get<any[]>("/proficiency-levels"), staleTime: 300_000 });
 
 /**

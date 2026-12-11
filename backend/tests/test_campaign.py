@@ -244,3 +244,12 @@ def test_candidates_can_be_filtered_and_reminded_once(f, admin, db, company):
     out = f.api("POST", f"/instances/{iid}/remind", admin, 200).json()
     assert out == {"reminded": 0, "already_reminded": 4} and reminders() == (4, 4)
     f.api("POST", f"/instances/{iid}/remind", c["eng"], 403)
+
+
+def test_people_who_can_see_the_answers_are_not_offered_as_candidates(f, admin, company):
+    c = company
+    setter = f.user("setter@test.local", "Question Setter", roles=("assessment_manager",))
+    everyone = {p["id"] for p in f.api("GET", "/employees/options", admin, 200).json()}
+    assert {admin.id, setter.id, c["eng"].id} <= everyone
+    sitters = {p["id"] for p in f.api("GET", "/employees/options?can_sit=true", admin, 200).json()}
+    assert c["eng"].id in sitters and admin.id not in sitters and setter.id not in sitters

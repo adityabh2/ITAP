@@ -191,12 +191,21 @@ def list_employees(db: Session, cu: CurrentUser, q: str | None, department_id: i
     return envelope([emp_out(db, u, pr, lk, invites) for u, pr in rows_], total, p)
 
 
-def employee_options(db: Session, cu: CurrentUser) -> list[dict]:
+def employee_options(db: Session, cu: CurrentUser, can_sit: bool = False) -> list[dict]:
+    """`can_sit`: only people an examination can be given to. People whose role lets them see the question bank
+    and answer keys (and people without an employee profile) are left out, so they are never offered as candidates."""
     scope = scoped_user_ids(db, cu, "employees.view") if cu.has("employees.view") else {cu.id}
     stmt = select(User.id, User.full_name, User.email).where(User.status == "active").order_by(User.full_name)
     if scope is not None:
         stmt = stmt.where(User.id.in_(scope | {cu.id}))
-    return [{"id": i, "full_name": n, "email": e} for i, n, e in db.execute(stmt)]
+    rows = list(db.execute(stmt))
+    if can_sit:
+        from ...services.scheduler import answer_key_holders  # local: scheduler imports this package's helpers
+        ids = {i for i, _, _ in rows}
+        keep = set(db.scalars(select(EmployeeProfile.user_id).where(EmployeeProfile.user_id.in_(ids)))) if ids else set()
+        keep -= answer_key_holders(db, keep)
+        rows = [r for r in rows if r[0] in keep]
+    return [{"id": i, "full_name": n, "email": e} for i, n, e in rows]
 
 
 def get_employee(db: Session, cu: CurrentUser, user_id: int) -> dict:

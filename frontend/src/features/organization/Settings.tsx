@@ -67,7 +67,7 @@ function RolesTab() {
   return (
     <Card>
       <CardHeader title="Permission matrix"
-        description="The Super Administrator always holds every permission. The Employee role is self-service only. You can only grant permissions you hold yourself." />
+        description="The Super Administrator always holds every permission. The Employee role is self-service only. You can only grant permissions you hold yourself. A role that can manage the question bank or examinations can see the answer keys, so people with that role are never given an examination and are not offered as candidates." />
       <div className="max-h-[72vh] overflow-auto">
         <table className="min-w-full border-separate border-spacing-0 text-sm">
           <thead>
@@ -76,6 +76,9 @@ function RolesTab() {
               {list.map((r) => (
                 <th key={r.id} className="sticky top-0 z-10 min-w-[104px] border-b border-slate-200 bg-slate-50 px-2 py-2 text-center text-xs font-semibold text-slate-700" title={r.description ?? undefined}>
                   {r.name}
+                  {(r.code === "super_admin" || (draft[r.id] ?? r.permissions).some((c: string) => c === "questions.manage" || c === "assessments.manage")) && (
+                    <span className="mt-1 block rounded-full bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium normal-case text-amber-700" title="This role can see the answer keys, so its people are never given an examination.">Never sits exams</span>
+                  )}
                 </th>
               ))}
             </tr>

@@ -28,9 +28,10 @@ def list_employees(q: str | None = None, department_id: int | None = None, desig
 
 
 @router.get("/employees/options", response_model=list[EmployeeOption])
-def employee_options(cu: CurrentUser = Depends(get_current_user), db: Session = Depends(get_db)):
-    """Light list for pickers (managers, mentors, assignees) within the caller's scope."""
-    return service.employee_options(db, cu)
+def employee_options(can_sit: bool = False, cu: CurrentUser = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Light list for pickers (managers, mentors, assignees) within the caller's scope. `can_sit=true`: only people
+    an examination can be given to."""
+    return service.employee_options(db, cu, can_sit)
 
 
 @router.get("/employees/import/template")
