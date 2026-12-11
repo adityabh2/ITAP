@@ -21,7 +21,7 @@ def test_the_shipped_file_is_valid_and_has_the_agreed_defaults():
     b = behavior.parse(raw)
     assert b.template.key == "itap_standard" and b.template.name == "Standard Examination"
     d = b.defaults
-    assert (d.duration_minutes, d.mode, d.navigation, d.max_attempts) == (45, "normal", "free", 1)
+    assert (d.duration_minutes, d.mode, d.navigation, d.max_attempts) == (45, "proctored", "free", 1)
     assert d.unique_papers is True
     assert b.rules.late_submission_grace_seconds == 0 and b.rules.auto_submit_on_expiry is True
     assert b.rules.timer == "server"
@@ -50,7 +50,7 @@ def test_standard_template_is_listed_first_and_marked(f, admin, db):
     items = f.api("GET", "/assessment-templates", admin, 200).json()
     first = items[0]
     assert first["key"] == "itap_standard" and first["standard"] is True and first["builtin"] is True
-    assert first["duration_minutes"] == 45 and first["mode"] == "normal"
+    assert first["duration_minutes"] == 45 and first["mode"] == "proctored"
     assert [t["key"] for t in items if t.get("standard")] == ["itap_standard"]
 
 
@@ -68,6 +68,6 @@ def test_an_exam_from_the_standard_template_takes_its_settings(f, admin, db):
         "template": "itap_standard", "name": "Linux basics", "skill_ids": [o["linux"]["id"]],
         "user_ids": [o["emp"].id], "publish_mode": "draft"}).json()
     a = db.get(Assessment, out["assessment_id"])
-    assert a.mode == "normal", a.settings
+    assert a.mode == "proctored", a.settings
     assert a.settings["duration_minutes"] == 45, a.settings
     assert a.settings["template"]["key"] == "itap_standard", a.settings

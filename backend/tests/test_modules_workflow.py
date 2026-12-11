@@ -438,7 +438,7 @@ def test_unassigned_user_cannot_read(f, admin, db, org):
 def test_module_completion_template_defaults(f, admin, db):
     from app.models import ExamTemplate
     t = next(x for x in f.api("GET", "/assessment-templates", admin, 200).json() if x["key"] == "module_completion")
-    assert (t["questions"], t["duration_minutes"], t["pass_percentage"], t["mode"]) == (20, 30, 70, "normal")
+    assert (t["questions"], t["duration_minutes"], t["pass_percentage"], t["mode"]) == (20, 30, 70, "proctored")
     row = db.query(ExamTemplate).filter_by(key="module_completion", scope="system").one()
     # an install seeded with the old defaults and the old, never-accepted exam kind "module"
     row.config = {**row.config, "questions": 15, "duration_minutes": 25, "kind": "module"}
