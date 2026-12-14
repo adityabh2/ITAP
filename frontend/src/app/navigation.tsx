@@ -265,3 +265,35 @@ export function entryVisible(entry: NavEntry, can: (...p: string[]) => boolean) 
   if (entry.tabs) return visibleTabs(entry, can).length > 0;
   return allowed(entry.perms, can);
 }
+
+// ---------------------------------------------------------------- which layout and start page a person gets
+
+export const ADMIN_PERMS = ["employees.manage", "employees.view", "org.manage", "settings.manage", "assessments.manage", "questions.manage", "reports.view"];
+export const REVIEW_PATHS = ["/admin/reviewer", "/admin/results", "/admin/security"];
+export type LayoutKind = "admin" | "reviewer" | "employee";
+type Can = (...p: string[]) => boolean;
+
+/** The person holds a permission this entry asks for. An entry (or tab) open to everyone, such as "My notifications",
+ * does not count: it must never turn an employee into a reviewer. */
+export function managedVisible(entry: NavEntry, can: Can) {
+  if (entry.tabs) return entry.tabs.some((t) => !!t.perms?.length && allowed(t.perms, can));
+  return !!entry.perms?.length && allowed(entry.perms, can);
+}
+
+export function layoutKindFor(can: Can): LayoutKind {
+  if (can(...ADMIN_PERMS)) return "admin";
+  if (MANAGE.some((e) => REVIEW_PATHS.includes(e.to) && managedVisible(e, can))) return "reviewer";
+  return "employee";
+}
+
+/** Where a person starts, and where they are sent from a page they may not open: always a page they can use. */
+export function homePathFor(can: Can): string {
+  const kind = layoutKindFor(can);
+  if (kind === "employee") return "/my";
+  if (kind === "admin") {  // the admin dashboard when they may open it, otherwise the first admin page they may
+    const page = MANAGE.find((e) => !e.reviewerOnly && managedVisible(e, can));
+    return page?.to ?? "/my";
+  }
+  const first = MANAGE.find((e) => REVIEW_PATHS.includes(e.to) && managedVisible(e, can));
+  return first?.to ?? "/my";
+}

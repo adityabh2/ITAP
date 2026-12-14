@@ -1,11 +1,11 @@
 /** Route table. Pages are lazy-loaded; hubs come from the navigation model. */
 import { lazy, type ComponentType, type ReactNode } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
-import { MANAGE, MY, REDIRECTS, type NavEntry } from "@/app/navigation";
+import { MANAGE, MY, REDIRECTS, entryVisible, homePathFor, type NavEntry } from "@/app/navigation";
 import { Loading } from "@/components/ui";
 import { useAuth } from "@/contexts/AuthContext";
 import Hub from "@/layouts/Hub";
-import { RoleLayout, useLayoutKind } from "@/layouts/RoleLayouts";
+import { RoleLayout } from "@/layouts/RoleLayouts";
 
 const p = (f: () => Promise<{ default: ComponentType<any> }>) => lazy(f);
 
@@ -50,8 +50,16 @@ function RequireAuth({ children }: { children: ReactNode }) {
 
 /** Land each role on its natural start page. */
 function Home() {
-  const kind = useLayoutKind();
-  return <Navigate to={kind === "admin" ? "/admin" : kind === "reviewer" ? "/admin/reviewer" : "/my"} replace />;
+  const { can } = useAuth();
+  return <Navigate to={homePathFor(can)} replace />;
+}
+
+/** A page the person may not open sends them to their own start page instead of showing a permission error. */
+function Guard({ entry, children }: { entry: NavEntry; children: ReactNode }) {
+  const { can } = useAuth();
+  const home = homePathFor(can);
+  if (!entryVisible(entry, can) && home !== entry.to) return <Navigate to={home} replace />;
+  return <>{children}</>;
 }
 
 /** Old single-page URL → its hub tab, keeping any query string. */
@@ -66,15 +74,15 @@ function entryRoutes(entries: NavEntry[]) {
   return entries.flatMap((e) => {
     if (e.tabs) {
       return [
-        <Route key={e.to} path={rel(e.to)} element={<Hub entry={e} />} />,
-        <Route key={`${e.to}/:tab`} path={`${rel(e.to)}/:tab`} element={<Hub entry={e} />} />,
+        <Route key={e.to} path={rel(e.to)} element={<Guard entry={e}><Hub entry={e} /></Guard>} />,
+        <Route key={`${e.to}/:tab`} path={`${rel(e.to)}/:tab`} element={<Guard entry={e}><Hub entry={e} /></Guard>} />,
         ...e.tabs.filter((t) => t.legacy).map((t) => (
           <Route key={t.legacy} path={rel(t.legacy!)} element={<Legacy to={`${e.to}/${t.key}`} />} />
         )),
       ];
     }
     const Page = e.page!;
-    return [<Route key={e.to} path={rel(e.to)} element={<Page />} />];
+    return [<Route key={e.to} path={rel(e.to)} element={<Guard entry={e}><Page /></Guard>} />];
   });
 }
 

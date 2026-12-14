@@ -6,13 +6,11 @@
  * The backend still checks every permission; this only shapes the navigation.
  */
 import type { ReactNode } from "react";
-import { MANAGE, MY, entryVisible } from "@/app/navigation";
+import { MANAGE, MY, REVIEW_PATHS, layoutKindFor, type LayoutKind } from "@/app/navigation";
 import { useAuth } from "@/contexts/AuthContext";
 import AppShell, { type NavGroup } from "./AppShell";
 
 const workspace = MY;
-const REVIEW_PATHS = ["/admin/reviewer", "/admin/results", "/admin/security"];
-const ADMIN_PERMS = ["employees.manage", "employees.view", "org.manage", "settings.manage", "assessments.manage", "questions.manage", "reports.view"];
 
 export function AdminLayout({ children }: { children?: ReactNode }) {
   // The review desk is the reviewers' home; admins and managers get the same queues on their dashboard.
@@ -32,14 +30,12 @@ export function EmployeeLayout({ children }: { children?: ReactNode }) {
   return <AppShell groups={[{ items: workspace }]}>{children}</AppShell>;
 }
 
-export type LayoutKind = "admin" | "reviewer" | "employee";
+export type { LayoutKind };
 
 /** Which layout fits the signed-in user. */
 export function useLayoutKind(): LayoutKind {
   const { can } = useAuth();
-  if (can(...ADMIN_PERMS)) return "admin";
-  if (MANAGE.some((e) => entryVisible(e, can))) return "reviewer";
-  return "employee";
+  return layoutKindFor(can);
 }
 
 export function RoleLayout({ children }: { children?: ReactNode }) {
