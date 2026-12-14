@@ -161,7 +161,8 @@ backend/
                      router.py (thin handlers), schemas.py (request/response models), service.py (rules, queries)
                      features: auth, organization, departments, employees, skills, learning_modules, work, goals,
                      questions, assessments, question_generation, question_allocation, examinations, proctoring,
-                     evaluation, performance, development, notifications, reports, system
+                     evaluation, performance, development, notifications, reports, system, expertise, module_exams,
+                     integrity, recruitment
     services/        cross-feature helpers: audit, scheduler, bootstrap
     integrations/    ai/ (Claude question generation), email/ (SMTP), storage/ (encrypted evidence files)
     workers/         worker.py (tick loop, advisory lock, heartbeat) + jobs.py (one function per job)

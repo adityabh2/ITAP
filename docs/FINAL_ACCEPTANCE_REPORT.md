@@ -1,5 +1,7 @@
 # ITAP — Final Acceptance Report
 
+> **Historical snapshot.** This report describes the application at Alembic migration 0009. The current head is **0024** (assignment snapshot 0022, recruitment 0023, application/assessment link 0024). Nothing below was re-executed against the current source; current results are in `docs/TEST_RESULTS.md`.
+
 Date: 3 Dec 2026. Build: final merged code, Alembic head 0009. Prepared by Claude (automated agent) from the recorded
 evidence only. Supporting documents: `TEST_RESULTS.md`, `DEFECT_REGISTER.md`, `SECURITY_ACCEPTANCE_REPORT.md`,
 `PROCTORING_TEST_REPORT.md`, `IMPLEMENTATION_AUDIT.md`, `ROLE_PERMISSION_MATRIX.md`, `PAGINATION_STANDARD.md`

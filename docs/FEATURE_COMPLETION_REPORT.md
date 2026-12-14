@@ -1,5 +1,7 @@
 # ITAP — Feature Completion Report
 
+> **Historical snapshot.** This report describes the application at Alembic migration 0009. The current head is **0024** (assignment snapshot 0022, recruitment 0023, application/assessment link 0024). Nothing below was re-executed against the current source; current results are in `docs/TEST_RESULTS.md`.
+
 Date: 3 Dec 2026 (final merged code, Alembic head 0009). Detail and evidence: `docs/IMPLEMENTATION_AUDIT.md`,
 `docs/TEST_RESULTS.md`, `docs/DEFECT_REGISTER.md`.
 

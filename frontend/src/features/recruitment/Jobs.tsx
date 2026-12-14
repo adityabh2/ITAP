@@ -103,6 +103,15 @@ function JobDialog({ job, onClose }: { job: Job | "new" | null; onClose: () => v
   const save = useAction((body: any) => (existing ? put(`/recruitment/jobs/${existing.id}`, body) : post("/recruitment/jobs", body)), {
     success: existing ? "Job opening saved" : "Job opening created", invalidate: INV, onSuccess: onClose });
   const all: any[] = Array.isArray(skills.data) ? skills.data : (skills.data as any)?.items ?? [];
+  const [suggesting, setSuggesting] = useState(false);
+  const suggest = async () => {
+    setSuggesting(true);
+    try {
+      const rows = await get<{ skill_id: number }[]>(`/recruitment/skill-defaults?${[f.department_id && `department_id=${f.department_id}`, f.designation_id && `designation_id=${f.designation_id}`].filter(Boolean).join("&")}`);
+      if (!rows.length) setErr("That department and designation have no required skills yet. Choose the job's skills below.");
+      else { setErr(null); setRequired(Array.from(new Set([...required, ...rows.map((r) => r.skill_id)]))); }
+    } catch (e) { setErr((e as Error).message); } finally { setSuggesting(false); }
+  };
   const submit = () => {
     if (!f.title.trim()) return setErr("Give the job a title");
     if (!(Number(f.openings) >= 1)) return setErr("The number of openings must be at least 1");
@@ -122,6 +131,12 @@ function JobDialog({ job, onClose }: { job: Job | "new" | null; onClose: () => v
         <Field label="Job title" className="sm:col-span-2"><Input value={f.title} onChange={set("title")} placeholder="e.g. DevOps Engineer" autoFocus /></Field>
         <Field label="Department"><Select value={f.department_id} onChange={set("department_id")}><option value="">Not set</option>{depts.data?.map((d: any) => <option key={d.id} value={d.id}>{d.name}</option>)}</Select></Field>
         <Field label="Designation"><Select value={f.designation_id} onChange={set("designation_id")}><option value="">Not set</option>{desigs.data?.map((d: any) => <option key={d.id} value={d.id}>{d.name}</option>)}</Select></Field>
+        {(f.department_id || f.designation_id) && (
+          <div className="sm:col-span-2 flex flex-wrap items-center gap-2 rounded-xl bg-accent-50/60 px-3 py-2 text-xs text-slate-700">
+            <span className="flex-1">Start from the skills this department and designation already require, then adjust them for the job.</span>
+            <Button size="sm" variant="secondary" loading={suggesting} onClick={suggest}>Use their skills</Button>
+          </div>
+        )}
         <div className="sm:col-span-2"><div className="label">Required skills</div>
           <MultiPicker loading={skills.isLoading} error={skills.error} items={all} value={required} onChange={setRequired} getLabel={(s: any) => s.name} placeholder="Search the skill catalogue…" /></div>
         <div className="sm:col-span-2"><div className="label">Preferred skills <span className="font-normal normal-case text-slate-400">(optional)</span></div>
@@ -142,7 +157,8 @@ function JobDialog({ job, onClose }: { job: Job | "new" | null; onClose: () => v
 
 function AddCandidatesDialog({ job, onClose }: { job: Job | null; onClose: () => void }) {
   const [text, setText] = useState("");
-  useEffect(() => setText(""), [job]);
+  const [fileErr, setFileErr] = useState<string | null>(null);
+  useEffect(() => { setText(""); setFileErr(null); }, [job]);
   const parsed = parseCandidates(text);
   const save = useAction((rows: any[]) => post<{ added: number; already: number }>(`/recruitment/jobs/${job?.id}/candidates`, { candidates: rows }), {
     success: (r: any) => `${r.added} added${r.already ? `, ${r.already} already on this job` : ""}`, invalidate: INV, onSuccess: onClose });
@@ -150,9 +166,28 @@ function AddCandidatesDialog({ job, onClose }: { job: Job | null; onClose: () =>
     <Dialog open={!!job} onOpenChange={(o) => !o && onClose()} title={`Add candidates · ${job?.title ?? ""}`} wide
       description="One person per line: Name, e-mail (and a phone number if you have one). Paste rows from a spreadsheet or a CSV file. People already on this job are not added twice."
       footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button>
-        <Button disabled={!parsed.rows.length} loading={save.isPending} onClick={() => save.mutate(parsed.rows)}>Add {parsed.rows.length || ""} {parsed.rows.length === 1 ? "candidate" : "candidates"}</Button></>}>
+        <Button disabled={!parsed.rows.length || parsed.rows.length > 500} loading={save.isPending} onClick={() => save.mutate(parsed.rows)}>Add {parsed.rows.length || ""} {parsed.rows.length === 1 ? "candidate" : "candidates"}</Button></>}>
+      <div className="mb-2 flex flex-wrap items-center gap-2 text-xs text-slate-600">
+        <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 font-medium text-slate-800 hover:bg-slate-50">
+          Choose a CSV file
+          <input type="file" accept=".csv,.txt,text/csv,text/plain" className="sr-only"
+            onChange={async (e) => { const file = e.target.files?.[0]; e.target.value = ""; if (!file) return;
+              if (file.size > 1_000_000) return setFileErr("That file is larger than 1 MB. Split it and import it in parts.");
+              setFileErr(null); setText(await file.text()); }} />
+        </label>
+        <span>or type / paste below. Columns: name, e-mail, phone (optional).</span>
+      </div>
+      {fileErr && <InlineError error={fileErr} />}
       <Textarea rows={8} value={text} onChange={(e) => setText(e.target.value)} placeholder={"Asha Rao, asha@example.org\nBen Ortiz, ben@example.org, 555-0101"} aria-label="Candidates" autoFocus />
+      {parsed.rows.length > 0 && (
+        <div className="mt-2 max-h-40 overflow-y-auto rounded-xl border border-slate-200">
+          <table className="w-full text-xs"><thead><tr className="bg-slate-50 text-left text-slate-500"><th className="px-3 py-1.5 font-medium">Name</th><th className="px-3 py-1.5 font-medium">E-mail</th><th className="px-3 py-1.5 font-medium">Phone</th></tr></thead>
+            <tbody className="divide-y divide-slate-100">{parsed.rows.slice(0, 50).map((r) => <tr key={r.email}><td className="px-3 py-1">{r.full_name}</td><td className="px-3 py-1">{r.email}</td><td className="px-3 py-1">{r.phone ?? "—"}</td></tr>)}</tbody></table>
+          {parsed.rows.length > 50 && <p className="px-3 py-1 text-xs text-slate-500">and {parsed.rows.length - 50} more</p>}
+        </div>
+      )}
       <p className="mt-2 text-xs text-slate-500">{parsed.rows.length} {parsed.rows.length === 1 ? "person" : "people"} ready to add.
+        {parsed.rows.length > 500 && <span className="text-red-600"> At most 500 at a time: import the rest in a second go.</span>}
         {parsed.bad.length > 0 && <span className="text-amber-700"> {parsed.bad.length} {parsed.bad.length === 1 ? "line has" : "lines have"} no e-mail address and will be skipped: {parsed.bad.slice(0, 3).join(" · ")}</span>}</p>
       <InlineError error={save.error} />
     </Dialog>

@@ -168,7 +168,7 @@ function Materials({ m, listKey }: { m: WorkModule; listKey: unknown[] }) {
                 <Td className="whitespace-nowrap text-right">
                   {x.kind === "file"
                     ? <Button size="sm" variant="ghost" onClick={() => modulesApi.downloadMaterial(x).catch((e) => toast.error(e.message))}><Download className="h-3.5 w-3.5" /> Download</Button>
-                    : <Button size="sm" variant="ghost" asChild><a href={x.url ?? "#"} target="_blank" rel="noopener noreferrer"><ExternalLink className="h-3.5 w-3.5" /> Open</a></Button>}
+                    : <Button size="sm" variant="ghost" asChild><a href={x.url ?? undefined} target="_blank" rel="noopener noreferrer"><ExternalLink className="h-3.5 w-3.5" /> Open</a></Button>}
                   {!readOnly && <Button size="sm" variant="ghost" onClick={() => setEditing(x)}>Rename</Button>}
                   {!readOnly && (
                     <ConfirmButton variant="danger" size="sm" title="Delete material" confirmLabel="Delete"

@@ -43,7 +43,9 @@ export default function CommandPalette({ open, onOpenChange }: { open: boolean; 
       }
     }
     if (can("assessments.manage")) {
-      out.unshift({ id: "new-assessment", label: "New assessment (guided setup)", group: "Actions", icon: Plus, run: go("/admin/assess/new"), keywords: "create assessment studio wizard exam test" });
+      // One standard way to create an examination; the advanced studio stays available as its own, clearly named action.
+      out.unshift({ id: "advanced-studio", label: "Advanced exam studio", group: "Actions", icon: Plus, run: go("/admin/assess/new"), keywords: "advanced studio fixed questions adaptive own module papers" });
+      out.unshift({ id: "new-assessment", label: "Create exam", group: "Actions", icon: Plus, run: go("/admin/assess/create"), keywords: "create new assessment exam test examination campaign" });
     }
     out.push({ id: "theme", label: theme === "dark" ? "Switch to light theme" : "Switch to dark theme", group: "Actions", icon: theme === "dark" ? Sun : Moon, run: () => { toggle(); onOpenChange(false); }, keywords: "dark light mode" });
     out.push({ id: "logout", label: "Sign out", group: "Actions", icon: LogOut, run: () => { logout(); nav("/login"); onOpenChange(false); }, keywords: "logout exit" });

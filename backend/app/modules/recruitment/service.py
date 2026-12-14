@@ -81,9 +81,23 @@ def _org(cu: CurrentUser) -> int:
     return cu.user.organization_id
 
 
+def sees_all(cu: CurrentUser) -> bool:
+    """Recruiters see every job. Someone who can only review (a hiring manager) sees the jobs they are the hiring
+    manager of, and nothing else."""
+    return cu.has("recruitment.manage")
+
+
+def _job_scope(cu: CurrentUser):
+    """SQL conditions limiting job openings to what the caller may see."""
+    conds = [JobOpening.organization_id == _org(cu)]
+    if not sees_all(cu):
+        conds.append(JobOpening.hiring_manager_id == cu.id)
+    return conds
+
+
 def _job(db: Session, cu: CurrentUser, job_id: int) -> JobOpening:
     job = db.get(JobOpening, job_id)
-    if job is None or job.organization_id != _org(cu):
+    if job is None or job.organization_id != _org(cu) or (not sees_all(cu) and job.hiring_manager_id != cu.id):
         raise HTTPException(404, "Job opening not found")
     return job
 
@@ -91,7 +105,8 @@ def _job(db: Session, cu: CurrentUser, job_id: int) -> JobOpening:
 def _application(db: Session, cu: CurrentUser, app_id: int) -> tuple[CandidateApplication, JobOpening]:
     app = db.get(CandidateApplication, app_id)
     job = db.get(JobOpening, app.job_id) if app else None
-    if app is None or job is None or job.organization_id != _org(cu):
+    if (app is None or job is None or job.organization_id != _org(cu)
+            or (not sees_all(cu) and job.hiring_manager_id != cu.id)):
         raise HTTPException(404, "Application not found")
     return app, job
 
@@ -129,6 +144,12 @@ def _set_fields(db: Session, cu: CurrentUser, job: JobOpening, body: JobIn) -> N
     _in_org(db, cu, Department, body.department_id, "Department")
     _in_org(db, cu, Designation, body.designation_id, "Designation")
     _in_org(db, cu, User, body.hiring_manager_id, "Hiring manager")
+    if body.hiring_manager_id is not None:
+        from ...core.security import current_user_for
+        manager = db.get(User, body.hiring_manager_id)
+        if manager.status != "active" or not current_user_for(db, manager).has("recruitment.review"):
+            raise HTTPException(422, "The hiring manager must be an active person who can review candidates "
+                                     "(give them the Hiring Manager or Recruiter role first)")
     ids = [s.skill_id for s in body.skills]
     if len(set(ids)) != len(ids):
         raise HTTPException(422, "Each skill can only appear once in a job opening")
@@ -167,7 +188,7 @@ def update_job(db: Session, cu: CurrentUser, job_id: int, body: JobIn) -> dict:
 
 
 def list_jobs(db: Session, cu: CurrentUser, status: str | None, q: str | None) -> list[dict]:
-    stmt = select(JobOpening).where(JobOpening.organization_id == _org(cu))
+    stmt = select(JobOpening).where(*_job_scope(cu))
     if status:
         stmt = stmt.where(JobOpening.status == status)
     if q and q.strip():
@@ -227,7 +248,7 @@ def list_applications(db: Session, cu: CurrentUser, job_id: int | None, stage: s
                       page: int | None, page_size: int | None) -> dict | list:
     stmt = (select(CandidateApplication).join(JobOpening, JobOpening.id == CandidateApplication.job_id)
             .join(Candidate, Candidate.id == CandidateApplication.candidate_id)
-            .where(JobOpening.organization_id == _org(cu)))
+            .where(*_job_scope(cu)))
     if job_id:
         stmt = stmt.where(CandidateApplication.job_id == job_id)
     if stage:
@@ -283,6 +304,8 @@ def add_review(db: Session, cu: CurrentUser, app_id: int, body: ReviewIn) -> dic
     if not body.recommendation and not (body.comment or "").strip():
         raise HTTPException(422, "Write a comment or choose a recommendation")
     app, _ = _application(db, cu, app_id)
+    if not NEXT[app.stage]:  # hired, rejected or closed: the record is finished
+        raise HTTPException(409, f"This application is {app.stage}; reviews can no longer be added")
     r = CandidateReview(application_id=app.id, reviewer_id=cu.id, recommendation=body.recommendation,
                         comment=(body.comment or "").strip() or None)
     db.add(r)
@@ -291,22 +314,44 @@ def add_review(db: Session, cu: CurrentUser, app_id: int, body: ReviewIn) -> dic
     return {"id": r.id}
 
 
+def skill_defaults(db: Session, cu: CurrentUser, department_id: int | None, designation_id: int | None) -> list[dict]:
+    """The skills a job would normally need: what its department and designation already require. A suggestion for
+    the recruiter to adjust; each skill once, the designation's entry winning."""
+    from ...models import DepartmentCompetency, DesignationCompetency
+    _in_org(db, cu, Department, department_id, "Department")
+    _in_org(db, cu, Designation, designation_id, "Designation")
+    found: dict[int, str] = {}
+    if department_id:
+        for sid in db.scalars(select(DepartmentCompetency.skill_id).where(DepartmentCompetency.department_id == department_id)):
+            found[sid] = "department"
+    if designation_id:
+        for sid in db.scalars(select(DesignationCompetency.skill_id).where(DesignationCompetency.designation_id == designation_id)):
+            found[sid] = "designation"
+    if not found:
+        return []
+    names = dict(db.execute(select(Skill.id, Skill.name).where(Skill.id.in_(found), Skill.is_active.is_(True))).all())
+    return sorted(({"skill_id": sid, "skill": names[sid], "source": src} for sid, src in found.items() if sid in names),
+                  key=lambda x: x["skill"].casefold())
+
+
 def dashboard(db: Session, cu: CurrentUser) -> dict:
-    org = _org(cu)
+    scope = _job_scope(cu)
     from .assessment import sync_stages
     sync_stages(db, list(db.scalars(select(CandidateApplication).join(JobOpening, JobOpening.id == CandidateApplication.job_id).where(
-        JobOpening.organization_id == org, CandidateApplication.instance_id.is_not(None),
+        *scope, CandidateApplication.instance_id.is_not(None),
         CandidateApplication.stage.in_(("invited", "assessment_pending", "in_progress", "submitted"))))))
-    jobs = dict(db.execute(select(JobOpening.status, func.count()).where(JobOpening.organization_id == org)
-                           .group_by(JobOpening.status)).all())
+    jobs = dict(db.execute(select(JobOpening.status, func.count()).where(*scope).group_by(JobOpening.status)).all())
     stages = dict(db.execute(select(CandidateApplication.stage, func.count())
                              .join(JobOpening, JobOpening.id == CandidateApplication.job_id)
-                             .where(JobOpening.organization_id == org).group_by(CandidateApplication.stage)).all())
+                             .where(*scope).group_by(CandidateApplication.stage)).all())
     by_job = [{"job_id": j, "job": t, "applications": n} for j, t, n in db.execute(
         select(JobOpening.id, JobOpening.title, func.count(CandidateApplication.id))
         .outerjoin(CandidateApplication, CandidateApplication.job_id == JobOpening.id)
-        .where(JobOpening.organization_id == org, JobOpening.status == "open")
+        .where(*scope, JobOpening.status == "open")
         .group_by(JobOpening.id, JobOpening.title).order_by(func.count(CandidateApplication.id).desc()).limit(10))]
-    return {"jobs": sum(jobs.values()), "open_jobs": jobs.get("open", 0),
-            "candidates": db.scalar(select(func.count()).select_from(Candidate).where(Candidate.organization_id == org)) or 0,
+    candidates = db.scalar(select(func.count(func.distinct(CandidateApplication.candidate_id)))
+                           .join(JobOpening, JobOpening.id == CandidateApplication.job_id).where(*scope)) or 0
+    if sees_all(cu):  # a recruiter also counts people not yet attached to a job
+        candidates = db.scalar(select(func.count()).select_from(Candidate).where(Candidate.organization_id == _org(cu))) or 0
+    return {"jobs": sum(jobs.values()), "open_jobs": jobs.get("open", 0), "candidates": candidates,
             "applications": sum(stages.values()), "stages": {s: stages.get(s, 0) for s in STAGES}, "by_job": by_job}

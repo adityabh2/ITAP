@@ -151,7 +151,7 @@ function Files({ m, readOnly, invalidate }: { m: Detail; readOnly: boolean; inva
                     {x.status === "failed" && x.error && <div className="mt-1 max-w-xs text-xs text-red-700">{x.error}</div>}
                   </Td>
                   <Td className="text-xs text-slate-600">
-                    {x.kind === "url" ? <a href={x.url ?? "#"} target="_blank" rel="noopener noreferrer" className="text-accent-700 underline">Open link</a>
+                    {x.kind === "url" ? <a href={x.url ?? undefined} target="_blank" rel="noopener noreferrer" className="text-accent-700 underline">Open link</a>
                       : x.status === "ready" ? <>{x.text_chars.toLocaleString()} characters · {x.section_count ?? 0} section{x.section_count === 1 ? "" : "s"} · {x.heading_count ?? 0} heading{x.heading_count === 1 ? "" : "s"}
                         {" "}<button type="button" className="font-medium text-accent-700 hover:underline" onClick={() => setOpen(open === x.id ? null : x.id)}>{open === x.id ? "Hide" : "Preview"}</button></>
                         : "—"}

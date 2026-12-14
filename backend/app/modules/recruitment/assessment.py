@@ -138,8 +138,9 @@ def create(db: Session, cu: CurrentUser, job_id: int, body: RecruitmentAssessmen
                          .order_by(AssessmentInstance.opens_at))
         if inst is None:
             raise HTTPException(409, "The assessment could not be scheduled: the opening time is in the past")
-    except HTTPException:
-        db.rollback()   # leave nothing half-made: no assessment, no new candidate accounts
+    except Exception:
+        # Any failure, expected or not: leave nothing half-made (no assessment, no new candidate accounts).
+        db.rollback()
         _undo(db, exam["id"], [u.id for u in made])
         raise
     _ensure_template(db)
@@ -168,6 +169,8 @@ def _undo(db: Session, assessment_id: int, new_user_ids: list[int]) -> None:
             db.delete(v)
         db.delete(obj)
     for uid in new_user_ids:
+        if db.scalar(select(AssessmentAssignment.id).where(AssessmentAssignment.user_id == uid).limit(1)):
+            continue  # already assigned to a session that stays: keep the account
         for c in db.scalars(select(Candidate).where(Candidate.user_id == uid)):
             c.user_id = None
         db.query(UserRole).filter(UserRole.user_id == uid).delete()
@@ -220,21 +223,31 @@ def enter(db: Session, token: str) -> User:
 # ---------------------------------------------------------------- progress and results
 
 def _progress(db: Session, apps: list[CandidateApplication]) -> dict[int, dict]:
-    """{application id: {status, result}} from the shared examination records."""
+    """{application id: {status, result, attempt_id}} from the shared examination records, read in a fixed number
+    of statements however many applications there are."""
     linked = [a for a in apps if a.instance_id]
     if not linked:
         return {}
-    users = dict(db.execute(select(Candidate.id, Candidate.user_id).where(Candidate.id.in_([a.candidate_id for a in linked]))).all())
+    users = dict(db.execute(select(Candidate.id, Candidate.user_id).where(Candidate.id.in_({a.candidate_id for a in linked}))).all())
+    instances = {a.instance_id for a in linked}
+    uids = {u for u in users.values() if u}
+    missed = {(i, u) for i, u in db.execute(select(AssessmentAssignment.instance_id, AssessmentAssignment.user_id).where(
+        AssessmentAssignment.instance_id.in_(instances), AssessmentAssignment.user_id.in_(uids),
+        AssessmentAssignment.status == "missed"))} if uids else set()
+    latest: dict[tuple[int, int], Attempt] = {}
+    if uids:
+        for att in db.scalars(select(Attempt).where(Attempt.instance_id.in_(instances), Attempt.user_id.in_(uids))
+                              .order_by(Attempt.attempt_number)):
+            latest[(att.instance_id, att.user_id)] = att  # the highest attempt number wins
+    results = {r.attempt_id: r for r in db.scalars(select(EvaluationResult).where(
+        EvaluationResult.attempt_id.in_([a.id for a in latest.values()])))} if latest else {}
     out: dict[int, dict] = {}
     for a in linked:
-        uid = users.get(a.candidate_id)
-        asg = db.scalar(select(AssessmentAssignment).where(AssessmentAssignment.instance_id == a.instance_id,
-                                                           AssessmentAssignment.user_id == uid))
-        att = db.scalar(select(Attempt).where(Attempt.instance_id == a.instance_id, Attempt.user_id == uid)
-                        .order_by(Attempt.attempt_number.desc()))
-        res = db.scalar(select(EvaluationResult).where(EvaluationResult.attempt_id == att.id)) if att else None
+        key = (a.instance_id, users.get(a.candidate_id))
+        att = latest.get(key)
+        res = results.get(att.id) if att else None
         status = ("evaluated" if res is not None else "submitted" if att and att.status in ("submitted", "evaluated")
-                  else "in_progress" if att else "missed" if asg and asg.status == "missed" else "pending")
+                  else "in_progress" if att else "missed" if key in missed else "pending")
         out[a.id] = {"status": status, "result": res, "attempt_id": att.id if att else None}
     return out
 

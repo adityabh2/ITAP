@@ -609,3 +609,33 @@ Audit findings (what existed, what was missing) and what this change adds. Tests
 Known limits: an expertise topic counts for questions only when a skill with the same name exists (topics have no
 questions of their own); semantic duplicate detection is the existing identity check (same root, normalised text,
 near-identical wording), not a new model-based one.
+
+
+## Recruitment, department skills and audit fixes (2026-12-14)
+
+Backend tests run on SQLite locally and on PostgreSQL 16 in the pipeline. Browser checks were not possible (no
+signed-in session), so every screen below is "type check, unit tests and build" only.
+
+| ID | Check | Result |
+| --- | --- | --- |
+| DS2-01 | Several skills added to a department at once (existing by id, new by name), still there when read again, repeat adds nothing, no duplicate skill | PASS |
+| DS2-02 | One requirement edited or removed; the skill stays in the catalogue | PASS |
+| DS2-03 | Designation skills take precedence over the department's for the same skill | PASS |
+| RC-01 | Recruiter creates a job from the existing skill catalogue; employees are refused; a recruiter cannot open the employee directory | PASS |
+| RC-02 | Candidates added once; one person can apply to several jobs; repeat adds nobody | PASS |
+| RC-03 | Candidates never appear in employee counts, the directory or pickers | PASS |
+| RC-04 | Pipeline moves in order, final stages are final, every move recorded with who made it | PASS |
+| RC-05 | One assessment for all applicants from the job's required skills; equal split; different papers; second request refused | PASS |
+| RC-06 | Too few questions: refused with exact numbers; nothing kept | PASS |
+| RC-07 | Candidate enters only by personal link; six employee endpoints and module creation answer 403; no password sign-in | PASS |
+| RC-08 | Sitting the examination moves the application to evaluated; recruiter sees score and per-skill result; candidate sees no score | PASS |
+| RC-09 | Hiring manager limited to own jobs; cannot review a closed application; hiring manager must be able to review | PASS (seen failing first) |
+| RC-10 | Unexpected failure while publishing leaves no assessment and no candidate accounts | PASS (seen failing first) |
+| RC-11 | Results use a fixed number of SQL statements: 13 with 3 candidates; was 25 with 9, now within 16 | PASS (seen failing first) |
+| RC-12 | Job skill suggestions from department and designation | PASS (seen failing first) |
+| NAV-01 | Employee lands on own dashboard; reviewer on Review desk; recruiter on Recruitment; no redirect to a page they cannot open | PASS |
+| NAV-02 | Every Create exam action opens the standard builder | PASS (seen failing first) |
+| E2E-01 | Browser journeys A to H of the brief (organisation setup, onboarding, internal campaign, recruitment, question bank, performance, proctoring with real hardware, reliability) | NOT TESTED |
+| VOL-01 | 500 employees and 1,000 candidate applications; concurrent publishing on PostgreSQL; worker restart | NOT TESTED |
+
+RC-01 to RC-08 and DS2-01 to DS2-03 were written before the code but first run after it, so they were not seen failing.

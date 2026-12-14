@@ -86,14 +86,61 @@ def test_the_pipeline_moves_in_order_and_every_move_is_recorded(f, admin, db, hi
     app_id = f.api("GET", f"/recruitment/applications?job_id={job['id']}&page=1", r, 200).json()["items"][0]["id"]
     f.api("POST", f"/recruitment/applications/{app_id}/stage", r, 422, json={"stage": "promoted"})        # not a stage
     f.api("POST", f"/recruitment/applications/{app_id}/stage", r, 409, json={"stage": "hired"})           # cannot skip to hired
+    f.api("POST", f"/recruitment/applications/{app_id}/reviews", r, 201, json={"recommendation": "hire", "comment": "Strong on Linux."})   # reviewed while the application is still open
     for stage in ("shortlisted", "interview", "hired"):
         out = f.api("POST", f"/recruitment/applications/{app_id}/stage", r, 200, json={"stage": stage, "note": f"moved to {stage}"}).json()
         assert out["stage"] == stage
     f.api("POST", f"/recruitment/applications/{app_id}/stage", r, 409, json={"stage": "rejected"})        # hired is final
-    f.api("POST", f"/recruitment/applications/{app_id}/reviews", r, 201, json={"recommendation": "hire", "comment": "Strong on Linux."})
     detail = f.api("GET", f"/recruitment/applications/{app_id}", r, 200).json()
     assert [(h["from_stage"], h["to_stage"]) for h in detail["history"]] == [
         (None, "applied"), ("applied", "shortlisted"), ("shortlisted", "interview"), ("interview", "hired")]
     assert all(h["actor"] == "Rhea Recruiter" for h in detail["history"])
     assert detail["reviews"][0]["recommendation"] == "hire" and detail["reviews"][0]["reviewer"] == "Rhea Recruiter"
     assert f.api("GET", "/recruitment/dashboard", r, 200).json()["stages"]["hired"] == 1
+
+
+def test_a_job_can_start_from_the_skills_its_department_and_designation_already_require(f, admin, db, hiring):
+    from app.models import DepartmentCompetency, DesignationCompetency
+    s = hiring["skills"]
+    db.add_all([DepartmentCompetency(department_id=hiring["dept"].id, skill_id=s["Linux"].id),
+                DesignationCompetency(designation_id=hiring["desig"].id, skill_id=s["AWS"].id),
+                DesignationCompetency(designation_id=hiring["desig"].id, skill_id=s["Linux"].id)])
+    db.commit()
+    r = hiring["recruiter"]
+    out = f.api("GET", f"/recruitment/skill-defaults?department_id={hiring['dept'].id}&designation_id={hiring['desig'].id}", r, 200).json()
+    assert [(x["skill"], x["source"]) for x in out] == [("AWS", "designation"), ("Linux", "designation")]   # each skill once
+    only_dept = f.api("GET", f"/recruitment/skill-defaults?department_id={hiring['dept'].id}", r, 200).json()
+    assert [(x["skill"], x["source"]) for x in only_dept] == [("Linux", "department")]
+    assert f.api("GET", "/recruitment/skill-defaults", r, 200).json() == []
+    f.api("GET", f"/recruitment/skill-defaults?department_id={hiring['dept'].id}", f.user("emp2@test.local"), 403)
+
+
+def test_a_hiring_manager_sees_only_their_own_jobs_and_cannot_review_a_closed_application(f, admin, db, hiring):
+    r = hiring["recruiter"]
+    hm = f.user("hm@test.local", "Hana Manager", roles=("hiring_manager",))
+    other = f.user("hm2@test.local", "Other Manager", roles=("hiring_manager",))
+    mine = _job(f, r, hiring, title="Mine", hiring_manager_id=hm.id)
+    theirs = _job(f, r, hiring, title="Theirs", hiring_manager_id=other.id)
+    for j in (mine, theirs):
+        f.api("POST", f"/recruitment/jobs/{j['id']}/candidates", r, 200, json={"candidates": [{"full_name": "Asha Rao", "email": "asha@example.org"}]})
+    assert [j["title"] for j in f.api("GET", "/recruitment/jobs", hm, 200).json()] == ["Mine"]
+    f.api("GET", f"/recruitment/jobs/{theirs['id']}", hm, 404)
+    f.api("GET", f"/recruitment/jobs/{theirs['id']}/results", hm, 404)
+    apps = f.api("GET", "/recruitment/applications?page=1", hm, 200).json()
+    assert apps["total"] == 1 and apps["items"][0]["job"] == "Mine"
+    their_app = f.api("GET", f"/recruitment/applications?job_id={theirs['id']}&page=1", r, 200).json()["items"][0]["id"]
+    f.api("GET", f"/recruitment/applications/{their_app}", hm, 404)
+    f.api("POST", f"/recruitment/applications/{their_app}/reviews", hm, 404, json={"comment": "peeking"})
+    dash = f.api("GET", "/recruitment/dashboard", hm, 200).json()
+    assert (dash["jobs"], dash["applications"]) == (1, 1)
+    assert f.api("GET", "/recruitment/dashboard", r, 200).json()["jobs"] == 2          # the recruiter still sees everything
+    # A review belongs to a live application: once it is closed nothing more is added.
+    my_app = apps["items"][0]["id"]
+    f.api("POST", f"/recruitment/applications/{my_app}/reviews", hm, 201, json={"comment": "Good fit", "recommendation": "hire"})
+    f.api("POST", f"/recruitment/applications/{my_app}/stage", r, 200, json={"stage": "rejected"})
+    out = f.api("POST", f"/recruitment/applications/{my_app}/reviews", hm, 409, json={"comment": "late"}).json()
+    assert "rejected" in out["detail"]
+    # Only a person who can review candidates can be a job's hiring manager.
+    emp = f.user("plain2@test.local")
+    out = _job(f, r, hiring, expect=422, title="Bad manager", hiring_manager_id=emp.id)
+    assert "hiring manager" in out["detail"].lower()

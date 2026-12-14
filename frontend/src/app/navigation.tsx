@@ -120,7 +120,7 @@ export const MANAGE: NavEntry[] = [
     description: "Create and manage departments, their people and performance.", keywords: "departments teams head",
   },
   {
-    to: "/admin/learning", label: "Modules", icon: Boxes, description: "Learning modules, their materials and skills. Only administrators create and assign modules.",
+    to: "/admin/learning", label: "Modules", icon: Boxes, description: "Learning modules, their materials and skills. Employees can propose their own; administrators approve and assign.",
     keywords: "modules materials topics learning assign",
     tabs: [
       { key: "modules", label: "Modules", icon: Boxes, perms: ["modules.manage", "questions.manage"], page: Pages.ModulesAdmin, legacy: "/admin/growth/modules", keywords: "materials topics fortnightly exam 15th 30th" },

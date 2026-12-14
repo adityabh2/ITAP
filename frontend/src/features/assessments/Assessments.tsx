@@ -120,7 +120,7 @@ export default function Assessments() {
         {list.isLoading ? <Loading /> : list.error ? <div className="p-4"><ErrorBox error={list.error} /></div> : !list.data?.items.length ? (
           <EmptyState icon={view === "templates" ? <FileText /> : <ClipboardCheck />} title={view === "templates" ? "No templates" : "No assessments"}
             description={view === "templates" ? "Save any assessment as a template to reuse its rules and questions." : "Create a draft, configure questions and rules, then publish and schedule it."}
-            action={canManage && view !== "templates" ? <Button onClick={() => nav("/admin/assess/new")}><Plus className="h-4 w-4" /> New assessment</Button> : undefined} />
+            action={canManage && view !== "templates" ? <Button onClick={() => nav("/admin/assess/create")}><Plus className="h-4 w-4" /> Create exam</Button> : undefined} />
         ) : (
           <Table>
             <THead><Th>Name</Th><Th>Kind</Th><Th>Mode</Th><Th>State</Th><Th>Published</Th><Th>Schedules</Th><Th>Sessions</Th><Th>Updated</Th><Th /></THead>

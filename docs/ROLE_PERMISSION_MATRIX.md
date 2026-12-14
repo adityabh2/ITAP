@@ -190,3 +190,27 @@ taker, unassigned reviewer) 403. The pre-merge six-role baseline and the full ev
 Home pages and navigation: all ten accounts load their landing page with 0 responses ≥ 400 and no permission toasts
 (reviewers land on `/admin/reviewer`, the employee on `/my`, all others on `/admin`); a sweep of 119 hub tabs over
 the ten accounts found 0 issues. The reviewer's Assessments hub shows only *Examination monitoring* and *Evaluation*.
+
+
+## Update 2026-12-14 (current head: migration 0024)
+
+The table above was measured at migration 0009 and has not been regenerated. What changed since, from
+`backend/app/core/permissions.py`:
+
+**Roles added**
+
+| Role (code) | Permissions | Scope |
+| --- | --- | --- |
+| Recruiter (`recruiter`) | `recruitment.manage`, `recruitment.review` | All job openings, candidates and applications. No employee data. |
+| Hiring Manager (`hiring_manager`) | `recruitment.review` | Only the job openings they are the hiring manager of; may add review comments there. |
+| External Candidate (`candidate`) | none | Their own recruitment examination only. The server refuses every other endpoint. Given automatically; not assigned by hand. |
+
+**Permissions added:** `employees.delete`, `integrity.view`, `integrity.manage`, `recruitment.manage`,
+`recruitment.review`. The Administrator role also holds the two recruitment permissions.
+
+**Corrections:** the Assessment Reviewer (`exam_reviewer`) is limited to the cases assigned to them; it is not an
+organisation-wide role. Roles and permissions are edited under Settings → Roles & permissions. A role that holds
+`questions.manage` or `assessments.manage` can see answer keys, so its people are never given an examination.
+
+**Modules:** an employee may add a module for themselves (it waits for approval); only a Super Administrator can
+delete (archive) a module.

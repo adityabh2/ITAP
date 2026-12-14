@@ -50,7 +50,7 @@ export default function EmployeeDetail() {
         description={<span className="inline-flex flex-wrap items-center gap-2">{e.email}<StatusBadge status={e.status} />{e.designation && <span>· {e.designation}</span>}{e.department && <span>· {e.department}</span>}</span>}
         actions={<>
           <Button asChild variant="secondary" size="sm"><Link to={`/admin/work?assignee_id=${uid}`}><ClipboardList className="h-3.5 w-3.5" /> Work</Link></Button>
-          <Button asChild variant="secondary" size="sm"><Link to={`/admin/performance?user_id=${uid}`}><TrendingUp className="h-3.5 w-3.5" /> Performance</Link></Button>
+          <Button asChild variant="secondary" size="sm"><Link to={`/admin/results/employees/${uid}`}><TrendingUp className="h-3.5 w-3.5" /> Performance</Link></Button>
           <Button asChild variant="secondary" size="sm"><Link to={`/admin/development?user_id=${uid}`}><GraduationCap className="h-3.5 w-3.5" /> Development</Link></Button>
           {manage && <Button size="sm" onClick={() => setEditOpen(true)}><Pencil className="h-3.5 w-3.5" /> Edit profile</Button>}
         </>} />

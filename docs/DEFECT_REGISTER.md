@@ -155,4 +155,31 @@ answer-key holders taking exams · S-013 API docs / password length / zip-bomb.
 | P-02 | P3 | Proctoring (timeline) | tab_visible "returns" recorded without a preceding switch | visible state reported unconditionally | Return reported only after a recorded tab_hidden (`ExamRunner.tsx`) | PROCTORING_BROWSER_TEST_RESULTS.md P-02 | FIXED-VERIFIED |
 | P-03 | P1 | Proctoring (privacy) | Camera/microphone stayed on after the exam when "Reconnect devices" had been used | Page stopped only the original stream; the reconnected stream was never stopped | Exam screen releases its current stream on every end path and reports stream swaps to the page (`ExamRunner.tsx`) | PROCTORING_BROWSER_TEST_RESULTS.md P-03 / PB-11 | FIXED-VERIFIED |
 | D-022 | P3 | Calendar | "+N more" jumped to the month list instead of showing the day | — | Day cell expands in place (`frontend/src/features/assessments/Calendar.tsx`) | Browser: 3 Dec cell expanded to 12 entries (8 sessions, 4 publications) | FIXED-VERIFIED |
-| D-023 | P3 | Scheduling wording | Cancel toast says "assignees notified" for a never-published session (nothing is sent, correctly); starting a cancelled session answers 403 "not assigned" | — | — | Browser + API, gate stack | OPEN |
+| D-023 | P3 | Scheduling wording | Cancel toast says "assignees notified" for a never-published session (nothing is sent, correctly); starting a cancelled session answers 403 "not assigned" | — | — | Browser + API, gate stack | FIXED-RETEST PENDING (2026-12-14: the toast and the confirmation now say nobody was told when the session was never published; type check only, not seen in a browser. Starting an unpublished cancelled session still answers 403 by design) |
+
+
+## Audit of 2026-12-14
+
+A read-only pass over the whole source (692 frontend API calls against 368 routes, dead links, markers, permissions,
+documents). No frontend call to a missing or wrong endpoint, no fake data, no unfinished TODO was found. Defects it
+confirmed:
+
+| ID | Sev | Area | Defect | Status |
+| --- | --- | --- | --- | --- |
+| R-001 | P1 | Recruitment | A Hiring Manager (review only) could see every job, candidate contact details and result in the organisation and review any application | FIXED (test: `test_a_hiring_manager_sees_only_their_own_jobs…`, seen failing first) |
+| R-002 | P2 | Recruitment | An unexpected error while publishing a recruitment assessment left the assessment and the new candidate accounts behind | FIXED (test seen failing first) |
+| R-003 | P2 | Recruitment | Progress and results ran two to three queries per candidate (25 statements for 9 candidates) | FIXED: fixed number of statements (test seen failing first) |
+| R-004 | P3 | Recruitment | Any user, including an employee without recruitment access, could be set as hiring manager | FIXED (same test as R-001) |
+| R-005 | P3 | Recruitment | Reviews could be added to hired, rejected or closed applications | FIXED |
+| R-006 | P3 | Examinations | Three "create" actions (command palette, empty exam list, setup checklist) opened the advanced studio instead of the standard builder | FIXED (unit test seen failing first) |
+| R-007 | P3 | Employees | "Performance" on an employee opened the monthly performance list with a filter the page ignores | FIXED: opens that employee's record (type check only) |
+| R-008 | P3 | Modules | A notification linked to `/admin/modules/{id}`, which redirects to the list and loses the module | FIXED: links to the module page |
+| R-009 | P3 | Tests | `test_user_deletion` scheduled a session at a fixed date without setting the clock and failed from 2026-12-14 10:00 | FIXED |
+| R-010 | P3 | Recruitment | The assessment's time zone is read from the first organisation, not the job's | OPEN (the application is single-organisation: see below) |
+| R-011 | — | Scope | The application is effectively single-organisation: only recruitment and one report filter by organisation; skills, questions, assessments, departments and employees do not | OPEN: design limit, not changed |
+
+Reassessed and still open: **D-015** (per-IP sign-in block also stops correct-password sign-ins; left as the recorded
+design decision, because changing it weakens the spray limit), **D-078** (near-duplicate check only on single
+question create; edit, bulk, import, module questions and generation check exact duplicates only, and the check reads
+the whole bank), **D-049**, **D-062**, **D-070**, **D-079**. Still awaiting a browser retest: D-014, D-056, D-058,
+D-061, D-064, D-069, D-081, D-084, S-002, S-003 (ten rows; the summary counts at the top of this file are older).

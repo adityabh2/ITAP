@@ -152,3 +152,43 @@ def test_an_applicant_who_already_has_an_employee_account_is_named_and_left_out(
     out = _assess(f, hiring)
     assert out["candidates"] == 3 and out["skipped"] == [{"candidate": "Dana Employee", "reason": "already has an employee account"}]
     assert db.get(User, db.scalar(select(User.id).where(User.email == "dana@example.org"))).status == "active"
+
+
+def test_an_unexpected_failure_while_publishing_leaves_no_assessment_and_no_candidate_accounts(f, admin, db, hiring, monkeypatch):
+    from app.modules.assessments import service as exams
+
+    def boom(*a, **k):
+        raise RuntimeError("database went away")
+    monkeypatch.setattr(exams, "create_schedule", boom)
+    _assess(f, hiring, expect=500)
+    db.expire_all()
+    assert db.scalar(select(func.count()).select_from(Assessment)) == 0
+    assert db.scalar(select(func.count()).select_from(User).where(User.status == "candidate")) == 0
+    assert db.scalar(select(func.count()).select_from(Candidate).where(Candidate.user_id.is_not(None))) == 0
+    assert {x["stage"] for x in _apps(f, hiring)} == {"applied"}
+    monkeypatch.undo()
+    assert _assess(f, hiring)["candidates"] == 3          # and it works when tried again
+
+
+def test_reading_progress_does_not_run_queries_per_candidate(f, admin, db, hiring, engine):
+    from sqlalchemy import event
+    _assess(f, hiring)
+
+    def count(path):
+        seen = []
+        listener = lambda *a: seen.append(1)  # noqa: E731
+        event.listen(engine, "before_cursor_execute", listener)
+        try:
+            f.api("GET", path, hiring["recruiter"], 200)
+        finally:
+            event.remove(engine, "before_cursor_execute", listener)
+        return len(seen)
+    path = f"/recruitment/jobs/{hiring['job']['id']}/results"
+    small = count(path)
+    more = [{"full_name": f"Extra {i}", "email": f"extra{i}@example.org"} for i in range(6)]
+    f.api("POST", f"/recruitment/jobs/{hiring['job']['id']}/candidates", hiring["recruiter"], 200, json={"candidates": more})
+    for n in ("Linux", "Docker", "Kubernetes", "AWS"):
+        for i in range(6, 14):
+            f.question(admin, f"{n} more{i} beta{i} gamma{i} {n.lower()}x{i}", ["right", "wrong"], [0], skill_id=hiring["skills"][n].id)
+    _assess(f, hiring, name="Second batch")
+    assert count(path) <= small + 3, "the number of statements must not grow with the number of candidates"

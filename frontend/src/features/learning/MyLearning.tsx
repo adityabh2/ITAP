@@ -131,7 +131,7 @@ function LearningCard({ item }: { item: LearningItem }) {
                 {x.kind === "file"
                   ? <Button size="sm" variant="ghost" onClick={() => downloadFile(x)} aria-label={`Download ${x.title}`}><Download className="h-3.5 w-3.5" /> Download</Button>
                   : <Button size="sm" variant="ghost" asChild>
-                    <a href={x.url ?? "#"} target="_blank" rel="noopener noreferrer" onClick={() => openLink(x)} onAuxClick={(e) => e.button === 1 && openLink(x)} aria-label={`Open ${x.title} in a new tab`}>
+                    <a href={x.url ?? undefined} target="_blank" rel="noopener noreferrer" onClick={() => openLink(x)} onAuxClick={(e) => e.button === 1 && openLink(x)} aria-label={`Open ${x.title} in a new tab`}>
                       <ExternalLink className="h-3.5 w-3.5" /> Open
                     </a>
                   </Button>}

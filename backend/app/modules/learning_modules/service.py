@@ -208,7 +208,7 @@ def notify_reviewers(db: Session, m: WorkModule, title: str, body: str, key: str
             continue
         cu = current_user_for(db, db.get(User, uid))
         if can_manage_user(db, cu, m.user_id, PERM):
-            notify(db, uid, "module", title, body, link=f"/admin/modules/{m.id}", dedupe_key=f"{key}:{uid}")
+            notify(db, uid, "module", title, body, link=f"/admin/assess/modules/{m.id}", dedupe_key=f"{key}:{uid}")
             n += 1
     return n
 

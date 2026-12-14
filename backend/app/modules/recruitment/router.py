@@ -17,6 +17,13 @@ def dashboard(cu: CurrentUser = Depends(require(*VIEW)), db: Session = Depends(g
     return service.dashboard(db, cu)
 
 
+@router.get("/skill-defaults")
+def skill_defaults(department_id: int | None = None, designation_id: int | None = None,
+                   cu: CurrentUser = Depends(require(*MANAGE)), db: Session = Depends(get_db)):
+    """Skills the chosen department and designation already require, as a starting point for a job opening."""
+    return service.skill_defaults(db, cu, department_id, designation_id)
+
+
 @router.get("/jobs")
 def list_jobs(status: str | None = None, q: str | None = None, cu: CurrentUser = Depends(require(*VIEW)),
               db: Session = Depends(get_db)):

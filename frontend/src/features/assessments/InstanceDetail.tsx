@@ -74,7 +74,7 @@ export default function InstanceDetail() {
   const publishNow = useAction(() => post(`/instances/${id}/publish-now`, {}), {
     success: "Published; assignees have been notified", invalidate: inv,
   });
-  const cancel = useAction(() => post(`/instances/${id}/cancel`), { success: "Session cancelled; assignees notified", invalidate: inv });
+  const cancel = useAction(() => post(`/instances/${id}/cancel`), { success: (r: any) => (r?.was_published ?? inst.data?.is_published) ? "Session cancelled; the people assigned were told" : "Session cancelled. It was never published, so nobody had been told about it", invalidate: inv });
   const startNow = useAction(() => post(`/instances/${id}/start-now`), { success: "Exam is open now; assignees have been notified", invalidate: inv });
   const release = useAction(() => post(`/instances/${id}/release-results`), { success: "Results released to employees", invalidate: inv });
   const grant = useAction((b: { asgId: number; extra_attempts: number; reason: string }) =>
@@ -152,7 +152,8 @@ export default function InstanceDetail() {
           )}
           {canManage && i.status === "scheduled" && !hasAttempts && (
             <ConfirmButton size="md" variant="danger" title="Cancel session" confirmLabel="Cancel session"
-              message="All assignees are notified that this session is cancelled. This cannot be undone; sessions with started attempts cannot be cancelled."
+              message={i.is_published ? "Everyone assigned is told that this session is cancelled. This cannot be undone; sessions with started attempts cannot be cancelled."
+                : "This session has not been published, so nobody has been told about it and nobody will be notified. This cannot be undone."}
               onConfirm={() => cancel.mutateAsync(undefined)}>Cancel session</ConfirmButton>
           )}
         </>} />

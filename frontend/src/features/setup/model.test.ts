@@ -26,7 +26,7 @@ describe("dashboard checklist", () => {
     expect(items.heads.done).toBe(false);
     expect(items.departments.to).toBe("/admin/setup");
     expect(items.skills.detail).toBe("3 skills");
-    expect(items.assessments.to).toBe("/admin/assess/new");
+    expect(items.assessments.to).toBe("/admin/assess/create");  // the one standard builder
     expect(needsSetup(s)).toBe(true);
     expect(isEmptyOrganisation(s)).toBe(false);
     expect(isEmptyOrganisation(status())).toBe(true);
