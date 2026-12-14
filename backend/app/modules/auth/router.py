@@ -53,6 +53,16 @@ def verify_email(body: TokenIn, db: Session = Depends(get_db)):
     return service.verify_email(db, body.token)
 
 
+@router.post("/candidate-access")
+def candidate_access(body: TokenIn, request: Request, db: Session = Depends(get_db)):
+    """A recruitment candidate opens their personal assessment link and gets a restricted session."""
+    from ...core.security import create_access_token
+    from ..recruitment.assessment import enter
+    check_auth_rate(request, "activate")
+    user = enter(db, body.token)
+    return {"access_token": create_access_token(user), "token_type": "bearer", "me": service.me_payload(db, user)}
+
+
 @router.post("/activate", response_model=StatusOut)
 def activate(body: ActivateIn, request: Request, db: Session = Depends(get_db)):
     """Completes an invitation or password reset with a single-use token."""

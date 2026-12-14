@@ -5,7 +5,7 @@
  */
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Briefcase, Plus, UserPlus } from "lucide-react";
+import { Briefcase, ClipboardCheck, Plus, UserPlus } from "lucide-react";
 import { Link } from "react-router-dom";
 import { Badge, Button, Card, Dialog, EmptyState, ErrorBox, Field, Input, Loading, PageHeader, Select, Textarea } from "@/components/ui";
 import { get, post, put } from "@/services/api-client";
@@ -13,7 +13,8 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useAction, useDepartments, useDesignations, useSkills } from "@/hooks/useApi";
 import { MultiPicker } from "@/components/shared/assessment";
 import { InlineError } from "@/components/shared/organization";
-import { parseCandidates, type Job } from "./model";
+import { parseCandidates, STAGE_LABELS, stageTone, type Job } from "./model";
+import { pct } from "@/utils";
 
 const INV = [["recruitment"]];
 const blank = { title: "", department_id: "", designation_id: "", description: "", location: "", experience: "", employment_type: "", openings: "1", closes_on: "", status: "open" };
@@ -26,6 +27,8 @@ export default function Jobs() {
   const q = useQuery({ queryKey: ["recruitment", "jobs", status], queryFn: () => get<Job[]>(`/recruitment/jobs${status ? `?status=${status}` : ""}`) });
   const [editing, setEditing] = useState<Job | "new" | null>(null);
   const [adding, setAdding] = useState<Job | null>(null);
+  const [assessing, setAssessing] = useState<Job | null>(null);
+  const [results, setResults] = useState<Job | null>(null);
   const jobs = (q.data ?? []).filter((j) => !search.trim() || j.title.toLowerCase().includes(search.trim().toLowerCase()));
   return (
     <div>
@@ -61,6 +64,8 @@ export default function Jobs() {
                 {j.closes_on && <span className="meta-chip">Closes {j.closes_on}</span>}
                 <span className="flex-1" />
                 <Button size="sm" variant="ghost" asChild><Link to={`/admin/recruitment/candidates?job_id=${j.id}`}>Candidates</Link></Button>
+                {j.applications > 0 && <Button size="sm" variant="ghost" onClick={() => setResults(j)}>Results</Button>}
+                {manage && j.status !== "closed" && j.applications > 0 && <Button size="sm" variant="secondary" onClick={() => setAssessing(j)}><ClipboardCheck className="h-3.5 w-3.5" /> Create assessment</Button>}
                 {manage && <Button size="sm" variant="secondary" onClick={() => setEditing(j)}>Edit</Button>}
                 {manage && j.status !== "closed" && <Button size="sm" onClick={() => setAdding(j)}><UserPlus className="h-3.5 w-3.5" /> Add candidates</Button>}
               </div>
@@ -70,6 +75,8 @@ export default function Jobs() {
       )}
       <JobDialog job={editing} onClose={() => setEditing(null)} />
       <AddCandidatesDialog job={adding} onClose={() => setAdding(null)} />
+      <AssessmentDialog job={assessing} onClose={() => setAssessing(null)} />
+      <ResultsDialog job={results} onClose={() => setResults(null)} />
     </div>
   );
 }
@@ -148,6 +155,93 @@ function AddCandidatesDialog({ job, onClose }: { job: Job | null; onClose: () =>
       <p className="mt-2 text-xs text-slate-500">{parsed.rows.length} {parsed.rows.length === 1 ? "person" : "people"} ready to add.
         {parsed.bad.length > 0 && <span className="text-amber-700"> {parsed.bad.length} {parsed.bad.length === 1 ? "line has" : "lines have"} no e-mail address and will be skipped: {parsed.bad.slice(0, 3).join(" · ")}</span>}</p>
       <InlineError error={save.error} />
+    </Dialog>
+  );
+}
+
+/** One assessment for every applicant of the job who has none yet. The job's required skills define the paper. */
+function AssessmentDialog({ job, onClose }: { job: Job | null; onClose: () => void }) {
+  const required = job?.skills.filter((s) => s.importance === "required") ?? [];
+  const [f, setF] = useState({ name: "", question_count: "20", duration_minutes: "30", window_hours: "48", mode: "proctored", unique: true });
+  const [done, setDone] = useState<any | null>(null);
+  useEffect(() => {
+    setDone(null);
+    setF({ name: job ? `${job.title} assessment` : "", question_count: String(Math.max(20, required.length)), duration_minutes: "30", window_hours: "48", mode: "proctored", unique: true });
+  }, [job]);  // eslint-disable-line react-hooks/exhaustive-deps
+  const save = useAction((body: any) => post<any>(`/recruitment/jobs/${job?.id}/assessment`, body), {
+    success: (r: any) => `Assessment created for ${r.candidates} ${r.candidates === 1 ? "candidate" : "candidates"}`,
+    invalidate: [...INV, ["assessments"], ["instances"]], onSuccess: (r: any) => setDone(r) });
+  const submit = () => save.mutate({ name: f.name.trim(), question_count: Number(f.question_count), duration_minutes: Number(f.duration_minutes),
+    window_hours: Number(f.window_hours), mode: f.mode, unique_papers: f.unique });
+  const set = (k: "name" | "question_count" | "duration_minutes" | "window_hours" | "mode") => (e: { target: { value: string } }) => setF((x) => ({ ...x, [k]: e.target.value }));
+  return (
+    <Dialog open={!!job} onOpenChange={(o) => !o && onClose()} title={`Recruitment assessment · ${job?.title ?? ""}`} wide
+      description="One assessment for every applicant of this job who does not have one yet. Everyone is assessed on the same required skills, with the same number of questions, marks and time."
+      footer={done ? <Button onClick={onClose}>Done</Button> : <><Button variant="secondary" onClick={onClose}>Cancel</Button>
+        <Button onClick={submit} loading={save.isPending} disabled={!f.name.trim() || !required.length}>Create and invite</Button></>}>
+      {done ? (
+        <div className="space-y-3 text-sm">
+          <p className="font-medium text-slate-900">{done.candidates} {done.candidates === 1 ? "candidate is" : "candidates are"} invited to one assessment of {done.questions} questions.</p>
+          <div className="flex flex-wrap gap-1.5">{done.blueprint.map((b: any) => <Badge key={b.skill} tone="blue">{b.skill}: {b.count}</Badge>)}</div>
+          {done.skipped?.length > 0 && <p className="text-amber-700">Left out: {done.skipped.map((x: any) => `${x.candidate} (${x.reason})`).join(", ")}.</p>}
+          <p className="text-slate-600">Each candidate has a personal link. If e-mail delivery is not set up, open Candidates and use “Copy link” to send it yourself.</p>
+          <Button variant="secondary" asChild><Link to={`/admin/instances/${done.instance_id}`}>Open the assessment's monitoring page</Link></Button>
+        </div>
+      ) : (
+        <>
+          <div className="mb-3">
+            <div className="label">Assessed on (the job's required skills)</div>
+            <div className="flex flex-wrap gap-1.5">
+              {required.length ? required.map((s) => <Badge key={s.skill_id} tone="blue">{s.skill}</Badge>)
+                : <span className="text-sm text-amber-700">This job has no required skills. Edit the job opening first.</span>}
+            </div>
+          </div>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <Field label="Assessment name" className="sm:col-span-2"><Input value={f.name} onChange={set("name")} /></Field>
+            <Field label="Questions per candidate"><Input type="number" min={Math.max(1, required.length)} max={100} value={f.question_count} onChange={set("question_count")} /></Field>
+            <Field label="Time allowed (minutes)"><Input type="number" min={1} value={f.duration_minutes} onChange={set("duration_minutes")} /></Field>
+            <Field label="Stays open for (hours)" hint="Opens now. Candidates can start any time while it is open."><Input type="number" min={1} value={f.window_hours} onChange={set("window_hours")} /></Field>
+            <Field label="Mode"><Select value={f.mode} onChange={set("mode")}><option value="proctored">Proctored (camera and microphone)</option><option value="normal">Normal (no camera)</option></Select></Field>
+          </div>
+          <label className="mt-3 flex cursor-pointer items-center gap-2 text-sm text-slate-700">
+            <input type="checkbox" className="h-4 w-4 accent-[var(--brand)]" checked={f.unique} onChange={(e) => setF((x) => ({ ...x, unique: e.target.checked }))} />
+            A different paper for each candidate (same skills and question count; no question shared)
+          </label>
+          <InlineError error={save.error} />
+        </>
+      )}
+    </Dialog>
+  );
+}
+
+/** Applicants of one job side by side, best result first. Comparing is for people to decide; nothing is automatic. */
+function ResultsDialog({ job, onClose }: { job: Job | null; onClose: () => void }) {
+  const q = useQuery({ queryKey: ["recruitment", "results", job?.id], queryFn: () => get<any>(`/recruitment/jobs/${job?.id}/results`), enabled: !!job });
+  const rows: any[] = q.data?.candidates ?? [];
+  const skills: string[] = Array.from(new Set(rows.flatMap((r) => r.skills.map((s: any) => s.skill))));
+  return (
+    <Dialog open={!!job} onOpenChange={(o) => !o && onClose()} title={`Results · ${job?.title ?? ""}`} wide
+      description="Every applicant of this job on the same assessment, best first. Scores inform a decision; they do not make it."
+      footer={<Button variant="secondary" onClick={onClose}>Close</Button>}>
+      {q.isLoading ? <Loading /> : q.error ? <ErrorBox error={q.error} /> : !rows.length ? <EmptyState title="No applicants yet" description="Add candidates to this job first." /> : (
+        <div className="overflow-x-auto rounded-xl border border-slate-200">
+          <table className="w-full text-sm">
+            <thead><tr className="bg-slate-50 text-left text-xs text-slate-500">
+              <th className="px-3 py-2 font-medium">Candidate</th><th className="px-3 py-2 font-medium">Stage</th><th className="px-3 py-2 text-right font-medium">Score</th>
+              {skills.map((s) => <th key={s} className="px-3 py-2 text-right font-medium">{s}</th>)}</tr></thead>
+            <tbody className="divide-y divide-slate-100">
+              {rows.map((r) => (
+                <tr key={r.application_id}>
+                  <td className="px-3 py-2"><div className="font-medium text-slate-900">{r.candidate}</div><div className="text-xs text-slate-500">{r.email}</div></td>
+                  <td className="px-3 py-2"><Badge tone={stageTone(r.stage)}>{STAGE_LABELS[r.stage] ?? r.stage}</Badge></td>
+                  <td className="figure px-3 py-2 text-right font-semibold text-slate-900">{r.percentage == null ? "—" : pct(r.percentage)}</td>
+                  {skills.map((s) => { const v = r.skills.find((x: any) => x.skill === s); return <td key={s} className="figure px-3 py-2 text-right text-slate-700">{v?.percent == null ? "—" : pct(v.percent)}</td>; })}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </Dialog>
   );
 }

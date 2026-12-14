@@ -109,6 +109,11 @@ def eligible_user_ids(db: Session, targets: dict) -> set[int]:
     if targets.get("module_owners"):
         rest = {k: v for k, v in targets.items() if k != "module_owners"}
         return module_owner_ids(db) | (eligible_user_ids(db, rest) if rest else set())
+    cands = targets.get("candidate_user_ids")
+    if cands:  # a recruitment assessment: external candidates (restricted accounts), never employees
+        rest = {k: v for k, v in targets.items() if k != "candidate_user_ids"}
+        found = set(db.scalars(select(User.id).where(User.id.in_(cands), User.status == "candidate")))
+        return found | (eligible_user_ids(db, rest) if any(rest.values()) else set())
     excluded = {int(u) for u in targets.get("exclude_user_ids") or []}
     if excluded:
         return eligible_user_ids(db, {k: v for k, v in targets.items() if k != "exclude_user_ids"}) - excluded
@@ -189,6 +194,8 @@ def announce(db: Session, instance: AssessmentInstance, uid: int, template: str 
         title = f"Assessment published: {ctx['assessment']}"
     else:
         title = f"Assessment scheduled: {ctx['assessment']}"
+    if user.status == "candidate":
+        return  # external candidates get their own invitation with a personal access link (recruitment.assessment)
     notify(db, uid, "assessment", title, f"Opens {ctx['opens_at']}, closes {ctx['closes_at']}",
            link="/my/assessments", dedupe_key=f"assign:{instance.id}:{uid}")
     queue_email(db, template, user, ctx, dedupe_key=f"email:assign:{instance.id}:{uid}")

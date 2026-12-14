@@ -175,8 +175,8 @@ def list_employees(db: Session, cu: CurrentUser, q: str | None, department_id: i
         stmt = stmt.where(EmployeeProfile.manager_id == manager_id)
     if status:
         stmt = stmt.where(User.status.in_(status.split(",")))
-    else:  # deleted people are only listed when asked for
-        stmt = stmt.where(User.status != "deleted")
+    else:  # deleted people are only listed when asked for; recruitment candidates are never employees
+        stmt = stmt.where(User.status.notin_(("deleted", "candidate")))
     if joined_from:
         stmt = stmt.where(EmployeeProfile.joining_date >= joined_from)
     if joined_to:

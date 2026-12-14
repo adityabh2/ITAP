@@ -3,7 +3,8 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
 from ...api.dependencies import CurrentUser, get_db, require
-from . import service
+from ...api.dependencies import get_current_user
+from . import assessment, service
 from .service import CandidatesIn, JobIn, ReviewIn, StageIn
 
 router = APIRouter(prefix="/recruitment", tags=["recruitment"])
@@ -43,6 +44,24 @@ def add_candidates(job_id: int, body: CandidatesIn, cu: CurrentUser = Depends(re
     return service.add_candidates(db, cu, job_id, body)
 
 
+@router.post("/jobs/{job_id}/assessment", status_code=201)
+def create_assessment(job_id: int, body: assessment.RecruitmentAssessmentIn, cu: CurrentUser = Depends(require(*MANAGE)),
+                      db: Session = Depends(get_db)):
+    """One assessment for every applicant of this job who has none yet, built from the job's required skills."""
+    return assessment.create(db, cu, job_id, body)
+
+
+@router.get("/jobs/{job_id}/results")
+def job_results(job_id: int, cu: CurrentUser = Depends(require(*VIEW)), db: Session = Depends(get_db)):
+    return assessment.job_results(db, cu, job_id)
+
+
+@router.post("/applications/{app_id}/access-link")
+def access_link(app_id: int, cu: CurrentUser = Depends(require(*MANAGE)), db: Session = Depends(get_db)):
+    """A fresh personal assessment link for this candidate."""
+    return assessment.access_link(db, cu, app_id)
+
+
 @router.get("/applications")
 def list_applications(job_id: int | None = None, stage: str | None = None, q: str | None = None,
                       page: int | None = Query(None, ge=1), page_size: int | None = Query(None, ge=1, le=200),
@@ -63,3 +82,12 @@ def move(app_id: int, body: StageIn, cu: CurrentUser = Depends(require(*MANAGE))
 @router.post("/applications/{app_id}/reviews", status_code=201)
 def add_review(app_id: int, body: ReviewIn, cu: CurrentUser = Depends(require(*VIEW)), db: Session = Depends(get_db)):
     return service.add_review(db, cu, app_id, body)
+
+
+candidate_router = APIRouter(prefix="/candidate", tags=["recruitment"])
+
+
+@candidate_router.get("/home")
+def candidate_home(cu: CurrentUser = Depends(get_current_user), db: Session = Depends(get_db)):
+    """The signed-in candidate's own applications and assessment status. No scores."""
+    return assessment.candidate_home(db, cu)

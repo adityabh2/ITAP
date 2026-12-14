@@ -239,12 +239,17 @@ def list_applications(db: Session, cu: CurrentUser, job_id: int | None, stage: s
     items, total = fetch(db, stmt.order_by(CandidateApplication.created_at.desc(), CandidateApplication.id.desc()), p)
     cands = {c.id: c for c in db.scalars(select(Candidate).where(Candidate.id.in_([a.candidate_id for a in items])))} if items else {}
     jobs = {j.id: j for j in db.scalars(select(JobOpening).where(JobOpening.id.in_([a.job_id for a in items])))} if items else {}
-    out = [_app_row(a, cands[a.candidate_id], jobs[a.job_id]) for a in items]
+    from .assessment import sync_stages
+    prog = sync_stages(db, items)
+    out = [{**_app_row(a, cands[a.candidate_id], jobs[a.job_id]), "has_assessment": bool(a.instance_id),
+            "assessment_status": (prog.get(a.id) or {}).get("status")} for a in items]
     return envelope(out, total, p) if p.paged else out
 
 
 def get_application(db: Session, cu: CurrentUser, app_id: int) -> dict:
+    from .assessment import result_out, sync_stages
     app, job = _application(db, cu, app_id)
+    prog = sync_stages(db, [app]).get(app.id) or {}
     cand = db.get(Candidate, app.candidate_id)
     names = dict(db.execute(select(User.id, User.full_name)).all())
     history = [{"from_stage": h.from_stage, "to_stage": h.to_stage, "actor": names.get(h.actor_id), "note": h.note,
@@ -253,7 +258,9 @@ def get_application(db: Session, cu: CurrentUser, app_id: int) -> dict:
     reviews = [{"id": r.id, "reviewer": names.get(r.reviewer_id), "recommendation": r.recommendation, "comment": r.comment,
                 "at": r.created_at.isoformat() if r.created_at else None} for r in db.scalars(select(CandidateReview).where(
                     CandidateReview.application_id == app.id).order_by(CandidateReview.id.desc()))]
-    return {**_app_row(app, cand, job), "history": history, "reviews": reviews}
+    return {**_app_row(app, cand, job), "history": history, "reviews": reviews, "has_assessment": bool(app.instance_id),
+            "instance_id": app.instance_id, "assessment_status": prog.get("status"), "attempt_id": prog.get("attempt_id"),
+            "result": result_out(db, prog.get("result"))}
 
 
 def move(db: Session, cu: CurrentUser, app_id: int, body: StageIn) -> dict:
@@ -286,6 +293,10 @@ def add_review(db: Session, cu: CurrentUser, app_id: int, body: ReviewIn) -> dic
 
 def dashboard(db: Session, cu: CurrentUser) -> dict:
     org = _org(cu)
+    from .assessment import sync_stages
+    sync_stages(db, list(db.scalars(select(CandidateApplication).join(JobOpening, JobOpening.id == CandidateApplication.job_id).where(
+        JobOpening.organization_id == org, CandidateApplication.instance_id.is_not(None),
+        CandidateApplication.stage.in_(("invited", "assessment_pending", "in_progress", "submitted"))))))
     jobs = dict(db.execute(select(JobOpening.status, func.count()).where(JobOpening.organization_id == org)
                            .group_by(JobOpening.status)).all())
     stages = dict(db.execute(select(CandidateApplication.stage, func.count())

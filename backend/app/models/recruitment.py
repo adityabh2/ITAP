@@ -52,6 +52,9 @@ class CandidateApplication(IdMixin, TimestampMixin, Base):
     candidate_id: Mapped[int] = fk("candidates.id", ondelete="CASCADE", nullable=False)
     job_id: Mapped[int] = fk("job_openings.id", ondelete="CASCADE", nullable=False)
     stage: Mapped[str] = mapped_column(String(24), default="applied", index=True)
+    # The recruitment assessment this application was invited to (migration 0024); empty until then.
+    assessment_id: Mapped[int | None] = mapped_column(Integer)
+    instance_id: Mapped[int | None] = mapped_column(Integer, index=True)
 
 
 class CandidateStageHistory(IdMixin, Base):

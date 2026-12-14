@@ -17,6 +17,8 @@ const Register = p(() => import("@/features/authentication/Register"));
 const Activate = p(() => import("@/features/authentication/Activate"));
 const VerifyEmail = p(() => import("@/features/authentication/VerifyEmail"));
 const ForgotPassword = p(() => import("@/features/authentication/ForgotPassword"));
+const CandidateHome = p(() => import("@/features/recruitment/CandidatePortal"));
+const CandidateAccess = p(() => import("@/features/recruitment/CandidatePortal").then((m) => ({ default: m.CandidateAccess })));
 // Full-screen exam and detail screens opened from inside the hubs
 const ExamRunner = p(() => import("@/features/examinations/ExamRunner"));
 const ResultDetail = p(() => import("@/features/examinations/ResultDetail"));
@@ -42,6 +44,12 @@ function RequireAuth({ children }: { children: ReactNode }) {
   if (loading) return <Loading />;
   if (!me) return <Navigate to="/login" replace state={{ from: loc.pathname }} />;
   // An account still on the password it was created with chooses its own before anything else opens.
+  // An external recruitment candidate has their own page and the examination; nothing else of the application.
+  if (me.roles.includes("candidate")) {
+    const ok = loc.pathname === "/candidate" || loc.pathname.startsWith("/exam/");
+    return ok ? <>{children}</> : <Navigate to="/candidate" replace />;
+  }
+  if (loc.pathname === "/candidate") return <Navigate to="/" replace />;
   if (me.user.must_change_password) return <FirstPassword />;
   // Then an employee says which department and designation they have and what they work with.
   if (me.onboarding_required) return <Onboarding />;
@@ -95,6 +103,8 @@ export default function AppRoutes() {
       <Route path="/reset-password" element={<Activate mode="reset" />} />
       <Route path="/verify-email" element={<VerifyEmail />} />
       <Route path="/forgot-password" element={<ForgotPassword />} />
+      <Route path="/candidate/access" element={<CandidateAccess />} />
+      <Route path="/candidate" element={<RequireAuth><CandidateHome /></RequireAuth>} />
       {/* The exam runner is full-screen, outside the app chrome. */}
       <Route path="/exam/:instanceId" element={<RequireAuth><ExamRunner /></RequireAuth>} />
       <Route element={<RequireAuth><RoleLayout /></RequireAuth>}>

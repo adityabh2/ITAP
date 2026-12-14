@@ -35,6 +35,10 @@ def missing(db: Session, user_id: int, permissions) -> list[str]:
     """What the person still has to tell us, in the order the form shows it. Empty for people who manage employees."""
     if EXEMPT_PERMISSION in permissions:
         return []
+    from ...models import User
+    person = db.get(User, user_id)
+    if person is not None and person.status == "candidate":  # external candidates have no employee profile to fill
+        return []
     prof = db.scalar(select(EmployeeProfile).where(EmployeeProfile.user_id == user_id))
     out = []
     if not (prof and prof.department_id) and db.scalar(select(Department.id).where(Department.is_active.is_(True)).limit(1)):

@@ -47,7 +47,13 @@ def test_get_endpoints_never_leak_secrets(f, admin, db):
     demo_user = db.scalar(select(User.id).where(User.email.like("%@demo.itap.local"), User.status == "active"))
     unique_inst = db.scalar(select(AssessmentInstance.id).join(Assessment, Assessment.id == AssessmentInstance.assessment_id)
                             .where(Assessment.name == "Work Module Check-in"))
+    # A real job opening with a candidate, so the recruitment endpoints answer with real records.
+    job = f.api("POST", "/recruitment/jobs", admin, 201, json={"title": "Hardening check", "skills": []}).json()
+    f.api("POST", f"/recruitment/jobs/{job['id']}/candidates", admin, 200,
+          json={"candidates": [{"full_name": "Sample Applicant", "email": "applicant@example.org"}]})
+    application = f.api("GET", f"/recruitment/applications?job_id={job['id']}&page=1", admin, 200).json()["items"][0]
     ids = {
+        "job_id": job["id"], "app_id": application["id"],
         "user_id": demo_user, "dept_id": _first(db, Department), "skill_id": _first(db, Skill),
         "wid": _first(db, WorkItem), "gid": _first(db, EmployeeGoal), "qid": _first(db, Question),
         "mid": _first(db, WorkModule), "aid": _first(db, Assessment), "iid": unique_inst,

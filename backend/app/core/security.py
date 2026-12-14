@@ -130,6 +130,11 @@ def current_user_for(db: Session, user: User) -> CurrentUser:
     return CurrentUser(user, set(rp), set().union(*rp.values()) if rp else set(), rp)
 
 
+# Everything a recruitment candidate's session may call (each still checks that the examination is their own).
+CANDIDATE_PATHS = ("/api/auth/me", "/api/auth/logout", "/api/my/assessments", "/api/exams/", "/api/attempts/",
+                   "/api/time", "/api/candidate/")
+
+
 def get_current_user(
     request: Request,
     creds: HTTPAuthorizationCredentials | None = Depends(bearer),
@@ -146,8 +151,11 @@ def get_current_user(
     if int(payload["exp"]) <= int(clock.now().timestamp()):
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid or expired session")
     user = db.get(User, int(payload["sub"]))
-    if not user or user.status != "active" or user.token_version != payload.get("tv"):
+    if not user or user.status not in ("active", "candidate") or user.token_version != payload.get("tv"):
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Account is not active")
+    if user.status == "candidate" and not request.url.path.startswith(CANDIDATE_PATHS):
+        # An external candidate reaches their own examination and nothing else, whatever the endpoint would allow.
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "This is not available to recruitment candidates")
     enforce_idle(db, user, payload)
     cu = current_user_for(db, user)
     request.state.user_id = user.id

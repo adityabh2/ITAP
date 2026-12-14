@@ -75,6 +75,9 @@ ROLE_DEFS: dict[str, tuple[str, list[str]]] = {
         "assessments.results", "exams.review", "evidence.view", "integrity.view",
     ]),
     "employee": ("Employee", []),
+    # An external applicant sitting a recruitment assessment. No permissions: the account reaches only its own
+    # examination (see core.security.CANDIDATE_PATHS) and is never an employee.
+    "candidate": ("External Candidate", []),
 }
 
 # One-line explanation of each built-in role (shown when assigning roles). What a role can access is never listed
@@ -92,6 +95,7 @@ ROLE_SUMMARIES: dict[str, str] = {
     "employee": "Self-service: own assessments, results, skills, work, goals and development plan.",
     "recruiter": "Recruitment only: job openings, candidates, invitations and the hiring pipeline. No employee data.",
     "hiring_manager": "Sees candidates and records review comments and hiring recommendations. No employee data.",
+    "candidate": "External applicant: their own recruitment assessment only. Given automatically; do not assign by hand.",
 }
 
 # Roles whose data scope is the whole organization. Others are limited to their departments/reports.

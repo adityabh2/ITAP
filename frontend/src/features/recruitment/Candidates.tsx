@@ -15,7 +15,8 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useAction } from "@/hooks/useApi";
 import { Timeline } from "@/components/shared/Timeline";
 import { InlineError } from "@/components/shared/organization";
-import { fmtDateTime } from "@/utils";
+import { toast } from "sonner";
+import { fmtDateTime, pct } from "@/utils";
 import { STAGES, STAGE_LABELS, stageTone, type Application, type ApplicationDetail, type Job } from "./model";
 
 const INV = [["recruitment"]];
@@ -39,6 +40,15 @@ export default function Candidates() {
   const move = useAction(({ id, to }: { id: number; to: string }) => post(`/recruitment/applications/${id}/stage`, { stage: to }), {
     success: "Candidate moved", invalidate: INV });
   const reset = () => setPage(1);
+  const [link, setLink] = useState<{ name: string; url: string; expires_at: string } | null>(null);
+  const makeLink = useAction(async (a: Application) => {
+    const r = await post<{ url: string; expires_at: string }>(`/recruitment/applications/${a.id}/access-link`);
+    return { ...r, name: a.candidate };
+  }, {
+    onSuccess: (r: any) => {
+      setLink({ name: r.name, url: r.url, expires_at: r.expires_at });
+      navigator.clipboard?.writeText(r.url).then(() => toast.success("Link copied")).catch(() => undefined);
+    } });
   return (
     <div>
       <PageHeader title="Candidates" description="External applicants and where each application stands. Candidates are not employees and never appear in employee lists or counts." />
@@ -73,6 +83,9 @@ export default function Candidates() {
                           <option value="">Move to…</option>{a.next_stages.map((s) => <option key={s} value={s}>{STAGE_LABELS[s] ?? s}</option>)}
                         </Select>
                       )}
+                      {manage && (a as any).has_assessment && !["submitted", "evaluated"].includes((a as any).assessment_status) && (
+                        <Button size="sm" variant="secondary" loading={makeLink.isPending && makeLink.variables?.id === a.id} onClick={() => makeLink.mutate(a)}>Copy link</Button>
+                      )}
                       <Button size="sm" variant="ghost" onClick={() => setOpen(a.id)}>Open</Button>
                     </div>
                   </Td>
@@ -85,7 +98,14 @@ export default function Candidates() {
           onPageSize={(n) => { setPageSize(n); setPage(1); }} noun="candidates" />}
       </Card>
       <InlineError error={move.error} />
+      <InlineError error={makeLink.error} />
       <ApplicationDialog id={open} onClose={() => setOpen(null)} />
+      <Dialog open={!!link} onOpenChange={(o) => !o && setLink(null)} title={`Assessment link · ${link?.name ?? ""}`}
+        description="A personal link for this candidate only. Send it to them yourself; it works until the assessment closes."
+        footer={<Button onClick={() => setLink(null)}>Done</Button>}>
+        <Input readOnly value={link?.url ?? ""} onFocus={(e) => e.target.select()} aria-label="Assessment link" />
+        <p className="mt-2 text-xs text-slate-500">Works until {fmtDateTime(link?.expires_at)}. Anyone with this link can sit the assessment as this candidate, so send it only to them.</p>
+      </Dialog>
     </div>
   );
 }
@@ -107,6 +127,20 @@ function ApplicationDialog({ id, onClose }: { id: number | null; onClose: () => 
             {d.experience && <span className="meta-chip">{d.experience}</span>}
             {d.phone && <span className="meta-chip">{d.phone}</span>}
           </div>
+          {(d as any).result && (
+            <div>
+              <div className="label">Assessment result</div>
+              <div className="rounded-xl border border-slate-200 p-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="figure text-2xl text-slate-900">{pct((d as any).result.percentage)}</span>
+                  <span className="text-xs text-slate-500">{(d as any).result.score} of {(d as any).result.max_score} marks · {(d as any).result.correct} correct, {(d as any).result.wrong} wrong, {(d as any).result.unanswered} unanswered</span>
+                </div>
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  {(d as any).result.skills.map((s: any) => <span key={s.skill} className="meta-chip">{s.skill} <b>{s.percent == null ? "—" : pct(s.percent)}</b></span>)}
+                </div>
+              </div>
+            </div>
+          )}
           <div>
             <div className="label">Pipeline history</div>
             <div className="rounded-xl border border-slate-200">
