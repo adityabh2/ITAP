@@ -14,6 +14,7 @@ from ..modules.employees.router import router as employees
 from ..modules.evaluation.router import router as evaluation
 from ..modules.examinations.router import router as examinations
 from ..modules.expertise.router import router as expertise
+from ..modules.recruitment.router import router as recruitment
 from ..modules.goals.router import router as goals
 from ..modules.integrity.router import router as integrity
 from ..modules.learning_modules.router import router as learning_modules
@@ -32,7 +33,7 @@ from ..modules.work.router import router as work
 
 api_router = APIRouter(prefix="/api")
 
-for r in (auth, organization, departments, expertise, employees, skills, work, goals, questions, question_generation,
+for r in (auth, organization, departments, expertise, recruitment, employees, skills, work, goals, questions, question_generation,
           learning_modules, module_exams, assessments, question_allocation, examinations, proctoring, evaluation, performance,
           development, notifications, system, reports, integrity):
     api_router.include_router(r)

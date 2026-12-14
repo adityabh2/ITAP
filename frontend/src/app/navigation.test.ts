@@ -4,8 +4,8 @@ import { MANAGE, MY, REDIRECTS } from "./navigation";
 const sidebar = (list: typeof MANAGE) => list.filter((e) => !e.hidden && !e.reviewerOnly).map((e) => e.label);
 
 describe("ITAP navigation", () => {
-  it("gives administrators the ten sections of the brief, in order", () => {
-    expect(sidebar(MANAGE)).toEqual(["Dashboard", "Employees", "Departments", "Modules", "Examinations", "Question Bank",
+  it("gives administrators the sections of the brief (with Recruitment), in order", () => {
+    expect(sidebar(MANAGE)).toEqual(["Dashboard", "Employees", "Departments", "Modules", "Examinations", "Question Bank", "Recruitment",
       "Results & Performance", "Proctoring & Activity", "Notifications", "Settings"]);
   });
   it("gives employees their seven sections, in order", () => {

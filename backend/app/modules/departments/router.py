@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 
 from ...api.dependencies import CurrentUser, get_current_user, get_db, require
 from ...schemas.common import OkResponse, Page
-from . import service
+from . import service, skill_links
 from .schemas import (CompetencyIn, DepartmentDetail, DepartmentIn, DepartmentOut, DeptDesignationIn, DesignationIn,
                       DesignationOut, LeadershipIn)
 
@@ -56,6 +56,26 @@ def add_department_designation(dept_id: int, body: DeptDesignationIn, response: 
     return out
 
 
+@router.post("/departments/{dept_id}/skills")
+def add_department_skills(dept_id: int, body: skill_links.AddSkillsIn, cu: CurrentUser = Depends(require("skills.manage")),
+                          db: Session = Depends(get_db)):
+    """Require several skills in this department at once (existing by id, new by name). Repeating it adds nothing."""
+    return skill_links.add(db, cu, "department", dept_id, body)
+
+
+@router.patch("/departments/{dept_id}/skills/{skill_id}")
+def edit_department_skill(dept_id: int, skill_id: int, body: skill_links.EditSkillIn,
+                          cu: CurrentUser = Depends(require("skills.manage")), db: Session = Depends(get_db)):
+    return skill_links.edit(db, cu, "department", dept_id, skill_id, body)
+
+
+@router.delete("/departments/{dept_id}/skills/{skill_id}")
+def remove_department_skill(dept_id: int, skill_id: int, cu: CurrentUser = Depends(require("skills.manage")),
+                            db: Session = Depends(get_db)):
+    """Stops requiring the skill here. The skill itself stays in the catalogue."""
+    return skill_links.remove(db, cu, "department", dept_id, skill_id)
+
+
 @router.post("/departments/{dept_id}/{action}", response_model=DepartmentOut)
 def toggle_department(dept_id: int, action: str, cu: CurrentUser = Depends(require("departments.manage")),
                       db: Session = Depends(get_db)):
@@ -87,6 +107,24 @@ def create_designation(body: DesignationIn, cu: CurrentUser = Depends(require("d
 def update_designation(desig_id: int, body: DesignationIn, cu: CurrentUser = Depends(require("designations.manage")),
                        db: Session = Depends(get_db)):
     return service.update_designation(db, cu, desig_id, body)
+
+
+@router.post("/designations/{desig_id}/skills")
+def add_designation_skills(desig_id: int, body: skill_links.AddSkillsIn, cu: CurrentUser = Depends(require("skills.manage")),
+                           db: Session = Depends(get_db)):
+    return skill_links.add(db, cu, "designation", desig_id, body)
+
+
+@router.patch("/designations/{desig_id}/skills/{skill_id}")
+def edit_designation_skill(desig_id: int, skill_id: int, body: skill_links.EditSkillIn,
+                           cu: CurrentUser = Depends(require("skills.manage")), db: Session = Depends(get_db)):
+    return skill_links.edit(db, cu, "designation", desig_id, skill_id, body)
+
+
+@router.delete("/designations/{desig_id}/skills/{skill_id}")
+def remove_designation_skill(desig_id: int, skill_id: int, cu: CurrentUser = Depends(require("skills.manage")),
+                             db: Session = Depends(get_db)):
+    return skill_links.remove(db, cu, "designation", desig_id, skill_id)
 
 
 @router.post("/designations/{desig_id}/{action}", response_model=DesignationOut)

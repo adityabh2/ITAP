@@ -48,6 +48,9 @@ export const Pages = {
   Notifications: p(() => import("@/features/notifications/Notifications")),
   MyModules: p(() => import("@/features/modules/MyModules")),
   ModulesAdmin: p(() => import("@/features/modules/ModulesAdmin")),
+  RecruitmentDashboard: p(() => import("@/features/recruitment/RecruitmentDashboard")),
+  RecruitmentJobs: p(() => import("@/features/recruitment/Jobs")),
+  RecruitmentCandidates: p(() => import("@/features/recruitment/Candidates")),
   AutomationCenter: p(() => import("@/features/automation/AutomationCenter")),
   DepartmentComparison: p(() => import("@/features/departments/DepartmentComparison")),
   ReviewerDashboard: p(() => import("@/features/dashboard/ReviewerDashboard")),
@@ -140,6 +143,15 @@ export const MANAGE: NavEntry[] = [
     tabs: [
       { key: "questions", label: "Questions", icon: BookOpenCheck, perms: ["questions.manage"], page: Pages.Questions, legacy: "/admin/questions", keywords: "question bank import duplicates quality" },
       { key: "generator", label: "AI generator", icon: Sparkles, perms: ["questions.manage", "modules.manage"], page: Pages.AiGenerator, keywords: "ai generate questions drafts" },
+    ],
+  },
+  {
+    to: "/admin/recruitment", label: "Recruitment", icon: Briefcase, description: "Job openings, external candidates and the hiring pipeline.",
+    keywords: "recruitment hiring jobs vacancies candidates applicants pipeline shortlist interview",
+    tabs: [
+      { key: "overview", label: "Dashboard", icon: BarChart3, perms: ["recruitment.manage", "recruitment.review"], page: Pages.RecruitmentDashboard, keywords: "recruitment dashboard pipeline" },
+      { key: "jobs", label: "Job openings", icon: Briefcase, perms: ["recruitment.manage", "recruitment.review"], page: Pages.RecruitmentJobs, keywords: "vacancy job opening required skills" },
+      { key: "candidates", label: "Candidates", icon: Users, perms: ["recruitment.manage", "recruitment.review"], page: Pages.RecruitmentCandidates, keywords: "applicants candidates shortlist reject interview hire" },
     ],
   },
   {
@@ -268,7 +280,8 @@ export function entryVisible(entry: NavEntry, can: (...p: string[]) => boolean) 
 
 // ---------------------------------------------------------------- which layout and start page a person gets
 
-export const ADMIN_PERMS = ["employees.manage", "employees.view", "org.manage", "settings.manage", "assessments.manage", "questions.manage", "reports.view"];
+export const ADMIN_PERMS = ["employees.manage", "employees.view", "org.manage", "settings.manage", "assessments.manage", "questions.manage", "reports.view",
+  "recruitment.manage", "recruitment.review"];
 export const REVIEW_PATHS = ["/admin/reviewer", "/admin/results", "/admin/security"];
 export type LayoutKind = "admin" | "reviewer" | "employee";
 type Can = (...p: string[]) => boolean;

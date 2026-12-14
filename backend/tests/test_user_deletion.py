@@ -5,7 +5,9 @@ from sqlalchemy import select
 from app.models import Attempt, EvaluationResult, ModuleAssignment, User
 from app.services.scheduler import eligible_user_ids
 
-from .conftest import PASSWORD
+from app.core import clock
+
+from .conftest import PASSWORD, ist
 
 
 def _delete(f, actor, u, expect=200, name=None):
@@ -13,6 +15,7 @@ def _delete(f, actor, u, expect=200, name=None):
 
 
 def _sit(f, admin, user):
+    clock.set_now(ist(2026, 12, 14, 9, 0))  # the session below opens at 10:00 that day: never depend on today's date
     q = f.question(admin, "Two plus two", ["4", "5"], [0])
     a = f.assessment(admin, [q["id"]], [user.id])
     inst = f.schedule_once(admin, a["id"], "2026-12-14T10:00", 120)

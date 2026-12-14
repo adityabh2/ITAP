@@ -17,6 +17,10 @@ describe("where a person lands after signing in", () => {
     expect(layoutKindFor(can("employees.manage", "reports.view"))).toBe("admin");
     expect(homePathFor(can("employees.manage", "reports.view"))).toBe("/admin");
   });
+  it("a recruiter lands in the recruitment workspace, not on employee pages", () => {
+    expect(layoutKindFor(can("recruitment.manage", "recruitment.review"))).toBe("admin");
+    expect(homePathFor(can("recruitment.manage", "recruitment.review"))).toBe("/admin/recruitment");
+  });
   it("someone who only manages e-mail delivery is not sent to a Review desk they cannot open", () => {
     expect(homePathFor(can("email.manage"))).toBe("/my");
   });

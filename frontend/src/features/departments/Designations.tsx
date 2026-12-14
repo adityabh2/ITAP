@@ -1,3 +1,4 @@
+import { AddSkillsDialog } from "@/features/skills/AddSkills";
 import { useEffect, useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Briefcase, Plus, SearchX } from "lucide-react";
@@ -179,6 +180,7 @@ function CompetencyDialog({ desig, onClose }: { desig: any | null; onClose: () =
   const skills = useSkills();
   const [rows, setRows] = useState<CompRow[]>([]);
   const [err, setErr] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
   useEffect(() => {
     setErr(null);
     setRows((desig?.competencies ?? []).map((c: any) => ({ skill_id: c.skill_id, required_level: c.required_level, weight: c.weight })));
@@ -195,6 +197,11 @@ function CompetencyDialog({ desig, onClose }: { desig: any | null; onClose: () =
     <Dialog open={!!desig} onOpenChange={(o) => !o && onClose()} title={`Competencies · ${desig?.name ?? ""}`} wide
       description="Designation requirements override department requirements for the same skill."
       footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button onClick={submit} loading={save.isPending}>Save competencies</Button></>}>
+      <div className="mb-3 flex justify-end">
+        <Button size="sm" onClick={() => setAdding(true)}>+ Add skills</Button>
+      </div>
+      <AddSkillsDialog kind="designation" ownerId={desig?.id} ownerName={desig?.name} existingIds={rows.map((r) => r.skill_id).filter((x): x is number => !!x)}
+        open={adding} onClose={() => { setAdding(false); onClose(); }} invalidate={[["designations"]]} />
       <CompetencyEditor rows={rows} onChange={setRows} skills={skills.data ?? []} />
       {err && <InlineError error={err} />}
       <InlineError error={save.error} />

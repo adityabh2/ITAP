@@ -202,6 +202,8 @@ def toggle_department(db: Session, cu: CurrentUser, dept_id: int, action: str) -
 
 
 def set_department_competencies(db: Session, cu: CurrentUser, dept_id: int, body: list[CompetencyIn]) -> dict:
+    from .skill_links import check_whole_list
+    check_whole_list(db, body)
     d = get_or_404(db, Department, dept_id, "Department")
     old = {c.skill_id: c.required_level for c in db.scalars(select(DepartmentCompetency).where(DepartmentCompetency.department_id == d.id))}
     db.query(DepartmentCompetency).filter(DepartmentCompetency.department_id == d.id).delete()
@@ -340,6 +342,8 @@ def toggle_designation(db: Session, cu: CurrentUser, desig_id: int, action: str)
 
 
 def set_designation_competencies(db: Session, cu: CurrentUser, desig_id: int, body: list[CompetencyIn]) -> dict:
+    from .skill_links import check_whole_list
+    check_whole_list(db, body)
     d = get_or_404(db, Designation, desig_id, "Designation")
     old = {c.skill_id: c.required_level for c in db.scalars(select(DesignationCompetency).where(DesignationCompetency.designation_id == d.id))}
     db.query(DesignationCompetency).filter(DesignationCompetency.designation_id == d.id).delete()

@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, Briefcase, History, ListChecks, Users } from "lucide-react";
+import { ArrowLeft, Briefcase, History, ListChecks, Plus, Users } from "lucide-react";
 import {
   Badge, Button, Card, CardHeader, EmptyState, ErrorBox, KeyValue, LevelPips, Loading, PageHeader, StatusBadge, Table, TBody, Td, Th, THead,
 } from "@/components/ui";
-import { get, put } from "@/services/api-client";
+import { del, get, put } from "@/services/api-client";
+import { AddSkillsDialog } from "@/features/skills/AddSkills";
 import { useAuth } from "@/contexts/AuthContext";
 import { useAction, useEmployeeOptions, useSkills } from "@/hooks/useApi";
 import { fmtDateTime, titleCase } from "@/utils";
@@ -93,6 +94,10 @@ function CompetencyCard({ deptId, competencies, editable }: { deptId: number; co
   const [editing, setEditing] = useState(false);
   const [rows, setRows] = useState<CompRow[]>([]);
   const [err, setErr] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
+  const inv = [["department", String(deptId)], ["departments"], ["skills"]];
+  const remove = useAction((skillId: number) => del(`/departments/${deptId}/skills/${skillId}`), {
+    success: "Skill no longer required here (it stays in the catalogue)", invalidate: inv });
   useEffect(() => {
     setRows(competencies.map((c) => ({ skill_id: c.skill_id, required_level: c.required_level, weight: c.weight })));
   }, [competencies, editing]);
@@ -106,8 +111,13 @@ function CompetencyCard({ deptId, competencies, editable }: { deptId: number; co
   };
   return (
     <Card className="mt-5">
-      <CardHeader title="Required competencies" description="Skill levels expected of everyone in this department (designation requirements take precedence)."
-        actions={editable && !editing && <Button variant="secondary" size="sm" onClick={() => setEditing(true)}>Edit</Button>} />
+      <CardHeader title="Required skills" description="Skill levels expected of everyone in this department (designation requirements take precedence)."
+        actions={editable && !editing && <>
+          {competencies.length > 0 && <Button variant="secondary" size="sm" onClick={() => setEditing(true)}>Edit levels</Button>}
+          <Button size="sm" onClick={() => setAdding(true)}><Plus className="h-3.5 w-3.5" /> Add skills</Button>
+        </>} />
+      <AddSkillsDialog kind="department" ownerId={deptId} existingIds={competencies.map((c) => c.skill_id)} open={adding}
+        onClose={() => setAdding(false)} invalidate={inv} />
       {editing ? (
         <div className="p-5">
           <CompetencyEditor rows={rows} onChange={setRows} skills={skills.data ?? []} />
@@ -120,18 +130,21 @@ function CompetencyCard({ deptId, competencies, editable }: { deptId: number; co
         </div>
       ) : competencies.length ? (
         <Table>
-          <THead><Th>Skill</Th><Th>Required level</Th><Th className="text-right">Weight</Th></THead>
+          <THead><Th>Skill</Th><Th>Required level</Th><Th className="text-right">Weight</Th><Th /></THead>
           <TBody>
             {competencies.map((c) => (
               <tr key={c.skill_id}>
                 <Td className="font-medium text-slate-900">{c.skill}</Td>
                 <Td><div className="flex items-center gap-2"><LevelPips value={c.required_level} /><span className="text-xs text-slate-500">{c.required_level} · {level(c.required_level)}</span></div></Td>
                 <Td className="text-right tabular-nums">{c.weight}</Td>
+                <Td className="text-right">{editable && <Button size="sm" variant="ghost" loading={remove.isPending && remove.variables === c.skill_id}
+                  onClick={() => remove.mutate(c.skill_id)} aria-label={`Stop requiring ${c.skill}`}>Remove</Button>}</Td>
               </tr>
             ))}
           </TBody>
         </Table>
-      ) : <EmptyState icon={<ListChecks />} title="No competencies defined" description="Define required skills so gaps can be tracked for this department." />}
+      ) : <EmptyState icon={<ListChecks />} title="No skills required yet" description="Add the skills everyone in this department needs. They are used for skill gaps and for personal examination papers."
+        action={editable ? <Button onClick={() => setAdding(true)}><Plus className="h-4 w-4" /> Add skills</Button> : undefined} />}
     </Card>
   );
 }

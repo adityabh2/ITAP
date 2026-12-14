@@ -1,0 +1,74 @@
+from sqlalchemy import UniqueConstraint
+
+from .base import *  # noqa: F401,F403
+
+
+class JobOpening(IdMixin, TimestampMixin, Base):
+    """A vacancy. Its department, designation and skills come from the organisation's own catalogue."""
+    __tablename__ = "job_openings"
+    organization_id: Mapped[int] = fk("organizations.id", nullable=False)
+    title: Mapped[str] = mapped_column(String(200))
+    department_id: Mapped[int | None] = fk("departments.id", ondelete="SET NULL")
+    designation_id: Mapped[int | None] = fk("designations.id", ondelete="SET NULL")
+    description: Mapped[str | None] = mapped_column(Text)
+    location: Mapped[str | None] = mapped_column(String(150))
+    experience: Mapped[str | None] = mapped_column(String(100))
+    employment_type: Mapped[str | None] = mapped_column(String(40))
+    openings: Mapped[int] = mapped_column(Integer, default=1)
+    closes_on: Mapped[date | None] = mapped_column(Date)
+    hiring_manager_id: Mapped[int | None] = fk("users.id", ondelete="SET NULL")
+    status: Mapped[str] = mapped_column(String(16), default="open", index=True)  # draft | open | closed
+    created_by: Mapped[int | None] = fk("users.id", ondelete="SET NULL")
+
+
+class JobSkillRequirement(IdMixin, Base):
+    """A skill a job asks for: the existing skill row, never a copy. Required skills define the assessment."""
+    __tablename__ = "job_skill_requirements"
+    __table_args__ = (UniqueConstraint("job_id", "skill_id"),)
+    job_id: Mapped[int] = fk("job_openings.id", ondelete="CASCADE", nullable=False)
+    skill_id: Mapped[int] = fk("skills.id", ondelete="CASCADE", nullable=False)
+    importance: Mapped[str] = mapped_column(String(12), default="required")  # required | preferred
+    weight: Mapped[float] = mapped_column(Float, default=1.0)
+
+
+class Candidate(IdMixin, TimestampMixin, Base):
+    """An external applicant. Not an employee: no employee profile, never part of employee counts. `user_id` is set
+    only when the candidate is given restricted access to sit an assessment."""
+    __tablename__ = "candidates"
+    __table_args__ = (UniqueConstraint("organization_id", "email"),)
+    organization_id: Mapped[int] = fk("organizations.id", nullable=False)
+    full_name: Mapped[str] = mapped_column(String(200))
+    email: Mapped[str] = mapped_column(String(255), index=True)  # stored lower-cased
+    phone: Mapped[str | None] = mapped_column(String(40))
+    experience: Mapped[str | None] = mapped_column(String(200))
+    user_id: Mapped[int | None] = fk("users.id", ondelete="SET NULL")
+    created_by: Mapped[int | None] = fk("users.id", ondelete="SET NULL")
+
+
+class CandidateApplication(IdMixin, TimestampMixin, Base):
+    """One candidate applying for one job. A candidate may have several applications, one per job."""
+    __tablename__ = "candidate_applications"
+    __table_args__ = (UniqueConstraint("candidate_id", "job_id"),)
+    candidate_id: Mapped[int] = fk("candidates.id", ondelete="CASCADE", nullable=False)
+    job_id: Mapped[int] = fk("job_openings.id", ondelete="CASCADE", nullable=False)
+    stage: Mapped[str] = mapped_column(String(24), default="applied", index=True)
+
+
+class CandidateStageHistory(IdMixin, Base):
+    """Every move through the pipeline: who moved it, from where to where, and why."""
+    __tablename__ = "candidate_stage_history"
+    application_id: Mapped[int] = fk("candidate_applications.id", ondelete="CASCADE", nullable=False)
+    from_stage: Mapped[str | None] = mapped_column(String(24))
+    to_stage: Mapped[str] = mapped_column(String(24))
+    actor_id: Mapped[int | None] = fk("users.id", ondelete="SET NULL")
+    note: Mapped[str | None] = mapped_column(Text)
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class CandidateReview(IdMixin, TimestampMixin, Base):
+    """A human reviewer's comment and recommendation on an application."""
+    __tablename__ = "candidate_reviews"
+    application_id: Mapped[int] = fk("candidate_applications.id", ondelete="CASCADE", nullable=False)
+    reviewer_id: Mapped[int | None] = fk("users.id", ondelete="SET NULL")
+    recommendation: Mapped[str | None] = mapped_column(String(16))  # hire | hold | reject
+    comment: Mapped[str | None] = mapped_column(Text)

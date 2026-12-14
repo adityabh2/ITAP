@@ -36,6 +36,8 @@ PERMISSIONS: dict[str, str] = {
     "audit.view": "View audit history",
     "integrity.view": "View exam integrity: security dashboard, live monitor, incidents and reports (in scope)",
     "integrity.manage": "Resolve and assign integrity incidents, force-submit attempts and edit integrity policies",
+    "recruitment.manage": "Manage job openings, candidates and the recruitment pipeline",
+    "recruitment.review": "View candidates and record review comments and recommendations",
 }
 
 # Built-in roles: code -> (display name, permissions). Codes are stable identifiers used in code and data; only the
@@ -47,8 +49,11 @@ ROLE_DEFS: dict[str, tuple[str, list[str]]] = {
         "org.manage", "settings.manage", "departments.manage", "designations.manage", "employees.view",
         "employees.manage", "employees.delete", "registrations.approve", "roles.manage", "skills.manage",
         "reports.view", "email.manage", "audit.view", "performance.cycles", "assessments.results", "integrity.view",
-        "integrity.manage",
+        "integrity.manage", "recruitment.manage", "recruitment.review",
     ]),
+    # Recruitment only: no access to the employee directory, performance reviews or skill ratings.
+    "recruiter": ("Recruiter", ["recruitment.manage", "recruitment.review"]),
+    "hiring_manager": ("Hiring Manager", ["recruitment.review"]),
     "assessment_manager": ("Assessment Manager", [
         "questions.manage", "modules.manage", "assessments.manage", "assessments.results", "employees.view",
         "reports.view",
@@ -85,6 +90,8 @@ ROLE_SUMMARIES: dict[str, str] = {
     "performance_reviewer": "Conducts monthly performance reviews and rates skills across the organisation.",
     "exam_reviewer": "Reviews only the examination cases assigned to them; no access to the employee directory.",
     "employee": "Self-service: own assessments, results, skills, work, goals and development plan.",
+    "recruiter": "Recruitment only: job openings, candidates, invitations and the hiring pipeline. No employee data.",
+    "hiring_manager": "Sees candidates and records review comments and hiring recommendations. No employee data.",
 }
 
 # Roles whose data scope is the whole organization. Others are limited to their departments/reports.
