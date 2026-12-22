@@ -28,6 +28,7 @@ from .models import (Department, DepartmentCompetency, Designation, DesignationC
                      EmployeeProfile, Organization, Question, QuestionCategory, QuestionOption, Role, Skill,
                      SkillCategory, User, UserRole)
 from .services.bootstrap import bootstrap
+from .services.catalogue import seed_starter_skills
 
 
 def create_admin(email: str, name: str) -> None:
@@ -258,6 +259,9 @@ if __name__ == "__main__":
     if cmd == "bootstrap":
         with SessionLocal() as db:
             bootstrap(db)
+            made = seed_starter_skills(db)
+            if made["skills"]:
+                print(f"Starter skills added: {made['skills']} in {made['categories']} categories")
         print("Bootstrap complete")
     elif cmd == "create-admin":
         create_admin(sys.argv[2], " ".join(sys.argv[3:]) or "Administrator")

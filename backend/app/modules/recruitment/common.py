@@ -7,8 +7,8 @@ from ...core.security import CurrentUser
 from ...models import CandidateApplication, CandidateStageHistory, JobOpening
 
 STAGES = ("applied", "invited", "assessment_pending", "in_progress", "submitted", "evaluated", "shortlisted",
-          "rejected", "interview", "hired", "closed")
-# Where an application may go next. Hired, rejected and closed are final.
+          "rejected", "interview", "hired", "withdrawn", "closed")
+# Where an application may go next. Hired, rejected, withdrawn and closed are final.
 NEXT = {
     "applied": {"invited", "assessment_pending", "shortlisted", "rejected", "closed"},
     "invited": {"assessment_pending", "in_progress", "rejected", "closed"},
@@ -18,8 +18,10 @@ NEXT = {
     "evaluated": {"shortlisted", "rejected", "closed"},
     "shortlisted": {"interview", "rejected", "closed"},
     "interview": {"hired", "rejected", "closed"},
-    "hired": set(), "rejected": set(), "closed": set(),
+    "hired": set(), "rejected": set(), "withdrawn": set(), "closed": set(),
 }
+for _s in ("applied", "invited", "assessment_pending", "in_progress", "submitted", "evaluated", "shortlisted", "interview"):
+    NEXT[_s].add("withdrawn")
 
 
 def org_of(cu: CurrentUser) -> int:

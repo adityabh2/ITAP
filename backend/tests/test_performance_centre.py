@@ -1,4 +1,4 @@
-"""ITAP brief §19: Employee Performance & Examination Tracking Centre.
+"""TALVO brief §19: Employee Performance & Examination Tracking Centre.
 
 Rules under test: averages use evaluated examinations only (a pending or missed examination is never a zero);
 weeks run Monday-Sunday in the organisation's time zone; one result per assigned examination; everything is limited
@@ -146,7 +146,7 @@ def test_exports_match_the_filters(f, admin, db):
     r = f.api("GET", f"{P}/employees?format=csv&department_id={o['devops']['id']}", admin, 200)
     assert r.headers["content-type"].startswith("text/csv") and "attachment" in r.headers["content-disposition"]
     text = r.text
-    assert text.splitlines()[0].startswith("ITAP") and "Dev Employee" in text and "QA Employee" not in text
+    assert text.splitlines()[0].startswith("TALVO") and "Dev Employee" in text and "QA Employee" not in text
     w = f.api("GET", f"{P}/weekly?format=csv&week=2026-12-01", admin, 200).text
     assert "2026-11-30" in w.splitlines()[0] and "QA Employee" in w
     m = f.api("GET", f"{P}/matrix?format=csv&granularity=month&year=2026", admin, 200).text

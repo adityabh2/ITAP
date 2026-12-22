@@ -1,4 +1,4 @@
-# ITAP — Backup and Restore
+# TALVO — Backup and Restore
 
 This is the operator procedure for the Docker Compose stack (`docker-compose.yml`). It extends the short section in
 `backend/README.md` ("Database backup and restore"). All commands are PowerShell and are run from the project root
@@ -203,7 +203,7 @@ Then, in the browser (`http://localhost:8080`):
 
   ```powershell
   $src = Get-ChildItem -Force . | Where-Object { $_.Name -notin @('.env', 'backups', 'node_modules') }
-  Compress-Archive -Path $src.FullName -DestinationPath ..\ITAP-delivery.zip
+  Compress-Archive -Path $src.FullName -DestinationPath ..\TALVO-delivery.zip
   ```
 
   and also leave out `frontend\node_modules`, `frontend\dist`, `backend\.venv`, `backend\.pytest_cache`,

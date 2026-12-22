@@ -54,5 +54,11 @@ class RecruitmentAssessmentIn(BaseModel):
     opens_at: datetime | None = None  # local time in the organisation's time zone; default: now
     mode: str = Field("normal", pattern="^(normal|proctored)$")
     pass_percentage: float = Field(60, ge=0, le=100)
-    unique_papers: bool = True
+    unique_papers: bool = False  # True: no question is given to two candidates
+    request_key: str | None = Field(None, max_length=100)  # one per click: the same key never creates a second one
     application_ids: list[int] | None = Field(None, max_length=1000)
+
+
+class CandidateLoginIn(BaseModel):
+    username: str = Field(min_length=1, max_length=40)
+    password: str = Field(min_length=1, max_length=200)

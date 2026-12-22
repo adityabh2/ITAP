@@ -3,7 +3,7 @@ import { MANAGE, MY, REDIRECTS } from "./navigation";
 
 const sidebar = (list: typeof MANAGE) => list.filter((e) => !e.hidden && !e.reviewerOnly).map((e) => e.label);
 
-describe("ITAP navigation", () => {
+describe("TALVO navigation", () => {
   it("gives administrators the sections of the brief (with Recruitment), in order", () => {
     expect(sidebar(MANAGE)).toEqual(["Dashboard", "Employees", "Departments", "Modules", "Examinations", "Question Bank", "Recruitment",
       "Results & Performance", "Proctoring & Activity", "Notifications", "Settings"]);

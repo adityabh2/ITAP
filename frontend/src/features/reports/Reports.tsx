@@ -120,7 +120,7 @@ function ReportRunner() {
     if (!f.kind || rangeErr) return;
     setBusyFmt(format);
     try {
-      await download(`/reports/${f.kind}${qs({ format, ...params(f) })}`, `itap-${f.kind}.${format}`);
+      await download(`/reports/${f.kind}${qs({ format, ...params(f) })}`, `talvo-${f.kind}.${format}`);
     } catch (e) {
       toast.error((e as Error).message);
     } finally {

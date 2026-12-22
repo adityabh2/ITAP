@@ -225,7 +225,7 @@ export const MY: NavEntry[] = [
   { to: "/my/profile", label: "Profile", icon: User, page: Pages.MyProfile, description: "Your details and password.", keywords: "account password profile" },
   { to: "/my/help", label: "Help & Support", icon: LifeBuoy, page: Pages.Help, description: "How examinations work and who to contact.", keywords: "help support faq contact rules" },
   // Not in the menu (the bell in the top bar opens it), but routable and searchable.
-  { to: "/notifications", label: "Notifications", icon: Bell, hidden: true, page: Pages.Notifications, description: "Everything ITAP has told you.", keywords: "alerts inbox" },
+  { to: "/notifications", label: "Notifications", icon: Bell, hidden: true, page: Pages.Notifications, description: "Everything TALVO has told you.", keywords: "alerts inbox" },
 ];
 
 /** Old URLs from earlier layouts → where that screen lives now. */
@@ -245,7 +245,7 @@ export const REDIRECTS: Record<string, string> = {
   "/admin/performance/development": "/admin/results/development", "/admin/performance/goals": "/admin/results/goals",
   "/admin/performance/work": "/admin/results/work",
   "/admin/people/department-intelligence": "/admin/results/department-intelligence",
-  // ITAP navigation (Dec 2026): Modules & Exams split into Modules, Question Bank and Examinations; Reports moved
+  // TALVO navigation (Dec 2026): Modules & Exams split into Modules, Question Bank and Examinations; Reports moved
   // under Results & Performance; e-mail under Notifications; the audit log under Settings.
   "/admin/assess": "/admin/exams", "/admin/assess/modules": "/admin/learning/modules", "/admin/assess/skills": "/admin/learning/skills",
   "/admin/assess/questions": "/admin/bank/questions", "/admin/assess/generator": "/admin/bank/generator",

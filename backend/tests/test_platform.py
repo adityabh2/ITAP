@@ -243,7 +243,8 @@ def test_only_super_admin_grants_super_admin(f, admin, org):
 # ---------------------------------------------------------------- registration & invitations
 
 def test_self_registration_flow(f, admin, org, client, db):
-    f.api("PUT", "/organization/settings", admin, 200, json={"require_registration_code": True, "registration_code": "ORBIT-26"})
+    f.api("PUT", "/organization/settings", admin, 200, json={"require_registration_code": True, "registration_code": "ORBIT-26",
+                                                                  "auto_approve_registrations": False})  # this organisation approves by hand
     from app.models import EmailProviderSettings  # e-mail verification is only asked for when mail can be sent
     db.add(EmailProviderSettings(host="smtp.test.local", port=587, sender_email="itap@test.local", is_enabled=True))
     db.commit()

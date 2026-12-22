@@ -157,7 +157,7 @@ def tick(db: Session, slow: bool) -> dict[str, int | None]:
 
 def main() -> None:
     configure_logging()
-    log.info("ITAP worker started (interval %ss)", settings.worker_interval_seconds)
+    log.info("TALVO worker started (interval %ss)", settings.worker_interval_seconds)
     last_slow = 0.0
     lock_conn = None
     while True:

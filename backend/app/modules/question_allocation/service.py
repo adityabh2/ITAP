@@ -564,10 +564,57 @@ def capacity_for_settings(db: Session, settings: dict, headcount: int, user_ids:
     blueprints are checked per person and need `user_ids`."""
     s = merged_settings(settings)
     ids = sorted(set(user_ids or []))
+    if s.get("paper_mode") != "unique" and any(_is_topics(r) for r in _rules(s)):
+        return _capacity_each(db, s, ids)
     if _personal(_rules(s)) or (ids and _has_history(db, s, ids, None)):
         attempts = int(s.get("max_attempts") or 1) if s.get("retakes_disjoint", True) else 1
         return _capacity_personal(db, s, len(ids), [u for u in ids for _ in range(attempts)], 0, None)
     return _capacity(db, s, headcount, 0, None)
+
+
+def _capacity_each(db: Session, settings: dict, user_ids: list[int]) -> dict:
+    """Papers from each person's own topics where people may share questions: can every person, on their own, get a
+    full paper of new questions? The bank is read once, whatever the number of people."""
+    rules = _rules(settings)
+    owners = _module_owners(db, settings, None, set(user_ids))
+    by_skill: dict[int, list[Question]] = defaultdict(list)
+    for q in _eligible(db, settings, None):
+        if q.skill_id is not None:
+            by_skill[q.skill_id].append(q)
+    names = _user_names(db, user_ids)
+    rows, short, bare, usable = [], [], [], set()
+    for uid in user_ids:
+        pool = [q for s in sorted(owners.topics.get(uid, ())) for q in by_skill.get(s, ())]
+        usable |= {q.id for q in pool}
+        _, stats = _plan_personal(rules, pool, [uid], owners, False)
+        gap = [x for x in stats if x["have"] < x["need"]]
+        if gap:
+            short.append(uid)
+            rows += [{"label": _label(db, rules[x["rule"]], names[uid]), "need": x["need"], "have": x["have"], "user_id": uid} for x in gap]
+            if not owners.topics.get(uid):
+                bare.append(names[uid])
+    per_paper = sum(_count(r) for r in rules)
+    suggestions = []
+    if bare:
+        suggestions.append(f"{', '.join(bare[:5])}{' and others' if len(bare) > 5 else ''} {'has' if len(bare) == 1 else 'have'} no topics "
+                           "to be asked about: set their designation or add expertise topics, or leave them out of this examination")
+    for row in [r for r in rows if names[r["user_id"]] not in bare][:5]:
+        topics = _user_topics(db, owners, row["user_id"])
+        suggestions.append(f"Add {row['need'] - row['have']} more questions on {topics} (needed for {names[row['user_id']]})")
+    return {"mode": "shared", "employees": len(user_ids), "per_paper": per_paper, "attempts_reserved": 1, "required": per_paper,
+            "eligible": len(usable), "ok": bool(rules) and not short, "rows": rows[:50], "max_employees": len(user_ids) - len(short),
+            "suggestions": suggestions, "papers_allocated": 0, "papers_needed": 0,
+            "excluded": {"history": 0, "lookback": 0}, "history": history_on(settings)}
+
+
+def _user_names(db: Session, ids) -> dict[int, str]:
+    ids = list(ids)
+    return {i: n for k in range(0, len(ids), 900)
+            for i, n in db.execute(select(User.id, User.full_name).where(User.id.in_(ids[k:k + 900])))}
+
+
+def _user_topics(db: Session, owners: ModuleAccess, uid: int) -> str:
+    return ", ".join(sorted(db.scalars(select(Skill.name).where(Skill.id.in_(owners.topics.get(uid) or {0})))))
 
 
 def _has_history(db: Session, settings: dict, users, instance_id: int | None) -> bool:
@@ -601,6 +648,10 @@ def exclusion_note(cap: dict) -> str:
 
 
 def shortage_message(cap: dict) -> str:
+    if cap["mode"] != "unique" and cap["rows"] and "user_id" in cap["rows"][0]:
+        n = cap["employees"] - cap["max_employees"]
+        return (f"{NEEDED}: {n} {'person' if n == 1 else 'people'} cannot get a full paper of {cap['per_paper']} questions. "
+                + "; ".join(cap["suggestions"]) + ".")
     msg = (f"{NEEDED}: not enough questions for {cap['employees']} unique papers: {cap['required']} more questions "
            f"are needed and {cap['eligible']} are eligible.")
     note = exclusion_note(cap)
@@ -921,7 +972,7 @@ def select_for_person(db: Session, settings: dict, user_id: int, instance_id: in
     rules = _rules(s)
     if not rules:
         raise HTTPException(409, "Assessment has no questions configured")
-    if any(_is_own(r) for r in rules):
+    if any(_is_modules(r) for r in rules):
         return select_questions(db, s)  # refused there with the own-module explanation
     owners = _module_owners(db, s, instance_id, {user_id})
     pool = _eligible(db, s, None)

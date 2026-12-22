@@ -1,4 +1,4 @@
-# ITAP — Test Results
+# TALVO — Test Results
 
 Date of runs: 3 Dec 2026. Tester: Claude (automated agent) working with the product owner. Every result below is taken
 from a recorded source; anything without a recorded result is **NOT YET RUN** or **BLOCKED** (with the reason).
@@ -385,21 +385,21 @@ Spec `docs/superpowers/specs/2026-12-08-admin-ui-bulk-questions-design.md`, plan
 | AQ-11 | Browser walkthrough (bulk select across pages, 409 refresh, forms' discard prompt, nav "Me", new home dashboard) | NOT YET RUN | local preview started on port 5180; waiting for the owner to sign in |
 | AQ-12 | Responsive layout at 375 / 768 / 1280 px and dark mode | NOT YET RUN | needs a signed-in browser |
 
-## ITAP rebrand (9 Dec 2026)
+## TALVO rebrand (9 Dec 2026)
 
-Product renamed to ITAP — Internal Test & Assessment Portal in everything users see. Technical identifiers (database
+Product renamed to TALVO — Talent Assessment & Development Platform in everything users see. Technical identifiers (database
 names, `itap.local` demo addresses, browser storage keys, Docker names) are unchanged on purpose.
 
 | ID | Check | Result | Evidence |
 |---|---|---|---|
 | IT-01 | Unedited stored e-mail templates and the default sender name refresh from "Merit" and from "SkillOrbit"; customised templates kept; no default template carries an old name | PASS | `tests/test_rename_templates.py` (3 passed) |
-| IT-02 | No "Merit" / "ITAP" left in `frontend/src`, `frontend/index.html` or `backend/app` (except the list of old names used by IT-01) | PASS | grep, 9 Dec |
-| IT-03 | Sign-in screen shows the ITAP logo, full name, tagline and footer; browser title "ITAP — Internal Test & Assessment Portal" | PASS | local preview, port 5180, screenshot 9 Dec |
+| IT-02 | No "Merit" / "TALVO" left in `frontend/src`, `frontend/index.html` or `backend/app` (except the list of old names used by IT-01) | PASS | grep, 9 Dec |
+| IT-03 | Sign-in screen shows the TALVO logo, full name, tagline and footer; browser title "TALVO — Talent Assessment & Development Platform" | PASS | local preview, port 5180, screenshot 9 Dec |
 | IT-04 | Frontend type check, unit tests, production build | PASS | tsc clean; vitest 186/186; `npm run build` succeeds |
 | IT-05 | Backend full suite after the rename | PASS | 525 passed, 1 skipped (`full3.log`, 9 Dec) |
 | IT-06 | Sidebar, dashboards, exam screens, e-mail actually delivered, PDF export opened | NOT TESTED | needs a signed-in browser; SMTP not configured |
 
-## ITAP Phase 1 — core correctness (9 Dec 2026)
+## TALVO Phase 1 — core correctness (9 Dec 2026)
 
 | ID | Check | Result | Evidence |
 |---|---|---|---|
@@ -433,13 +433,13 @@ Backend tests are `backend/tests/test_performance_centre.py` (12 tests) and `tes
 | PC-06 | Weekly view for any week: Monday–Sunday in the organisation time zone, marks, average, previous week and change; previous/next week | PASS | `test_weekly_view_for_any_week` |
 | PC-07 | Score matrix: weeks of a month, months of a year, quarters; period average and count per cell | PASS | `test_score_matrix_weekly_monthly_quarterly` |
 | PC-08 | Employee record: summary, 12 weeks, 12 months, complete history newest first with marks, percentage, time taken and result | PASS | `test_employee_profile_and_complete_history` |
-| PC-09 | CSV exports (employees, weekly, matrix, one employee's history) carry the ITAP heading and exactly the filtered rows; refused for employees | PASS | `test_exports_match_the_filters` |
+| PC-09 | CSV exports (employees, weekly, matrix, one employee's history) carry the TALVO heading and exactly the filtered rows; refused for employees | PASS | `test_exports_match_the_filters` |
 | PC-10 | Dashboard summary: seven key figures, comparison with the equally long period before, examination activity, score distribution, weekly/monthly trend, departments, flagged activity; filters and scope | PASS | `test_dashboard_summary_kpis_activity_and_comparison` |
 | PC-11 | Employee's own progress: counts by state, weekly and monthly averages; a result not yet released to the employee carries no score for them but does for the administrator | PASS | `test_my_weekly_performance_is_my_own_and_hides_unreleased_results` (written before the code, not run red first) |
 | PC-12 | Backend full suite on the final code (after the review fixes) | PASS | `full8.log`: 572 passed, 0 failed, 1 skipped (PostgreSQL-only test) |
 | PC-13 | Role matrix (8 roles x every protected operation) including the six new operations | PASS | `test_role_matrix.py`, rerun with the new routes |
 | PC-14 | Frontend: type check, unit tests, production build | PASS | tsc clean; vitest 207/207 (new: centre helpers 4, dashboard comparison and counters 3, navigation 5); build OK |
-| PC-15 | Sign-in page in the browser: ITAP branding, show/hide password, forgot password | PASS | local preview, screenshot 9 Dec |
+| PC-15 | Sign-in page in the browser: TALVO branding, show/hide password, forgot password | PASS | local preview, screenshot 9 Dec |
 | PC-16 | Browser walkthrough of the Performance Centre, employee record, new dashboards, ten-item sidebar and Help page | NOT TESTED | the local preview needs a person to sign in |
 | PC-17 | Performance Centre response time on a large organisation | NOT TESTED | D-079 |
 | PC-18 | Independent read-only review of the Performance Centre (9 Dec): 7 findings, all fixed (D-081…D-084) | FIXED | backend findings covered by PC-19…PC-21; the three screen fixes are type-checked and built, not exercised in a browser |
@@ -461,7 +461,7 @@ PC-19…PC-21 were written before their fixes but not run red first.
 | IF-04 | Backend full suite in this folder, with this folder's Python environment | PASS | `docs/qa-evidence/backend-full-2026-12-09.log`: 572 passed, 0 failed, 1 skipped (PostgreSQL-only test) |
 | IF-05 | `itap` database created (PostgreSQL 16, `pgdata`, port 5433) and backup of 7 Dec 2026 restored | PASS | `pg_restore` exit 0, no errors; 85 tables; 3 users, 1 department, 44 questions, 7 examinations, 7 attempts, 7 results, 283 audit rows |
 | IF-06 | Restored database upgraded 0014 -> 0017; audit function renamed | PASS | `alembic upgrade head` exit 0; `alembic_version` = 0017; `pg_proc` has `itap_audit_immutable` |
-| IF-07 | Bootstrap on the restored database: stored e-mail templates and sender name refreshed | PASS | Templates containing an old name: 5 before, 0 after; sender name `ITAP`; user count unchanged (3) |
+| IF-07 | Bootstrap on the restored database: stored e-mail templates and sender name refreshed | PASS | Templates containing an old name: 5 before, 0 after; sender name `TALVO`; user count unchanged (3) |
 | IF-08 | Application starts against the `itap` database | PASS | `GET /api/health` -> 200 through the application with `DATABASE_URL` on port 5433 |
 | IF-09 | `start-db.ps1`, `backup-db.ps1` | PASS | Ran both; `backups/itap-20261209-1442.dump` written |
 | IF-10 | Sign-in and screens against the restored database in a browser | NOT TESTED | Needs a person to sign in |

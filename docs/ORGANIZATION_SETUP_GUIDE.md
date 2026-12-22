@@ -1,6 +1,6 @@
 # Organisation setup guide
 
-How a new administrator sets up ITAP: organisation, departments, designations and people, on as few screens
+How a new administrator sets up TALVO: organisation, departments, designations and people, on as few screens
 as possible. Everything below is backed by the real API and permission checks; every change is audited.
 
 ## Screens

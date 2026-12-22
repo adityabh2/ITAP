@@ -155,7 +155,7 @@ export function MyExpertiseCard({ className }: { className?: string }) {
   return (
     <Card className={className}>
       <CardHeader icon={<Sparkles />} title="My Expertise"
-        description="Add the technologies, tools, and topics you work with. ITAP uses these to help organise your assessments and track your progress."
+        description="Add the technologies, tools, and topics you work with. TALVO uses these to help organise your assessments and track your progress."
         actions={topics.length ? <Button size="sm" variant="secondary" onClick={() => setOpen(true)}><Plus className="h-4 w-4" /> Add Topics</Button> : undefined} />
       <div className="p-5">
         {q.isLoading ? <SkeletonText lines={2} /> : q.error ? <ErrorBox error={q.error} onRetry={() => q.refetch()} /> : (
@@ -163,7 +163,7 @@ export function MyExpertiseCard({ className }: { className?: string }) {
             <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div>
                 <p className="text-sm font-semibold text-slate-900">Build your expertise profile</p>
-                <p className="mt-0.5 text-xs text-slate-500">Tell us what you work with so ITAP can help organise relevant assessments.</p>
+                <p className="mt-0.5 text-xs text-slate-500">Tell us what you work with so TALVO can help organise relevant assessments.</p>
               </div>
               <Button onClick={() => setOpen(true)}><Plus className="h-4 w-4" /> Add Topics</Button>
             </div>

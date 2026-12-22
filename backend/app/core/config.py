@@ -37,7 +37,7 @@ class Settings(BaseSettings):
     smtp_username: str = ""
     smtp_password: str = ""
     smtp_sender_email: str = ""
-    smtp_sender_name: str = "ITAP"
+    smtp_sender_name: str = "TALVO"
     smtp_encryption: str = "starttls"
     # Optional: AI question generation from work modules. Empty key = built-in template generator only.
     anthropic_api_key: str = ""

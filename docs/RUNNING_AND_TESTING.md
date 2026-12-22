@@ -1,4 +1,4 @@
-# ITAP — Running and Testing: Command Reference
+# TALVO — Running and Testing: Command Reference
 
 Every command below was checked against the project files (`docker-compose.yml`, `backend/Dockerfile`,
 `frontend/Dockerfile`, `backend/alembic.ini`, `backend/app/cli.py`, `backend/pyproject.toml`,

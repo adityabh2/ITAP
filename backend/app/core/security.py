@@ -58,8 +58,10 @@ def validate_password_strength(password: str) -> None:
                                  "and a digit")
 
 
-def create_access_token(user: User) -> str:
+def create_access_token(user: User, **claims: int) -> str:
+    """`claims` limit a candidate's session: `inst` the one examination, `cid` the credentials it was opened with."""
     payload = {
+        **claims,
         "sub": str(user.id),
         "tv": user.token_version,
         "iat": int(clock.now().timestamp()),
@@ -84,6 +86,7 @@ class CurrentUser:
         self.roles = roles
         self.permissions = permissions
         self.role_perms = role_perms or {}
+        self.instance_id: int | None = None  # a recruitment candidate's session covers this one examination only
 
     def has(self, perm: str) -> bool:
         return "super_admin" in self.roles or perm in self.permissions
@@ -135,6 +138,28 @@ CANDIDATE_PATHS = ("/api/auth/me", "/api/auth/logout", "/api/my/assessments", "/
                    "/api/time", "/api/candidate/")
 
 
+def _candidate_instance(request: Request, db: Session, payload: dict) -> int:
+    """The one examination a candidate's session is for. Refuses cancelled credentials, a closed window and any path
+    that names another examination or attempt, before the endpoint runs."""
+    from ..models import AssessmentInstance, Attempt, CandidateCredential
+    from ..modules.recruitment.credentials import SESSION_GRACE
+    inst = db.get(AssessmentInstance, payload["inst"]) if payload.get("inst") else None
+    cred = db.get(CandidateCredential, payload["cid"]) if payload.get("cid") else None
+    if inst is None or (payload.get("cid") and cred is None):
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Sign in again with your username and password")
+    if cred is not None and cred.revoked_at is not None:
+        raise AppError(status.HTTP_401_UNAUTHORIZED, "New sign-in details were issued for this assessment. Use the latest ones.",
+                       code="credentials_replaced")
+    if clock.now() > clock.aware(inst.closes_at) + SESSION_GRACE:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "This assessment has closed")
+    named = request.path_params.get("instance_id")
+    if request.path_params.get("attempt_id"):
+        named = db.scalar(select(Attempt.instance_id).where(Attempt.id == int(request.path_params["attempt_id"]))) or 0
+    if named is not None and int(named) != inst.id:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "This is not available to recruitment candidates")
+    return inst.id
+
+
 def get_current_user(
     request: Request,
     creds: HTTPAuthorizationCredentials | None = Depends(bearer),
@@ -156,8 +181,10 @@ def get_current_user(
     if user.status == "candidate" and not request.url.path.startswith(CANDIDATE_PATHS):
         # An external candidate reaches their own examination and nothing else, whatever the endpoint would allow.
         raise HTTPException(status.HTTP_403_FORBIDDEN, "This is not available to recruitment candidates")
+    only = _candidate_instance(request, db, payload) if user.status == "candidate" else None
     enforce_idle(db, user, payload)
     cu = current_user_for(db, user)
+    cu.instance_id = only
     request.state.user_id = user.id
     return cu
 

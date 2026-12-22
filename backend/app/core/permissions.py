@@ -83,7 +83,7 @@ ROLE_DEFS: dict[str, tuple[str, list[str]]] = {
 # One-line explanation of each built-in role (shown when assigning roles). What a role can access is never listed
 # here: clients derive it from the role's current permissions (GET /roles), so it cannot drift from the data.
 ROLE_SUMMARIES: dict[str, str] = {
-    "super_admin": "Full control of ITAP, including granting Super Administrator. Keep to one or two people.",
+    "super_admin": "Full control of TALVO, including granting Super Administrator. Keep to one or two people.",
     "org_admin": "Runs the organisation: profile, departments, designations, people, roles, skills and settings.",
     "assessment_manager": "Builds the question bank and learning modules, and creates, publishes and schedules "
                           "assessments.",

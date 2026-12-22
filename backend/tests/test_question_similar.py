@@ -1,4 +1,4 @@
-"""ITAP brief §9: saving a question that is nearly the same as an existing one is refused with a warning; an
+"""TALVO brief §9: saving a question that is nearly the same as an existing one is refused with a warning; an
 authorised user may override, and the override is audited. Exact duplicates were already refused."""
 from sqlalchemy import select
 

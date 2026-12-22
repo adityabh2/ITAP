@@ -33,6 +33,7 @@ from ...services import scheduler
 from ...services.audit import audit
 from ...utils import get_or_404
 from ..examinations.service import merged_settings
+from ..questions.duplicates import refuse_duplicate
 from ..notifications.service import notify
 
 log = logging.getLogger("itap.module_exams")
@@ -505,18 +506,6 @@ def _clean(body) -> dict:
     return item
 
 
-def _duplicate(db: Session, item: dict, exclude: int | None = None) -> bool:
-    """Same normalised text, or the same option-order-independent fingerprint, as a non-rejected bank question."""
-    from ..question_allocation.identity import fingerprint, text_hash
-    fp = fingerprint(item["title"], [o["text"] for o in item["options"]])
-    th = text_hash(item["title"], item.get("scenario"))
-    for qid, f, title, scenario in db.execute(select(Question.id, Question.fingerprint, Question.title,
-                                                     Question.scenario).where(Question.status != "rejected")):
-        if qid != exclude and (f == fp or text_hash(title, scenario) == th):
-            return True
-    return False
-
-
 def write_question(db: Session, cu: CurrentUser, mid: int, body) -> dict:
     from ..question_generation.service import question_with_options
     from ..question_allocation.identity import fingerprint
@@ -524,9 +513,7 @@ def write_question(db: Session, cu: CurrentUser, mid: int, body) -> dict:
     if m.status not in ("active", "paused"):
         raise HTTPException(409, "Approve the module before adding questions")
     item = _clean(body)
-    if _duplicate(db, item):
-        raise HTTPException(409, "This question already exists in the bank (same text, or the same options in another "
-                                 "order)")
+    refuse_duplicate(db, item["title"], item.get("scenario"), [o["text"] for o in item["options"]], body.allow_duplicate)
     q = Question(qtype=item["qtype"], title=item["title"], scenario=item.get("scenario"), skill_id=m.skill_id,
                  difficulty=item["difficulty"], marks=1, negative_marks=0, explanation=item.get("explanation"),
                  tags=[m.name], status="active" if body.approve else "draft",
@@ -553,8 +540,8 @@ def edit_draft(db: Session, cu: CurrentUser, qid: int, body) -> dict:
     if q.status != "draft":
         raise HTTPException(409, "Only drafts can be edited here")
     item = _clean(body)
-    if _duplicate(db, item, exclude=q.id):
-        raise HTTPException(409, "This question already exists in the bank")
+    refuse_duplicate(db, item["title"], item.get("scenario"), [o["text"] for o in item["options"]], body.allow_duplicate,
+                     family=q.root_id or q.id)
     old = {"title": q.title, "qtype": q.qtype}
     q.qtype, q.title, q.scenario, q.difficulty = item["qtype"], item["title"], item.get("scenario"), item["difficulty"]
     q.explanation = item.get("explanation")

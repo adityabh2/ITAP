@@ -45,6 +45,7 @@ from ...models import Department, Designation, LearningMaterial, Question, Quest
 from ...services.audit import audit
 from ...utils import get_or_404, row
 from ..learning_modules.service import ensure_question_reader, examined_on, module_for_manager, notify_reviewers
+from ..questions.duplicates import BankIndex, lock_writes
 from ..question_allocation.service import text_hash
 from ..questions.service import fingerprint
 from .schemas import GenerateIn
@@ -496,6 +497,8 @@ def run(db: Session, ctx: GenContext, count: int, difficulty_mix: dict | None = 
     exam supply) never falls back to the template generators: without usable AI output nothing is created."""
     difficulties = plan_difficulties(count, difficulty_mix)
     fps, texts = _existing_identities(db)
+    lock_writes(db)
+    bank = BankIndex(db)
     status = "active" if publish else "draft"
     created: list[Question] = []
     skipped = 0
@@ -516,9 +519,11 @@ def run(db: Session, ctx: GenContext, count: int, difficulty_mix: dict | None = 
             item["source_ref"] = {"generator": source, **ref}
         fp = fingerprint(item["title"], [o["text"] for o in item["options"]])
         th = text_hash(item["title"], item.get("scenario"))
-        if fp in fps or th in texts:
-            skipped += 1
+        words = [o["text"] for o in item["options"]]
+        if fp in fps or th in texts or (source != "template" and bank.find(item["title"], item.get("scenario"), words)):
+            skipped += 1  # the same question, or nearly the same words, is already there (or was made just now)
             return False
+        bank.remember(item["title"], item.get("scenario"), words)
         fps.add(fp)
         texts.add(th)
         created.append(_insert(db, ctx, item, source, status, actor_id, fp))

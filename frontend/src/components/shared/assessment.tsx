@@ -14,7 +14,7 @@ export const QTYPES: { value: string; label: string }[] = [
 ];
 export const qtypeLabel = (t?: string | null) => QTYPES.find((x) => x.value === t)?.label ?? titleCase(t);
 
-/** Stored question statuses and the names ITAP shows for them (the stored values are unchanged). */
+/** Stored question statuses and the names TALVO shows for them (the stored values are unchanged). */
 export const QUESTION_STATUSES: { value: string; label: string }[] = [
   { value: "active", label: "Approved" },
   { value: "draft", label: "Pending review" },

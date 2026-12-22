@@ -185,7 +185,7 @@ def test_publishing_twice_keeps_one_version_and_one_assignment_each(f, admin, db
 def test_one_request_creates_publishes_and_gives_everyone_a_personal_paper(f, admin, db, company):
     c = company
     body = {"template": "quick_check", "name": "Monthly Technical Assessment", "question_count": 3, "window_hours": 24,
-            "all_employees": True, "exclude_user_ids": [c["qa"].id], "personal_topics": True}
+            "all_employees": True, "exclude_user_ids": [c["qa"].id], "personal_topics": True, "unique_papers": True}   # strict: no question given to two people
     out = f.api("POST", "/assessments/quick-create", admin, 201, json=body).json()
     assert out["status"] == "published" and out["people"] == 3 and out["questions"] == 3
     a = f.api("GET", f"/assessments/{out['assessment_id']}", admin, 200).json()
@@ -271,7 +271,7 @@ def test_questions_someone_already_had_are_refused_for_the_whole_organisation_to
     c = company
     first = f.api("POST", "/assessments/quick-create", admin, 201, json={
         "template": "quick_check", "name": "First", "question_count": 3, "window_hours": 24,
-        "user_ids": [c["eng"].id], "personal_topics": True}).json()
+        "user_ids": [c["eng"].id], "personal_topics": True, "unique_papers": True}).json()
     had = f.api("GET", f"/instances/{first['instance_id']}/allocation/papers/{c['eng'].id}", admin, 200).json()[0]["question_id"]
     seen = f.api("POST", "/assessment-templates/seen", admin, 200, json={"question_ids": [had], "all_employees": True}).json()
     assert seen[0]["count"] == 1
@@ -295,3 +295,45 @@ def test_an_unexpected_failure_while_publishing_leaves_no_half_made_exam(f, admi
     assert db.scalar(select(func.count()).select_from(Assessment)) == 0
     monkeypatch.undo()
     f.api("POST", "/assessments/quick-create", admin, 201, json=body)
+
+
+# ---------------------------------------------------------------- sharing questions between people
+
+def test_by_default_people_may_share_questions_but_never_get_one_twice(f, admin, db, company):
+    c = company
+    for i in range(5):  # six support engineers and 12 Windows questions: strict papers would need 18
+        f.user(f"more{i}@test.local", department_id=c["depts"]["Support"].id, designation_id=c["desigs"]["Support Engineer"].id)
+    body = {"template": "quick_check", "name": "Windows check", "question_count": 3, "window_hours": 24, "mode": "normal",
+            "department_ids": [c["depts"]["Support"].id], "personal_topics": True}
+    strict = f.api("POST", "/assessments/quick-create", admin, 409, json={**body, "unique_papers": True}).json()
+    assert "18" in strict["detail"]
+    out = f.api("POST", "/assessments/quick-create", admin, 201, json=body).json()
+    assert out["people"] == 6
+    s = f.api("GET", f"/assessments/{out['assessment_id']}", admin, 200).json()["settings"]
+    assert s["paper_mode"] == "shared" and s["blueprint"][0]["scope"] == "own_topics"
+    clock.set_now(ist(2026, 12, 7, 17, 5))
+    st = f.api("POST", f"/exams/{out['instance_id']}/start", c["sup"], 200).json()
+    ids = [q["id"] for q in st["questions"]]
+    assert len(ids) == len(set(ids)) == 3
+    from app.models import AttemptQuestion
+    rows = db.scalars(select(AttemptQuestion).where(AttemptQuestion.attempt_id == st["attempt"]["id"])).all()
+    assert {q.skill_id for q in rows} == {c["skills"]["Windows"].id}         # still only their own topics
+    # Someone with nothing to be asked about still blocks it, by name.
+    f.user("bare2@test.local", "Bare Again", department_id=c["depts"]["QA"].id)
+    r = f.api("POST", "/assessments/quick-create", admin, 409, json={**body, "department_ids": [c["depts"]["QA"].id]}).json()
+    assert "Bare Again" in r["detail"]
+
+
+def test_the_same_request_sent_twice_creates_one_examination(f, admin, db, company):
+    from app.models import Assessment
+    body = {"template": "quick_check", "name": "Once", "question_count": 3, "window_hours": 24, "all_employees": True,
+            "personal_topics": True, "request_key": "builder-7f3a"}
+    first = f.api("POST", "/assessments/quick-create", admin, 201, json=body).json()
+    assert f.api("POST", "/assessments/quick-create", admin, 201, json=body).json() == first
+    assert db.scalar(select(func.count()).select_from(Assessment)) == 1
+    # A refused request is not remembered: once the cause is fixed, the same key works.
+    bad = {**body, "request_key": "builder-9c1b", "question_count": 90}
+    f.api("POST", "/assessments/quick-create", admin, 409, json=bad)
+    f.api("POST", "/assessments/quick-create", admin, 201, json={**bad, "question_count": 3})
+    f.api("POST", "/assessments/quick-create", admin, 201, json={**body, "request_key": "another"})
+    assert db.scalar(select(func.count()).select_from(Assessment)) == 3

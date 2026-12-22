@@ -154,7 +154,7 @@ def admin(f):
 
 
 def legacy_proposal(db, owner, name, topics, **kw) -> dict:
-    """A module an employee proposed before modules became administrator-only (ITAP): such rows still exist and
+    """A module an employee proposed before modules became administrator-only (TALVO): such rows still exist and
     still wait for a manager, but can no longer be created through the API."""
     from app.models import EmployeeProfile, WorkModule
     from app.modules.learning_modules.service import module_out

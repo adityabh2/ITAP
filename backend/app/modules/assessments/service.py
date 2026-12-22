@@ -24,7 +24,7 @@ from ...utils import get_or_404, iso, row, rows
 from ...utils.pagination import PageParams, envelope, fetch
 from ..evaluation.service import notify_result
 from ..examinations.service import merged_settings, validate_question_pool
-from ..notifications.service import notify, queue_email
+from ..notifications.service import instance_emails, notify, queue_email
 from ..question_allocation import service as allocation
 from .schemas import AssessmentIn, PublishNowIn, RescheduleIn, RetakeIn, ScheduleIn
 
@@ -76,8 +76,8 @@ def validate_assessment(body: AssessmentIn) -> dict:
             raise HTTPException(422, f"Blueprint question types must be a list of: {', '.join(QUESTION_TYPES)}")
         if rule.get("scope") == "own_modules" and s["paper_mode"] != "unique":
             raise HTTPException(422, "Own-module rules need unique papers (paper_mode \"unique\")")
-        if rule.get("scope") == "own_topics" and s["paper_mode"] != "unique":
-            raise HTTPException(422, "Own-topic rules need unique papers (paper_mode \"unique\")")
+        if rule.get("scope") == "own_topics" and s.get("question_ids"):
+            raise HTTPException(422, "Choose either hand-picked questions or each person's own topics, not both")
     s["recording_enabled"] = False  # no continuous audio/video recording: events and event snapshots only
     sec = s["security"]
     if not isinstance(sec.get("auto_submit"), bool):
@@ -316,7 +316,9 @@ def validate_pool(db: Session, aid: int) -> dict:
 
 def _check_unique_capacity(db: Session, a: Assessment) -> None:
     """Unique papers: refuse to publish when the pool cannot give every targeted employee a disjoint paper."""
-    if merged_settings(a.settings)["paper_mode"] != "unique":
+    s = merged_settings(a.settings)
+    personal = any(r.get("scope") == "own_topics" for r in s.get("blueprint") or [])
+    if s["paper_mode"] != "unique" and not personal:
         return
     targets = scheduler.eligible_user_ids(db, a.targets or {})
     targets -= scheduler.answer_key_holders(db, targets)  # they are never assigned, so they need no paper
@@ -345,7 +347,10 @@ def audience_preview(db: Session, targets: dict) -> dict:
 
 
 def publish(db: Session, cu: CurrentUser, aid: int) -> dict:
-    a = get_or_404(db, Assessment, aid, "Assessment")
+    get_or_404(db, Assessment, aid, "Assessment")
+    # Two people publishing at the same moment take turns (PostgreSQL row lock); the second then finds it published
+    # and unchanged, and nothing is created twice.
+    a = db.get(Assessment, aid, with_for_update=True, populate_existing=True)
     if a.is_template:
         raise HTTPException(409, "Templates cannot be published; create an assessment from the template")
     if a.status == "archived":
@@ -732,6 +737,18 @@ def remind(db: Session, cu: CurrentUser, iid: int) -> dict:
     audit(db, cu.id, "instance.remind", "assessment_instance", iid, new={"reminded": sent})
     db.commit()
     return {"reminded": sent, "already_reminded": already}
+
+
+def retry_emails(db: Session, cu: CurrentUser, iid: int) -> dict:
+    """Send this session's failed messages again. Assignments and attempts are not touched."""
+    get_or_404(db, AssessmentInstance, iid, "Instance")
+    failed = [j for j in instance_emails(db, iid) if j.status == "failed"]
+    for j in failed:
+        j.status, j.send_after, j.max_attempts = "queued", clock.now(), j.attempts + 3
+    if failed:
+        audit(db, cu.id, "instance.retry_emails", "assessment_instance", iid, new={"retried": len(failed)})
+    db.commit()
+    return {"retried": len(failed)}
 
 
 def instance_detail(db: Session, cu: CurrentUser, iid: int) -> dict:

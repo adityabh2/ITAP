@@ -1,4 +1,4 @@
-# ITAP — Role and Permission Matrix
+# TALVO — Role and Permission Matrix
 
 Source of truth: `backend/app/core/permissions.py` (`PERMISSIONS`, `ROLE_DEFS`, `ORG_WIDE_ROLES`, `require`,
 `scoped_user_ids`, `ensure_can_view_user`, `ensure_can_manage_user`) and `backend/app/core/security.py`

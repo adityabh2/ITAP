@@ -1,6 +1,6 @@
 /** Thin fetch wrapper. Every call goes to the backend, which enforces all permissions. */
 /**
- * Settings saved in the browser under the product's earlier names are moved to the ITAP names once, so nobody is
+ * Settings saved in the browser under the product's earlier names are moved to the TALVO names once, so nobody is
  * signed out or loses a theme, sidebar choice or exam draft because of the rename.
  */
 export const LEGACY_KEYS: [string, string][] = [

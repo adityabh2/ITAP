@@ -39,8 +39,8 @@ def create_app() -> FastAPI:
     configure_logging()
     docs = api_docs_enabled()
     app = FastAPI(
-        title="ITAP API",
-        description="ITAP — Internal Test & Assessment Portal. Assess Knowledge. Measure Skills. Track Performance.",
+        title="TALVO API",
+        description="TALVO — Talent Assessment & Development Platform. Prove skills. Hire right. Grow teams.",
         version="1.0.0",
         docs_url="/api/docs" if docs else None,
         openapi_url="/api/openapi.json" if docs else None,

@@ -9,7 +9,7 @@ class SmtpIn(BaseModel):
     username: str | None = None
     password: str | None = None  # write-only; omitted keeps the stored one
     sender_email: Email
-    sender_name: str = "ITAP"
+    sender_name: str = "TALVO"
     encryption: str = "starttls"
     is_enabled: bool = True
 

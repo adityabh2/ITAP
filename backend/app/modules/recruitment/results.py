@@ -102,7 +102,9 @@ def candidate_home(db: Session, cu: CurrentUser) -> dict:
     cand = db.scalar(select(Candidate).where(Candidate.user_id == cu.id))
     if cand is None:
         raise HTTPException(403, "This page is for recruitment candidates")
-    apps = list(db.scalars(select(CandidateApplication).where(CandidateApplication.candidate_id == cand.id)))
+    # Only the examination this session was opened for, even when the person applied for several jobs.
+    apps = list(db.scalars(select(CandidateApplication).where(CandidateApplication.candidate_id == cand.id,
+                                                              CandidateApplication.instance_id == cu.instance_id)))
     prog = sync_stages(db, apps)
     now = clock.now()
     out = []

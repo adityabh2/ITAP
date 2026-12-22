@@ -1,4 +1,4 @@
-# ITAP — Human Testing Guide
+# TALVO — Human Testing Guide
 
 A step-by-step script for a tester who does not write code. Work through it over five "days" (each day is one role's
 point of view; you can do several days in one sitting). For every test, fill in **Actual result**, **Pass/Fail** and
@@ -18,7 +18,7 @@ the copy.
 
 Ask the developer which way the app is run for you. The full command list is in `docs/RUNNING_AND_TESTING.md`.
 
-**Option A — Docker (recommended).** In PowerShell, in the ITAP folder:
+**Option A — Docker (recommended).** In PowerShell, in the TALVO folder:
 
 ```powershell
 docker compose --profile bundled-db --profile mail up -d --build
@@ -29,7 +29,7 @@ Wait until `backend`, `worker` and `frontend` show **healthy**. Then open:
 
 | What | Address |
 |---|---|
-| ITAP | http://localhost:8080 |
+| TALVO | http://localhost:8080 |
 | Mailpit (every e-mail the app sends) | http://localhost:8025 |
 | API documentation (for the developer) | http://localhost:8000/api/docs — **only if `ENABLE_API_DOCS=true`** in `.env`; otherwise 404 (default, S-013). The API port is bound to `127.0.0.1` only |
 
@@ -971,7 +971,7 @@ This chapter must be run by a person sitting at a real computer. Record results 
   only when you saw the live picture move with you and the microphone meter move with your voice.
 - **Signals are not proof of cheating.** Silence, a single focus loss, a single tab switch, a face briefly out of
   frame or a camera dropping out can all have innocent causes (notification, cable, other app stealing the camera).
-  ITAP records events for a **human reviewer**; it never sanctions anyone automatically. Testers must not mark an
+  TALVO records events for a **human reviewer**; it never sanctions anyone automatically. Testers must not mark an
   employee as "cheating" based on one event.
 - **What a browser cannot detect** (do not report these as defects): a second device (phone, second laptop), another
   person in the room outside the camera view or speaking quietly, screenshots or screen recording, a second monitor
@@ -985,7 +985,7 @@ This chapter must be run by a person sitting at a real computer. Record results 
 | Step | What to do | Record |
 |---|---|---|
 | P1 | Use a computer with a **physical webcam and microphone** (built-in or USB). Close Teams/Zoom/Camera apps that may hold the camera. | Device model(s) |
-| P2 | Use **Google Chrome or Microsoft Edge** (current version) and open ITAP on **http://localhost** (8080 for Docker, or the dev port). Browsers block camera/microphone on plain `http://` addresses other than localhost. | Browser + version (`chrome://version` / `edge://version`) |
+| P2 | Use **Google Chrome or Microsoft Edge** (current version) and open TALVO on **http://localhost** (8080 for Docker, or the dev port). Browsers block camera/microphone on plain `http://` addresses other than localhost. | Browser + version (`chrome://version` / `edge://version`) |
 | P3 | Reset site permissions before each permission test: click the icon left of the address bar → *Site settings* → *Reset permissions* (or `chrome://settings/content/camera` and `/microphone`, remove `localhost`). Reload the page. | — |
 | P4 | Check Windows privacy: *Settings → Privacy & security → Camera / Microphone* → allowed for desktop apps and the browser. | OS + version (`winver`) |
 | P5 | Ask the administrator for: a **proctored** assessment open now (e.g. duration 10 min, tab-switch policy warn → final warn → submit **with "auto-submit" switched on in the proctoring policy** — it is off by default, and then the third switch is only a final warning + review flag — fullscreen required), a **normal** assessment open now, and a **2-minute proctored** assessment for Test 10, all assigned to your tester account. The worker must be running. | Assessment names, session ids |

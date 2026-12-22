@@ -1,4 +1,4 @@
-# ITAP backend — operations notes
+# TALVO backend — operations notes
 
 FastAPI + SQLAlchemy 2 + Alembic + PostgreSQL. The project-level `README.md` covers running the stack; this file
 covers environment variables, backup and restore, the role and permission model, and the rules behind monthly

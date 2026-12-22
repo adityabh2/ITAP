@@ -1,4 +1,4 @@
-"""Shared helpers for the ITAP QA tools.
+"""Shared helpers for the TALVO QA tools.
 
 * ``Api``        - small HTTP client for the gate API (default http://localhost:8002); logs in once per account and
                    re-uses the token (the login throttle is 10/min per IP+e-mail), never logs or stores tokens.

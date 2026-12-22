@@ -1,4 +1,4 @@
-# ITAP — Security Acceptance Report
+# TALVO — Security Acceptance Report
 
 Date: 3 Dec 2026. Scope: findings S-001…S-015 of the security review, the authorisation defects D-003/D-008/D-009,
 and the cross-cutting controls (evidence access, answer-key protection, upload safety, rate limiting).

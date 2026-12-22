@@ -314,7 +314,7 @@ export function TemplateEditDialog({ templateKey, onClose }: { templateKey: stri
         description="Changes apply to exams created from now on. Every save keeps a version; exams already created keep their own settings."
         footer={d && <>
           <div className="mr-auto flex flex-wrap gap-1">
-            {d.builtin && d.customised && <ConfirmButton size="md" variant="ghost" title="Restore default" confirmLabel="Restore" message="Put this template back to the settings ITAP ships with? (Saved as a new version.)" onConfirm={restore}><RotateCcw className="h-4 w-4" /> Restore default</ConfirmButton>}
+            {d.builtin && d.customised && <ConfirmButton size="md" variant="ghost" title="Restore default" confirmLabel="Restore" message="Put this template back to the settings TALVO ships with? (Saved as a new version.)" onConfirm={restore}><RotateCcw className="h-4 w-4" /> Restore default</ConfirmButton>}
             <Button variant="ghost" loading={busy === "dup"} onClick={dup}><Copy className="h-4 w-4" /> Duplicate</Button>
           </div>
           <Button variant="secondary" onClick={() => setAsNew({ name: `${meta.name} (custom)`, scope: "organization" })}>Save as new template</Button>

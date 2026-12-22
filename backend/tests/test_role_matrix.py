@@ -1,4 +1,4 @@
-"""ITAP brief §5/§21: permissions are enforced by the backend, for every role, on every protected operation.
+"""TALVO brief §5/§21: permissions are enforced by the backend, for every role, on every protected operation.
 
 The test walks every route of the application and, for each one that declares a permission, calls it directly as
 each role. A role that lacks the permission must get 403 — before any validation or lookup — and a role that holds
@@ -17,7 +17,7 @@ from app.models import Permission, Role, RolePermission
 DENIED = "You do not have permission for this action"
 PUBLIC = {
     ("POST", "/api/auth/login"), ("GET", "/api/auth/registration-options"), ("POST", "/api/auth/register"),
-    ("POST", "/api/auth/verify-email"), ("POST", "/api/auth/activate"), ("POST", "/api/auth/candidate-access"), ("POST", "/api/auth/forgot-password"),
+    ("POST", "/api/auth/verify-email"), ("POST", "/api/auth/activate"), ("POST", "/api/auth/candidate-access"), ("POST", "/api/auth/candidate-login"), ("POST", "/api/auth/forgot-password"),
     ("GET", "/api/evidence/signed/{token}"),  # the token itself is the (signed, expiring) credential
     ("GET", "/"), ("GET", "/favicon.ico"), ("GET", "/api/health"), ("GET", "/api/time"),
 }

@@ -1,8 +1,8 @@
-# ITAP — Internal Test & Assessment Portal
+# TALVO — Talent Assessment & Development Platform
 
-**Assess Knowledge. Measure Skills. Track Performance.**
+**Prove skills. Hire right. Grow teams.**
 
-ITAP is an internal company platform for employee examinations, skill assessments, learning modules and performance tracking. It connects every employee's **role → required skills → assessed proficiency → assigned & verified work → goals → assessments → monthly performance → development plan** in one platform, with separate workspaces for administrators, managers/reviewers and employees.
+TALVO is an internal company platform for employee examinations, skill assessments, learning modules and performance tracking. It connects every employee's **role → required skills → assessed proficiency → assigned & verified work → goals → assessments → monthly performance → development plan** in one platform, with separate workspaces for administrators, managers/reviewers and employees.
 
 | Layer | Stack |
 |---|---|
@@ -204,14 +204,14 @@ cd backend
 .\.venv\Scripts\python.exe -m uvicorn app.main:app --reload
 ```
 
-Everything is named ITAP: packages, Docker images and the Compose project (`name: itap`), logger names, browser
+Everything is named TALVO: packages, Docker images and the Compose project (`name: itap`), logger names, browser
 events and saved browser settings, export file names, the database name and user (`itap`), demo and seed account
 addresses (`@itap.local`), QA database names (`itap_gate`, `itap_demo`, `itap_test`), the audit trigger function
 (migration `0017` renames it on a database created earlier) and the evidence-link signing label.
 
 Things to know after the rename:
 
-- **Database.** The ITAP database lives in this folder, in `pgdata` (PostgreSQL 16, address `127.0.0.1`, port
+- **Database.** The TALVO database lives in this folder, in `pgdata` (PostgreSQL 16, address `127.0.0.1`, port
   `5433`, database `itap`, user `itap`, password = `POSTGRES_PASSWORD` in `.env`). It was created on 9 Dec 2026 by
   restoring `backups/itap-before-modules-20261207-1305.dump` (taken 7 Dec 2026) and upgrading it to the current
   schema (migration `0017`). Anything entered after that backup was taken is not in it. Passwords, `SECRET_KEY` and

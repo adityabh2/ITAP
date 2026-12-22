@@ -83,7 +83,7 @@ export default function ModulesAdmin() {
       {q.isLoading ? <Card><Loading /></Card> : q.error ? <ErrorBox error={q.error} /> : !list.length ? (
         <Card>
           <EmptyState icon={<Boxes className="h-6 w-6" />} title="No modules yet"
-            description="Type a name and drop in its documents. ITAP reads them, suggests topics, and you assign people."
+            description="Type a name and drop in its documents. TALVO reads them, suggests topics, and you assign people."
             action={<AddModuleButton label="Create module" onClick={() => setCreating(true)} />} />
         </Card>
       ) : (

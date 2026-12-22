@@ -7,6 +7,7 @@ from ...core.rate_limit import check_auth_rate
 from ...schemas.common import OkResponse
 from ...utils import client_ip
 from . import service
+from ..recruitment.schemas import CandidateLoginIn
 from .schemas import (AccessTokenOut, ActivateIn, ChangePasswordIn, ForgotIn, LoginIn, LoginOut, MeOut, RegisterIn,
                       RegistrationOptionsOut, StatusOut, TokenIn)
 
@@ -59,8 +60,16 @@ def candidate_access(body: TokenIn, request: Request, db: Session = Depends(get_
     from ...core.security import create_access_token
     from ..recruitment.assessment import enter
     check_auth_rate(request, "activate")
-    user = enter(db, body.token)
-    return {"access_token": create_access_token(user), "token_type": "bearer", "me": service.me_payload(db, user)}
+    user, instance_id = enter(db, body.token)
+    return {"access_token": create_access_token(user, inst=instance_id), "token_type": "bearer", "me": service.me_payload(db, user)}
+
+
+@router.post("/candidate-login")
+def candidate_login(body: CandidateLoginIn, request: Request, db: Session = Depends(get_db)):
+    """A recruitment candidate signs in with the username and temporary password issued for one examination."""
+    from ..recruitment.credentials import login as candidate_sign_in
+    user, token = candidate_sign_in(db, body.username, body.password, request)
+    return {"access_token": token, "token_type": "bearer", "me": service.me_payload(db, user)}
 
 
 @router.post("/activate", response_model=StatusOut)

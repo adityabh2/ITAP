@@ -46,7 +46,7 @@ function ProfileCard({ org, editable }: { org: any; editable: boolean }) {
   };
   return (
     <Card>
-      <CardHeader title="Profile" description="All dates and times across ITAP display in this time zone." />
+      <CardHeader title="Profile" description="All dates and times across TALVO display in this time zone." />
       <div className="space-y-4 p-5">
         <Field label="Organization name" error={err && !name.trim() ? err : undefined}>
           <Input value={name} onChange={(e) => setName(e.target.value)} disabled={!editable} />

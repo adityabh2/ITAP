@@ -1,4 +1,4 @@
-# ITAP design system
+# TALVO design system
 
 What the frontend actually does today. The look is restrained enterprise: one solid indigo accent, neutral slate
 surfaces, soft borders, subtle shadows, no decorative gradients.

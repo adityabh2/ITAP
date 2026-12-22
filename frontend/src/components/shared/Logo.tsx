@@ -1,10 +1,10 @@
 import { useId } from "react";
 
 /** `full` adds the product's full name under the wordmark (sign-in screen, brand information). */
-export const PRODUCT = { short: "ITAP", full: "Internal Test & Assessment Portal", tagline: "Assess Knowledge. Measure Skills. Track Performance." };
+export const PRODUCT = { short: "TALVO", full: "Talent Assessment & Development Platform", tagline: "Prove skills. Hire right. Grow teams." };
 
 /**
- * ITAP mark: a rounded tile in the brand gradient holding three rising score bars; the tallest is ticked off.
+ * TALVO mark: a rounded tile in the brand gradient holding three rising score bars; the tallest is ticked off.
  * Assessment (the tick) and performance over time (the bars) in one sign. `animated` draws it in once.
  */
 export function LogoMark({ className = "h-8 w-8", animated }: { className?: string; animated?: boolean }) {
@@ -37,7 +37,7 @@ export function Logo({ compact, tone = "dark", full, animated }: { compact?: boo
       {!compact && (
         <span className="leading-none">
           <span className={`block text-[18px] font-extrabold tracking-[0.02em] ${ink}`}>
-            IT<span className="logo-accent">AP</span>
+            TAL<span className="logo-accent">VO</span>
           </span>
           {full && <span className={`mt-1 block text-[10.5px] font-medium tracking-wide ${tone === "light" ? "text-slate-500" : "text-slate-400"}`}>{PRODUCT.full}</span>}
         </span>

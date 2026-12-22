@@ -1,4 +1,4 @@
-/** Help & Support for employees: how ITAP examinations work, and who to contact. Static guidance, no fake channels. */
+/** Help & Support for employees: how TALVO examinations work, and who to contact. Static guidance, no fake channels. */
 import { Link } from "react-router-dom";
 import { Camera, ClipboardCheck, Clock, LifeBuoy, Save, ShieldCheck, Trophy, UserRound } from "lucide-react";
 import { Card, CardHeader, PageHeader } from "@/components/ui";
@@ -41,7 +41,7 @@ export default function Help() {
   const manager = (me as any)?.manager as string | undefined;
   return (
     <div>
-      <PageHeader title="Help & Support" description="How examinations work in ITAP, and who to ask when something goes wrong." />
+      <PageHeader title="Help & Support" description="How examinations work in TALVO, and who to ask when something goes wrong." />
       <div className="grid gap-4 md:grid-cols-2">
         {TOPICS.map((t, i) => (
           <Card key={t.title} hover className="animate-rise" style={{ animationDelay: `${i * 40}ms` }}>
@@ -56,7 +56,7 @@ export default function Help() {
         <CardHeader title="Need more help?" icon={<LifeBuoy className="h-4 w-4" />} />
         <div className="space-y-2 px-5 pb-5 text-sm text-slate-600">
           <p className="flex items-start gap-2"><UserRound aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" />
-            <span>For a problem with an examination, a result or your account, contact {manager ? <>your manager, <strong className="font-semibold text-slate-900">{manager}</strong>,</> : "your manager"} or your ITAP administrator. They can check the examination record and, where the rules allow, reopen an attempt.</span></p>
+            <span>For a problem with an examination, a result or your account, contact {manager ? <>your manager, <strong className="font-semibold text-slate-900">{manager}</strong>,</> : "your manager"} or your TALVO administrator. They can check the examination record and, where the rules allow, reopen an attempt.</span></p>
           <p>If a question looks wrong, use the <em>Flag</em> button beside that question on your result page so it reaches the question reviewers.</p>
           <p>You can change your details and password in <Link to="/my/profile" className="font-medium text-accent-700 hover:underline">Profile</Link>.</p>
         </div>

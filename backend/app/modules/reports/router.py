@@ -227,7 +227,7 @@ def _centre_out(out: dict, fmt: str | None, make, name: str):
     if fmt != "csv":
         return out
     return Response(make(out), media_type="text/csv; charset=utf-8",
-                    headers={"Content-Disposition": f'attachment; filename="itap-{name}.csv"'})
+                    headers={"Content-Disposition": f'attachment; filename="talvo-{name}.csv"'})
 
 
 def _centre_page(page: int | None, page_size: int | None, fmt: str | None) -> PageParams:

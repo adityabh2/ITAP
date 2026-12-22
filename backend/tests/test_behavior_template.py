@@ -1,4 +1,4 @@
-"""ITAP brief §10: one standard exam template, defined in `assessments/behavior.json` (the single source of truth),
+"""TALVO brief §10: one standard exam template, defined in `assessments/behavior.json` (the single source of truth),
 schema-validated when the application loads. Defaults: 45 minutes, Normal mode, a unique paper per employee,
 no late-submission grace, automatic submission when time runs out."""
 import copy
@@ -22,7 +22,7 @@ def test_the_shipped_file_is_valid_and_has_the_agreed_defaults():
     assert b.template.key == "itap_standard" and b.template.name == "Standard Examination"
     d = b.defaults
     assert (d.duration_minutes, d.mode, d.navigation, d.max_attempts) == (45, "proctored", "free", 1)
-    assert d.unique_papers is True
+    assert d.unique_papers is False   # people may share questions; strict papers are a setting
     assert b.rules.late_submission_grace_seconds == 0 and b.rules.auto_submit_on_expiry is True
     assert b.rules.timer == "server"
     assert behavior.STANDARD == b  # loaded once at import
@@ -32,7 +32,7 @@ def test_the_shipped_file_is_valid_and_has_the_agreed_defaults():
     (("defaults", "duration_minutes"), 2),          # below the 5-minute floor
     (("defaults", "mode"), "open_book"),            # unknown mode
     (("defaults", "navigation"), "random"),
-    (("defaults", "unique_papers"), False),         # every employee gets their own paper
+    (("defaults", "unique_papers"), "sometimes"),         # yes or no only
     (("rules", "late_submission_grace_seconds"), 60),
     (("rules", "auto_submit_on_expiry"), False),
     (("rules", "timer"), "browser"),

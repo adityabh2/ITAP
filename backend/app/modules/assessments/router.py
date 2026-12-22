@@ -303,6 +303,12 @@ def list_assignments(iid: int, q: str | None = None, status: str | None = None, 
     return service.list_assignments(db, cu, iid, q, status, department_id, sort, page, page_size, designation_id)
 
 
+@router.post("/instances/{iid}/retry-emails")
+def retry_emails(iid: int, cu: CurrentUser = Depends(require("assessments.manage", "recruitment.manage")), db: Session = Depends(get_db)):
+    """Send this session's failed messages again."""
+    return service.retry_emails(db, cu, iid)
+
+
 @router.post("/instances/{iid}/remind")
 def remind(iid: int, cu: CurrentUser = Depends(require("assessments.manage")), db: Session = Depends(get_db)):
     """Remind everyone in this session who has not finished it."""

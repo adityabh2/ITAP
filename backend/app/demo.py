@@ -1213,7 +1213,7 @@ class DemoLoader:
                 delta = self.rng.choice([-2, -1, -1, -1, 0] if a < 0.45 else [-1, -1, 0, 0, 1] if a < 0.75 else [-1, 0, 0, 1])
                 level = _clamp(r["required"] + delta, 1, 5)
                 skill_svc.set_rating(db, rater, p.user.id, sid, "official", level,
-                                     "Baseline calibration when the team moved to ITAP")
+                                     "Baseline calibration when the team moved to TALVO")
                 skill_svc.set_rating(db, rater, p.user.id, sid, "manager", _clamp(level + self.rng.choice([0, 0, 0, 1, -1]), 1, 5),
                                      "Manager assessment at baseline")
                 skill_svc.set_rating(db, p.user.id, p.user.id, sid, "self", _clamp(level + self.rng.choice([0, 0, 1, 1, -1]), 1, 5),

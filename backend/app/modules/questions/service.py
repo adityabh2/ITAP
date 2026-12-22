@@ -19,6 +19,7 @@ from ...utils.tables import parse_table
 # One fingerprint shared with unique allocation and module exams (see question_allocation/identity.py).
 from ..question_allocation.identity import (_norm, fingerprint, jaccard, near_identical,  # noqa: F401 - re-exported
                                             option_words, stem_words)
+from .duplicates import BankIndex, Match, lock_writes, refuse_duplicate
 from .schemas import OptionIn, QCatIn, QuestionIn
 
 
@@ -215,50 +216,24 @@ def get_question(db: Session, qid: int, cu: CurrentUser | None = None) -> dict:
     return out
 
 
-def similar_question(db: Session, body: QuestionIn) -> tuple[int, float] | None:
-    """The closest existing question that is nearly the same as `body` (lexical similarity only: >= 85% of the
-    words of the stem and of the options in common, and no negation among the words that differ), or None.
-    Questions out of the bank (archived, rejected, superseded) are not compared."""
-    stem, opts = stem_words(body.title, body.scenario), option_words([o.text for o in body.options])
-    if not stem:
-        return None
-    rows = db.execute(select(Question.id, Question.title, Question.scenario)
-                      .where(Question.status.in_(("active", "draft", "blocked")))).all()
-    close = [(jaccard(stem, w), qid, w) for qid, title, scenario in rows
-             if (w := stem_words(title, scenario)) and jaccard(stem, w) >= 0.85]
-    if not close:
-        return None
-    texts: dict[int, list[str]] = {}
-    for qid, text in db.execute(select(QuestionOption.question_id, QuestionOption.text)
-                                .where(QuestionOption.question_id.in_([c[1] for c in close]))):
-        texts.setdefault(qid, []).append(text)
-    for score, qid, w in sorted(close, key=lambda c: (-c[0], c[1])):
-        if near_identical(stem, opts, w, option_words(texts.get(qid, []))):
-            return qid, score
-    return None
+def _texts(body: QuestionIn) -> list[str]:
+    return [o.text for o in body.options]
 
 
 def create_question(db: Session, cu: CurrentUser, body: QuestionIn) -> dict:
     validate_question(db, body)
-    in_bank = ("active", "draft", "blocked")
-    exact = db.execute(select(Question.id, Question.status).where(
-        Question.fingerprint == fingerprint(body.title, [o.text for o in body.options]),
-        Question.status.in_(in_bank)).order_by(Question.status != "active", Question.id)).first()
-    near = None if exact else similar_question(db, body)
-    if not body.allow_duplicate:
-        if exact and exact.status != "active":  # an active exact copy is refused by create_question_row below
-            state = "pending review" if exact.status == "draft" else "deactivated"
-            raise HTTPException(409, f"Duplicate of question #{exact.id}, which is {state}")
-        if near:
-            raise HTTPException(409, f"Very similar to question #{near[0]} ({round(near[1] * 100)}% of the wording is "
-                                     "the same). Edit that question, or allow the duplicate")
+    match = refuse_duplicate(db, body.title, body.scenario, _texts(body), body.allow_duplicate)
     q = create_question_row(db, cu, body)
     audit(db, cu.id, "question.create", "question", q.id, new=body.model_dump())
-    if exact or near:
-        audit(db, cu.id, "question.duplicate_override", "question", q.id,
-              new={"similar_to": exact.id if exact else near[0], "similarity": 1.0 if exact else round(near[1], 3)})
+    _audit_override(db, cu, q.id, match)
     db.commit()
     return q_out(db, q)
+
+
+def _audit_override(db: Session, cu: CurrentUser, qid: int, match: Match | None) -> None:
+    if match:
+        audit(db, cu.id, "question.duplicate_override", "question", qid,
+              new={"similar_to": match.id, "similarity": round(match.score, 3)})
 
 
 def update_question(db: Session, cu: CurrentUser, qid: int, body: QuestionIn) -> dict:
@@ -268,6 +243,8 @@ def update_question(db: Session, cu: CurrentUser, qid: int, body: QuestionIn) ->
     if q.status == "rejected":
         raise HTTPException(409, "This generated question was rejected; write a new question instead")
     validate_question(db, body)
+    match = refuse_duplicate(db, body.title, body.scenario, _texts(body), body.allow_duplicate, family=q.root_id or q.id)
+    _audit_override(db, cu, q.id, match)
     used = db.scalar(select(AttemptQuestion.id).where(AttemptQuestion.question_id == q.id).limit(1))
     old = q_out(db, q)
     if used:
@@ -280,10 +257,7 @@ def update_question(db: Session, cu: CurrentUser, qid: int, body: QuestionIn) ->
               {"version": new_q.version, **body.model_dump()})
         db.commit()
         return q_out(db, new_q)
-    fp = fingerprint(body.title, [o.text for o in body.options])
-    if not body.allow_duplicate and db.scalar(select(Question.id).where(Question.fingerprint == fp, Question.id != q.id,
-                                                                        Question.status == "active")):
-        raise HTTPException(409, "Duplicate of another active question")
+    fp = fingerprint(body.title, _texts(body))
     for k, v in body.model_dump(exclude={"options", "allow_duplicate"}).items():
         setattr(q, k, v)
     q.fingerprint = fp
@@ -331,11 +305,19 @@ def question_history(db: Session, qid: int, cu: CurrentUser | None = None) -> li
 
 def bulk_create(db: Session, cu: CurrentUser, body: list[QuestionIn]) -> dict:
     errors = []
+    lock_writes(db)
+    bank = BankIndex(db)
     for i, q in enumerate(body):
         try:
             validate_question(db, q)
         except HTTPException as e:
             errors.append({"index": i, "error": e.detail})
+            continue
+        match = None if q.allow_duplicate else bank.find(q.title, q.scenario, _texts(q))
+        if match:
+            errors.append({"index": i, "error": match.message()})
+        else:
+            bank.remember(q.title, q.scenario, _texts(q))
     if errors:
         raise HTTPException(422, {"errors": errors})
     created = []
@@ -387,17 +369,17 @@ def import_questions(db: Session, cu: CurrentUser, filename: str, raw: bytes, dr
     records = parse_table(filename, raw)
     cats = {c.name.lower(): c.id for c in db.scalars(select(QuestionCategory))}
     skills = {s.name.lower(): s.id for s in db.scalars(select(Skill))}
-    results, fps = [], set()
+    results = []
+    lock_writes(db)
+    bank = BankIndex(db)
     for i, r in enumerate(records, start=2):
         try:
             qin = _row_to_question(db, r, cats, skills)
             validate_question(db, qin)
-            fp = fingerprint(qin.title, [o.text for o in qin.options])
-            if fp in fps:
-                raise HTTPException(422, "Duplicate of another row in this file")
-            fps.add(fp)
-            if db.scalar(select(Question.id).where(Question.fingerprint == fp, Question.status == "active")):
-                raise HTTPException(422, "Duplicate of an existing active question")
+            match = bank.find(qin.title, qin.scenario, _texts(qin))
+            if match:
+                raise HTTPException(422, match.message().replace("in this list", "in this file").replace(", or allow the duplicate", ""))
+            bank.remember(qin.title, qin.scenario, _texts(qin))
             if not dry_run:
                 create_question_row(db, cu, qin, source="import")
             results.append({"row": i, "title": qin.title, "errors": []})

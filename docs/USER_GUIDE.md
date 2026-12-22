@@ -1,6 +1,6 @@
-# ITAP — User Guide
+# TALVO — User Guide
 
-ITAP (Internal Test & Assessment Portal) — *Assess Knowledge. Measure Skills. Track Performance.*
+TALVO (Talent Assessment & Development Platform) — *Prove skills. Hire right. Grow teams.*
 
 This guide describes the screens as built on 9 Dec 2026. Setup and start-up commands are in `RUNNING_AND_TESTING.md`;
 first-time organisation setup is in `ORGANIZATION_SETUP_GUIDE.md`.

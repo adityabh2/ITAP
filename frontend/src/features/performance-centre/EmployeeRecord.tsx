@@ -1,4 +1,4 @@
-/** One employee's complete examination record (ITAP brief §19.3, §19.7): summary, weekly and monthly charts, history. */
+/** One employee's complete examination record (TALVO brief §19.3, §19.7): summary, weekly and monthly charts, history. */
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
@@ -31,7 +31,7 @@ export default function EmployeeRecord() {
   const monthly = (d?.monthly ?? []).filter((m) => m.average != null);
   const exportCsv = async () => {
     setExporting(true);
-    try { await download(`${path}?format=csv`, `itap-examination-history-${id}.csv`); }
+    try { await download(`${path}?format=csv`, `talvo-examination-history-${id}.csv`); }
     catch (e) { toast.error((e as Error).message); }
     finally { setExporting(false); }
   };
