@@ -7,7 +7,7 @@ missing check named. **Not implemented** and **Blocked** say what is needed.
 
 | Check | Result |
 |---|---|
-| Backend suite, 5 parallel parts (23 Dec) | 696 tests: 695 passed, 0 failed, 1 skipped there and passed separately on PostgreSQL |
+| Backend suite (23 Dec, after the demo loader was removed) | 694 tests: 688 passed, 0 failed, 6 skipped because they need PostgreSQL; those 6 passed on PostgreSQL earlier the same day |
 | Frontend (23 Dec) | type check 0 errors, 248 tests passed, production build succeeded |
 | New screens | 8 render tests against recorded API answers: both workspaces and the switch, Exams, Pipeline, job page, new sign-in details, candidate sign-in, candidate isolation |
 | Browser (23 Dec) | On a throwaway PostgreSQL database: 60 pages opened as Super Administrator at desktop and phone width, no failed request; one candidate took a whole examination, with a reload half way, and the recruiter side showed the result. Other roles were not opened, and the sign-in form itself was not used |
@@ -38,6 +38,9 @@ laptop, one server process): **all 500 finished, no errors**, 191 s in total.
 | Start | 7.4 s | 11.1 s |
 | Save an answer | 1.7 s | 4.5 s |
 | Submit | 4.7 s | 7.2 s |
+
+The same run on GitHub (PostgreSQL 16, commit `97e0aea`): 500 of 500 finished, no errors, 138 s; saving an answer 1.2 s median and
+3.4 s for 95 %, start 5.6 s and 8.4 s.
 
 So the 500 ms target for saving an answer is **not** met when 100 people act in the same instant; people who read
 between answers load the server far less. More server processes would shorten this. Before the fix (T-010), 100
@@ -70,6 +73,9 @@ Older open items: D-015, D-049, D-062, D-070, D-079.
 
 ## Changes to know about
 
+- **Removed (23 Dec):** the demo-data loader (`seed-demo`, including `--reset-demo`, which removed demo data again) and
+  the test reports of early December. Both stay in Git history. The scripts `backend/scripts/qa/setup_*` and
+  `run_scheduling_api_tests.py` relied on demo accounts and need people with the same roles before they can run.
 - **Database:** migration 0025 updates the name in shipped texts; 0026 adds `candidate_credentials` and
   `idempotency_keys`; 0027 adds three missing indexes. Nothing is removed. Going back below 0026 deletes issued candidate credentials.
 - **API, new:** `POST /auth/candidate-login`, `POST /recruitment/applications/{id}/credentials`,

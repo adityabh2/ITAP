@@ -2,6 +2,7 @@
 
 Status values: **OPEN** · **FIXED-VERIFIED** (fix retested, evidence given) · **FIXED-RETEST PENDING** (fix made, not
 yet retested in the stated way) · **ACCEPTED** (known, deliberately not changed). Priorities: P1 critical … P4 cosmetic.
+The December test reports and `docs/archive` named in this register were removed on 23 Dec 2026 and readable in Git history (`git show 97e0aea:<path>`).
 Evidence abbreviations as in `docs/TEST_RESULTS.md` (N = `docs/archive/_browser_test_notes.md`; test IDs refer to
 `TEST_RESULTS.md`). IDs are the original ones from the test log.
 

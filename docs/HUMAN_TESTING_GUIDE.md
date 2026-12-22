@@ -42,31 +42,25 @@ and the web app (`npm run dev`); the web address is then http://localhost:5173 (
 the worker, timers still end exams when you are on the page, but e-mails, reminders, scheduled sessions and
 auto-submission of abandoned exams do not happen.
 
-### 0.2 Load the demo organisation
+### 0.2 Prepare the test organisation
 
-The developer (or you, if you have a terminal) runs the demo loader once:
+TALVO no longer ships demo data. Use an installation made for testing, never the live one, and create the records
+yourself as the Super Administrator (`SEED_ADMIN_EMAIL`, password from `SEED_ADMIN_PASSWORD` in `.env`):
 
-```powershell
-$env:DEMO_PASSWORD = "<the demo password you were given>"
-docker compose run --rm -e DEMO_PASSWORD backend python -m app.cli seed-demo --full
-```
+1. The departments in 0.4, then a few people per department with the roles in 0.3. *People → Employees → Import* takes
+   them from a CSV or Excel file.
+2. Skills, approved questions and assessments, in the numbers of 0.4.
 
-(Local development: `python -m app.cli seed-demo --full` in the `backend` folder.)
+**Where a test says "demo", it means the records you made here.** Exact counts and history in the tests (for example
+"23 demo skills" or three months of results) came from the old demo data: compare with what you created, and record
+tests that need months of history as NOT RUN.
 
-- **Every demo account uses the same password: the value of `DEMO_PASSWORD`.** If it was not set, the loader printed a
-  generated password once — ask the person who ran it. This guide never contains the password.
-- The administrator account created at installation is `SEED_ADMIN_EMAIL` (default `admin@itap.local`) with the
-  password from `SEED_ADMIN_PASSWORD` in `.env`. This is the only **Super Administrator**.
-- The loader refuses to run twice. To start over: `seed-demo --full --reset-demo`.
+### 0.3 Test people
 
-### 0.3 Demo accounts
+The names are examples; the tests below refer to them. Use your own test mailbox addresses in place of
+these names, and the password each person chose when activating the account.
 
-All demo e-mail addresses end in `@demo.itap.local` and are `first.last` in lower case
-(e.g. Vikram Malhotra → `vikram.malhotra@demo.itap.local`). Names are assigned in a fixed order, so the
-table below should match; if a name is missing, look it up under *People → Employees*. Demo addresses are never
-e-mailed (their e-mails are marked cancelled on purpose).
-
-| Person | E-mail (before `@demo.itap.local`) | Department | Roles | Use for |
+| Person | Name used in the tests | Department | Roles | Use for |
 |---|---|---|---|---|
 | Vikram Malhotra | `vikram.malhotra` | — (Director of Engineering) | Administrator, Assessment Manager, Assessment Reviewer, Department Head (+ Employee) | Administrator, assessment manager, reviewer days |
 | Ananya Iyer | `ananya.iyer` | DevOps (head) | Department Head | Department manager (DevOps) |
@@ -90,22 +84,20 @@ e-mailed (their e-mails are marked cancelled on purpose).
 skills matrix or organisation dashboard. Before any reviewer test, sign in as the Super Administrator and assign the
 case(s) to the reviewer (Review desk / Evaluation → Assign). An unassigned reviewer sees an empty queue — that is
 correct, not a defect. People holding Assessment Manager (answer keys) are never assigned exams themselves (S-012).
-The ten accounts used for the 3 Dec 2026 acceptance run are listed in `docs/ROLE_PERMISSION_MATRIX.md` § 5.
+The ten accounts used for the 3 Dec 2026 acceptance run are recorded in `docs/ROLE_PERMISSION_MATRIX.md` § 5.
 
-### 0.4 What the demo loader creates (checked against `backend/app/demo.py`)
+### 0.4 What to create
 
-| Requirement | Required | Demo loader | OK? |
-|---|---|---|---|
-| Departments | ≥ 3 | 5 (DevOps, Support, QA, Platform, Security) | Yes |
-| Designations | ≥ 3 | 21 (4 per department + "Director of Engineering") | Yes |
-| Employees | ≥ 10 | 46 people: 44 active (1 is deactivated at the end → 43 can sign in) + 2 invited | Yes |
-| Skills | ≥ 10 | 23 (5+4+5+4+5), in categories Technical / Professional, with department and designation requirements | Yes |
-| Modules | ≥ 3 | ~40 work/learning modules (20 people × 2), approved by their department head, each with ~6 generated questions (some left as drafts) | Yes — but **no learning materials are uploaded and no modules are assigned** to departments/designations; you create those in D1-07…D1-09 |
-| Approved questions | ≥ 50 | 358 active bank questions (single 253, true/false 50, scenario 26, multiple 23, situation 6; easy 134 / medium 171 / hard 53) + module questions | Yes |
-| Assessments | ≥ 2 | 7 published & scheduled (DevOps weekly, Support weekly, QA weekly, Platform weekly *unique paper*, Security monthly *proctored*, Engineering monthly *results after close*, Incident Response drill *open now*), 1 template, 1 "Work Module Check-in" (open now for 4 people) | Yes |
-| History | — | ~3 months of exam attempts, work items, goals, 5 closed monthly review cycles, development plans, notifications, audit rows | — |
-| Roles | all | Administrator, Assessment Manager, Assessment Reviewer, Department Head, Manager, Employee via demo people; **Super Administrator** only via `SEED_ADMIN_*`; **Performance Reviewer: nobody** | **Short:** assign Performance Reviewer yourself (D1-03) |
-| Question types | all objective types | single, multiple, true/false, scenario, situation — all present | Yes |
+| Record | At least |
+|---|---|
+| Departments | 3 (the tests name DevOps, Support, QA, Platform and Security) |
+| Designations | 3 |
+| Employees | 10, two of them invited but not activated and one deactivated |
+| Skills | 10, with a required level per department |
+| Learning modules | 3, approved |
+| Approved questions | 50, of every type: single, multiple, true/false, scenario, situation |
+| Assessments | 2: one normal and one proctored |
+| Roles | every role in 0.3, plus Performance Reviewer (D1-03) |
 
 ### 0.5 Main pages (addresses)
 
@@ -142,7 +134,7 @@ Login for Day 1 unless stated: **Vikram Malhotra** (Administrator) or the **Supe
 |---|---|
 | Role | Administrator |
 | Start page | http://localhost:8080/login |
-| Login | `vikram.malhotra@demo.itap.local` / demo password |
+| Login | Vikram Malhotra / own password |
 | Data needed | Demo data loaded |
 | Steps | 1. Enter e-mail and a **wrong** password, click Sign in. 2. Enter the correct password, sign in. 3. Note the landing page. 4. Sign out from the user menu. 5. Press the browser Back button. |
 | Expected result | 1. "Incorrect e-mail or password", no hint whether the e-mail exists. 2–3. Admin dashboard `/admin` with figures. 4–5. Back to login; Back does not show admin data. |
@@ -156,7 +148,7 @@ Login for Day 1 unless stated: **Vikram Malhotra** (Administrator) or the **Supe
 |---|---|
 | Role | — |
 | Start page | `/login` |
-| Login | `harsh.singh@demo.itap.local` (leaver), then `tarun.kohli@demo.itap.local` (invited) with the demo password |
+| Login | Harsh Singh (leaver), then Tarun Kohli (invited) |
 | Data needed | Demo data |
 | Steps | Try each sign-in. |
 | Expected result | Both refused (leaver: account not active; invited: incorrect e-mail or password / not activated). No dashboard opens. |
@@ -213,7 +205,7 @@ Login for Day 1 unless stated: **Vikram Malhotra** (Administrator) or the **Supe
 | Role | Administrator |
 | Start page | `/admin/people/employees` |
 | Login | Vikram |
-| Data needed | Mailpit running and SMTP configured (D1-12) — use an address that is **not** `@demo.itap.local`, e.g. `tester1@example.test` |
+| Data needed | Mailpit running and SMTP configured (D1-12) — for example `tester1@example.test` |
 | Steps | 1. Add employee "Test One", `tester1@example.test`, department Test Dept, designation Test Analyst, manager Rahul Verma. 2. Save. 3. Within a minute open Mailpit http://localhost:8025. 4. Open the invitation, click the activation link, set a password (10+ chars, an uppercase letter and a digit). 5. Try a weak password first (e.g. `password`). 6. Sign in as tester1. |
 | Expected result | Employee created with status "invited". Invitation e-mail arrives in Mailpit with a working link. Weak password rejected with the rule shown. Strong password accepted; tester1 lands on `/my`. Using the same link again fails. |
 | Actual result | |

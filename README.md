@@ -44,7 +44,6 @@ On first start the `migrate` service applies all database migrations and loads r
 | Run migrations manually | `docker compose run --rm migrate` |
 | Initialise reference data | `docker compose run --rm backend python -m app.cli bootstrap` |
 | Create another Super Admin (prints a one-time activation link) | `docker compose run --rm backend python -m app.cli create-admin admin2@company.com "Jane Admin"` |
-| Optional starter framework (departments, designations, skills, starter question bank — no employees or scores) | `docker compose run --rm backend python -m app.cli seed-demo` |
 | Local mail catcher (see every e-mail at http://localhost:8025) | `docker compose --profile bundled-db --profile mail up -d` and set `SMTP_HOST=mailpit`, `SMTP_PORT=1025`, `SMTP_ENCRYPTION=none`, `SMTP_SENDER_EMAIL=noreply@itap.local` in `.env` before the first start (or configure the same under *Email & Notifications*) |
 | **Reset local data** (deletes the database and evidence volumes) | `docker compose down -v` then `docker compose up -d` |
 
@@ -168,10 +167,10 @@ backend/
     workers/         worker.py (tick loop, advisory lock, heartbeat) + jobs.py (one function per job)
     utils/           row/rows/get_or_404/apply/client_ip, table import parsing, pagination
     worker.py        `python -m app.worker` entry point (runs app.workers.worker)
-    cli.py, demo.py  bootstrap / create-admin / seed-demo
+    cli.py           bootstrap / create-admin / rotate-encryption-key
   migrations/        Alembic migrations (alembic.ini points here)
   scripts/           acceptance_e2e.py and qa/ (scripted checks against a throwaway database, load measurement)
-  tests/             exam engine acceptance tests, platform, allocation, modules, demo and API hardening tests
+  tests/             exam engine acceptance tests, platform, allocation, modules and API hardening tests
 frontend/
   src/components     UI kit and app layout
   src/pages          auth, exam (runner, results), org, assess, perf (work, goals, performance, employee workspace)
@@ -234,6 +233,5 @@ Things to know about this folder and the earlier technical rename to `itap`:
 - **The earlier product names appear in four code files only**, where they are needed to remove them from stored data:
   `backend/app/modules/notifications/service.py` (refreshes stored e-mail templates and the sender name),
   `backend/tests/test_rename_templates.py`, `frontend/src/services/api-client.ts` (moves saved browser settings so
-  nobody is signed out) and `frontend/src/services/storage.test.ts`. They also remain in historical test evidence
-  under `docs/qa-evidence` and `docs/archive`, which is left as recorded.
+  nobody is signed out) and `frontend/src/services/storage.test.ts`.
 - **Docker** creates new, empty volumes for the `itap` project (`itap_pgdata`, `itap_evidence`).

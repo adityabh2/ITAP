@@ -1,5 +1,7 @@
 # TALVO — Implementation checklist
 
+> `TEST_RESULTS.md` and the other December reports named here were removed on 23 Dec 2026 and readable in Git history (`git show 97e0aea:<path>`).
+
 Source: the owner's "TALVO — Final master build prompt" (9 Dec 2026). Status values: DONE (with evidence in
 `docs/TEST_RESULTS.md`), EXISTS (already implemented before this brief; to be re-verified in Phase 4), TODO, DECISION
 (needs the owner), BLOCKED (cannot be run in this environment).

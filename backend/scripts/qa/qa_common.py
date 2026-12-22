@@ -6,7 +6,7 @@
                    to the local pgserver data directory (env ``QA_PGDATA`` or the default below) and use database
                    ``itap_gate``.
 * ``guard_db``   - refuses any database other than ``itap_gate`` (or an explicit ``--allow-db`` name), and
-                   ALWAYS refuses ``itap_demo``.
+                   ALWAYS refuses ``itap_demo``. Create people with the roles in ``ACCOUNTS`` first.
 * ``app_env``    - exports DATABASE_URL / SECRET_KEY / ENCRYPTION_KEY (read from the repository ``.env``) so app code
                    (worker job functions, ``hash_password`` ...) can run in-process against the gate database. Must be
                    called before importing anything from ``app``.
@@ -51,13 +51,13 @@ UTC = timezone.utc
 
 ACCOUNTS = {
     "admin": "admin@itap.local",
-    "assessment_manager": "bhavna.choudhary@demo.itap.local",
-    "department_head": "ananya.iyer@demo.itap.local",
-    "manager": "gaurav.patil@demo.itap.local",
-    "reviewer": "aditya.joshi@demo.itap.local",
-    "reviewer_platform": "aishwarya.ramesh@demo.itap.local",
-    "performance_reviewer": "deepak.thakur@demo.itap.local",
-    "employee": "abhishek.mishra@demo.itap.local",
+    "assessment_manager": "assessment.manager@qa.itap.local",
+    "department_head": "department.head@qa.itap.local",
+    "manager": "manager@qa.itap.local",
+    "reviewer": "reviewer@qa.itap.local",
+    "reviewer_platform": "reviewer.platform@qa.itap.local",
+    "performance_reviewer": "performance.reviewer@qa.itap.local",
+    "employee": "employee@qa.itap.local",
 }
 
 

@@ -586,8 +586,8 @@ def run(db: Session, ctx: GenContext, count: int, difficulty_mix: dict | None = 
 
 def generate(db: Session, module: WorkModule, count: int, difficulty_mix: dict | None = None, publish: bool = False,
              actor_id: int | None = None, use_ai: bool = True, allow_template: bool = True, **options) -> dict:
-    """Generate for a module (worker, demo loader, module endpoint). `options` are for_module's keyword inputs.
-    `use_ai=False` forces the template generators (the demo loader uses it so demo data never calls the API);
+    """Generate for a module (worker, module endpoint). `options` are for_module's keyword inputs.
+    `use_ai=False` forces the template generators (no call to an AI provider);
     `allow_template=False` uses AI only."""
     out = run(db, for_module(db, module, **options), count, difficulty_mix, publish, actor_id, use_ai,
               allow_template=allow_template)

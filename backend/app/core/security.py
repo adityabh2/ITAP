@@ -128,7 +128,7 @@ def load_roles_permissions(db: Session, user_id: int) -> tuple[set[str], set[str
 
 
 def current_user_for(db: Session, user: User) -> CurrentUser:
-    """A CurrentUser for `user` outside a request (worker jobs, demo loader, notifications)."""
+    """A CurrentUser for `user` outside a request (worker jobs, notifications)."""
     rp = load_role_perms(db, user.id)
     return CurrentUser(user, set(rp), set().union(*rp.values()) if rp else set(), rp)
 
