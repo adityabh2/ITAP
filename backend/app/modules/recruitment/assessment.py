@@ -148,9 +148,10 @@ def _invite(db: Session, cu: CurrentUser, inst: AssessmentInstance, name: str,
 
 
 def create(db: Session, cu: CurrentUser, job_id: int, body: RecruitmentAssessmentIn) -> dict:
-    if body.request_key and can_send_email(db):  # with no mail server the answer holds passwords: never stored
-        return once(db, cu.id, f"recruitment-assessment:{job_id}", body.request_key, lambda: _create(db, cu, job_id, body))
-    return _create(db, cu, job_id, body)
+    # With no mail server the answer holds passwords, so it is not kept for a second copy of the request.
+    return once(db, cu.id, f"recruitment-assessment:{job_id}", body.request_key, lambda: _create(db, cu, job_id, body),
+                secret=None if can_send_email(db) else "This assessment was already created. Its sign-in details were shown "
+                "once; for a candidate who needs them, use New sign-in details under Candidates.")
 
 
 def _create(db: Session, cu: CurrentUser, job_id: int, body: RecruitmentAssessmentIn) -> dict:

@@ -26,7 +26,7 @@ export default function Login() {
 
   return (
     <AuthShell title="Welcome back" subtitle="Sign in with your work e-mail and password."
-      footer={<>New here? <Link className="font-medium text-accent-700 hover:underline" to="/register">Create an account</Link> · <Link className="font-medium text-accent-700 hover:underline" to="/candidate/login">Candidate sign-in</Link></>}>
+      footer={<>New here? <Link className="font-medium text-accent-700 hover:underline" to="/register">Create an account</Link> · <Link className="whitespace-nowrap font-medium text-accent-700 hover:underline" to="/candidate/login">Candidate sign-in</Link></>}>
       <form className="space-y-4" onSubmit={handleSubmit(async (v) => {
         setError(null);
         try {

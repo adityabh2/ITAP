@@ -204,14 +204,16 @@ cd backend
 .\.venv\Scripts\python.exe -m uvicorn app.main:app --reload
 ```
 
-Everything is named TALVO: packages, Docker images and the Compose project (`name: itap`), logger names, browser
-events and saved browser settings, export file names, the database name and user (`itap`), demo and seed account
-addresses (`@itap.local`), QA database names (`itap_gate`, `itap_demo`, `itap_test`), the audit trigger function
-(migration `0017` renames it on a database created earlier) and the evidence-link signing label.
+**The product is called TALVO** (since 22 Dec 2026; before that ITAP, Merit and SkillOrbit). Everything people see says
+TALVO: screens, titles, e-mails, reports, export file names and documents. The technical names stayed `itap` on
+purpose, so nothing has to be moved or reconfigured: the repository and folder, Docker images and the Compose project
+(`name: itap`), database name and user, logger names, saved browser settings, environment variables, API addresses,
+demo account addresses (`@itap.local`), QA database names and the evidence-link signing label. Migration `0025` updates
+the name in stored template texts and notifications; texts an administrator changed are kept.
 
-Things to know after the rename:
+Things to know about this folder and the earlier technical rename to `itap`:
 
-- **Database.** The TALVO database lives in this folder, in `pgdata` (PostgreSQL 16, address `127.0.0.1`, port
+- **Database.** The database lives in this folder, in `pgdata` (PostgreSQL 16, address `127.0.0.1`, port
   `5433`, database `itap`, user `itap`, password = `POSTGRES_PASSWORD` in `.env`). It was created on 9 Dec 2026 by
   restoring `backups/itap-before-modules-20261207-1305.dump` (taken 7 Dec 2026) and upgrading it to the current
   schema (migration `0017`). Anything entered after that backup was taken is not in it. Passwords, `SECRET_KEY` and

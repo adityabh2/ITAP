@@ -66,6 +66,22 @@ Notable consequences of the defaults:
   ownership (`user_id == current user`).
 - **Manager** (`team_lead`) cannot approve monthly ratings and has no reports permission.
 
+**Recruitment roles** (separate from the table above; Super Administrator holds everything):
+
+| Permission | Meaning | Recruiter | Hiring Manager |
+|---|---|---|---|
+| `recruitment.manage` | Jobs, candidates, recruitment assessments, sign-in details, stage changes | ✔ | |
+| `recruitment.review` | See candidates and results, add reviews | ✔ | ✔ (only jobs they are the hiring manager of) |
+
+**External candidates** hold no role with permissions. Their session is opened with the username and password issued for
+one application, carries that examination's number, and is refused for every other examination, attempt and page
+(`core/security.py`, `_candidate_instance`). It ends when new details are issued, when the application leaves the
+process, or 15 minutes after the examination closes. Tests: `backend/tests/test_candidate_credentials.py`.
+
+**Self-registration:** an account becomes active by itself only when the organisation allows automatic approval **and**
+the person confirmed their e-mail address. Without a mail server, or with verification switched off, an administrator
+approves. New installations start with automatic approval on; existing organisations keep their setting.
+
 ## 2. Scope rules (which people's records)
 
 | Rule | Implementation |

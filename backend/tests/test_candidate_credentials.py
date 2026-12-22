@@ -10,7 +10,7 @@ import pytest
 from sqlalchemy import select
 
 from app.core import clock
-from app.models import AuditLog, CandidateCredential, EmailNotificationJob, EmailProviderSettings
+from app.models import AuditLog, CandidateCredential, EmailNotificationJob, EmailProviderSettings, IdempotencyKey
 from app.modules.notifications import service as mail
 
 from .conftest import ist
@@ -209,3 +209,29 @@ def test_resending_touches_only_this_examinations_mails(f, admin, db, hiring):  
                                 context={}, send_after=clock.now(), status="failed"))
     db.commit()
     assert f.api("POST", f"/instances/{iid}/retry-emails", admin, 200).json() == {"retried": 0}
+
+
+def test_a_second_copy_of_the_request_makes_nothing_even_without_a_mail_server(f, admin, db, hiring, monkeypatch):  # noqa: F811
+    """The answer holds passwords here, so it is not kept, but the request must still run only once."""
+    from app.modules.recruitment import assessment
+    real, inner = assessment._publish, []
+    body = {"name": "Screening", "question_count": 4, "duration_minutes": 20, "window_hours": 48, "mode": "normal",
+            "request_key": "click-1"}
+    url = f"/recruitment/jobs/{hiring['job']['id']}/assessment"
+
+    def publish(*a, **kw):  # the second copy arrives while the first is still being published
+        if not inner:
+            inner.append(None)
+            inner[0] = f.api("POST", url, hiring["recruiter"], json=body)
+        return real(*a, **kw)
+    monkeypatch.setattr(assessment, "_publish", publish)
+    first = f.api("POST", url, hiring["recruiter"], json=body)
+    assert first.status_code in (200, 201), first.text
+    assert inner[0].status_code == 409 and "already being created" in inner[0].text
+    passwords = [c["password"] for c in first.json()["credentials"]]
+    db.expire_all()
+    stored = json.dumps([r.response for r in db.scalars(select(IdempotencyKey))])
+    assert passwords and not any(p in stored for p in passwords)
+    later = f.api("POST", url, hiring["recruiter"], json=body)
+    assert later.status_code == 409 and "New sign-in details" in later.text
+    assert len(f.api("GET", "/recruitment/assessments", hiring["recruiter"], 200).json()) == 1

@@ -17,13 +17,17 @@ from ..models import IdempotencyKey
 TAKE_OVER = timedelta(minutes=10)
 
 
-def once(db: Session, user_id: int, action: str, key: str | None, work: Callable[[], dict]) -> dict:
+def once(db: Session, user_id: int, action: str, key: str | None, work: Callable[[], dict],
+         secret: str | None = None) -> dict:
+    """`secret`: the answer must not be kept (it holds passwords). A later copy is refused with this text instead."""
     if not key:
         return work()
     full = f"{action}:{user_id}:{key}"
     row = db.scalar(select(IdempotencyKey).where(IdempotencyKey.key == full))
     if row is not None:
         if row.response is not None:
+            if row.response.get("not_kept"):
+                raise HTTPException(409, row.response["not_kept"])
             return row.response
         if clock.now() - clock.aware(row.started_at) < TAKE_OVER:
             raise HTTPException(409, "This is already being created. Wait a moment, then reload the page.")
@@ -43,6 +47,6 @@ def once(db: Session, user_id: int, action: str, key: str | None, work: Callable
         db.query(IdempotencyKey).filter(IdempotencyKey.key == full).delete()
         db.commit()
         raise
-    db.query(IdempotencyKey).filter(IdempotencyKey.key == full).update({"response": result})
+    db.query(IdempotencyKey).filter(IdempotencyKey.key == full).update({"response": {"not_kept": secret} if secret else result})
     db.commit()
     return result

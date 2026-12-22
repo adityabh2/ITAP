@@ -3,7 +3,7 @@ import { Award, ClipboardCheck, Sparkles, TrendingUp } from "lucide-react";
 import { Logo, PRODUCT } from "@/components/shared/Logo";
 
 const POINTS = [
-  { icon: ClipboardCheck, text: "Server-timed examinations with a unique question paper for every employee." },
+  { icon: ClipboardCheck, text: "Examinations timed by the server, with each person's own selection of questions." },
   { icon: Sparkles, text: "Learning modules assigned by your administrators, with progress saved as you go." },
   { icon: Award, text: "Results published by your organisation, with marks and percentages." },
   { icon: TrendingUp, text: "Weekly and monthly performance trends for every employee." },
