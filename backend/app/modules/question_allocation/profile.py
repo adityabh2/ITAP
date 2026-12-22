@@ -68,14 +68,6 @@ def topic_skills(db: Session, user_ids, place: dict | None = None) -> dict[int, 
     return out
 
 
-def has_own_topics(db: Session, user_ids) -> set[int]:
-    """People who added at least one expertise topic themselves (whether or not it matches a skill)."""
-    found: set[int] = set()
-    for c in _chunks(list(user_ids)):
-        found |= set(db.scalars(select(UserTopic.user_id).where(UserTopic.user_id.in_(c)).distinct()))
-    return found
-
-
 def audience_preview(db: Session, user_ids, people_cap: int = 500) -> dict:
     """Who would sit the examination: totals, a department/designation breakdown, each person's topics and the
     people whose profile is incomplete (no designation, or nothing to ask them about)."""

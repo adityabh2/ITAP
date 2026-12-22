@@ -1,6 +1,5 @@
 /** Organisation analytics for the admin and manager dashboard (design 2026-12-07). Every figure is computed by
  *  GET /dashboard/analytics within the caller's scope; filters out of scope are refused by the server. */
-import { get } from "@/services/api-client";
 
 export const FILTER_KEYS = ["start", "end", "department_id", "designation_id", "user_id", "module_id", "assessment_id"] as const;
 export type FilterKey = (typeof FILTER_KEYS)[number];
@@ -28,8 +27,6 @@ export function analyticsQuery(f: Filters): string {
   const s = p.toString();
   return s ? `?${s}` : "";
 }
-
-export const fetchAnalytics = (f: Filters) => get<Analytics>(`/dashboard/analytics${analyticsQuery(f)}`);
 
 /** Top performers and people who need support, never the same person twice. */
 export function peopleSplit(e: Analytics["employees"] | undefined) {

@@ -83,6 +83,7 @@ function Stepper({ step, setStep, done }: { step: number; setStep: (s: number) =
         return (
           <li key={s.title}>
             <button type="button" onClick={() => setStep(i)} aria-current={active ? "step" : undefined}
+              aria-label={`Step ${i + 1}: ${s.title}${complete ? ", done" : ""}`}
               className={cn("group relative w-full overflow-hidden rounded-2xl border px-3 py-3 text-left transition-all duration-300 sm:px-4",
                 active ? "border-accent-500 bg-white shadow-raised" : "border-slate-200 bg-white/70 hover:bg-white")}>
               <div className="flex items-center gap-3">

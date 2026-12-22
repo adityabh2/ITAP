@@ -170,7 +170,7 @@ backend/
     worker.py        `python -m app.worker` entry point (runs app.workers.worker)
     cli.py, demo.py  bootstrap / create-admin / seed-demo
   migrations/        Alembic migrations (alembic.ini points here)
-  scripts/           gen_frontend_endpoints.py (typed endpoint functions for the frontend)
+  scripts/           acceptance_e2e.py and qa/ (scripted checks against a throwaway database, load measurement)
   tests/             exam engine acceptance tests, platform, allocation, modules, demo and API hardening tests
 frontend/
   src/components     UI kit and app layout

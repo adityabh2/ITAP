@@ -12,10 +12,12 @@ from sqlalchemy import text
 
 from .api.router import api_router
 from .core import clock
+from .core.concurrency import RequestLimitMiddleware
 from .core.config import settings
 from .core.exceptions import register_exception_handlers
 from .core.logging import RequestContextMiddleware, configure_logging
 from .database import session as db_session
+from .database.connection import MAX_REQUESTS
 
 
 def api_docs_enabled() -> bool:
@@ -47,7 +49,8 @@ def create_app() -> FastAPI:
         redoc_url="/api/redoc" if docs else None,
         lifespan=lifespan,
     )
-    # Added first = innermost: the request-id middleware sits inside CORS so error responses get CORS headers too.
+    app.add_middleware(RequestLimitMiddleware, limit=MAX_REQUESTS)  # innermost: waiting shows in the request log
+    # The request-id middleware sits inside CORS so error responses get CORS headers too.
     app.add_middleware(RequestContextMiddleware)
     app.add_middleware(
         CORSMiddleware,

@@ -27,6 +27,7 @@ import { NOTICE, type IndicatorType } from "@/features/proctoring/detection";
 import { DeviceCheck, MIC_THRESHOLD, deviceErrorMessage, useMicLevel } from "./ExamRunnerDevices";
 import { deviceProblemMessage, deviceStatus, deviceTransitions, devicesOk, isDevicesRequired, type DeviceStatus } from "./devices";
 import { policySentence, readAutoSubmit, warningCopy } from "./policy";
+import { useExamHome } from "./useExamHome";
 
 type Option = { id: number; text: string };
 type Question = {
@@ -94,6 +95,7 @@ function useStanding(instanceId: string | undefined, briefing: any) {
 export default function ExamRunner() {
   const { instanceId } = useParams();
   const nav = useNavigate();
+  const { candidate, home, label } = useExamHome();
   const briefing = useQuery({ queryKey: ["briefing", instanceId], queryFn: () => get<Briefing>(`/exams/${instanceId}/briefing`) });
   const standing = useStanding(instanceId, briefing.data);
   const [phase, setPhase] = useState<"briefing" | "devices" | "running" | "finishing" | "finished">("briefing");
@@ -148,7 +150,7 @@ export default function ExamRunner() {
   useEffect(() => () => stopStream(streamRef.current), []);
 
   if (briefing.isLoading || !standing) return <Loading />;
-  if (briefing.error) return <Centered><ErrorBox error={briefing.error} /><Button variant="secondary" className="mt-4" onClick={() => nav("/my/exams")}>Back to my assessments</Button></Centered>;
+  if (briefing.error) return <Centered><ErrorBox error={briefing.error} /><Button variant="secondary" className="mt-4" onClick={() => nav(home)}>{candidate ? label : "Back to my assessments"}</Button></Centered>;
   const b = briefing.data!;
 
   if (phase === "running" && state) {
@@ -165,10 +167,10 @@ export default function ExamRunner() {
           <h1 className="mt-3 text-lg font-semibold">Examination submitted</h1>
           <p className="mt-2 text-sm text-slate-600">{REASONS[a?.submit_reason ?? "manual"] ?? "Your attempt is closed."}</p>
           {a?.submitted_at && <p className="mt-1 text-xs text-slate-500">Recorded by the server at {fmtDateTime(a.submitted_at, { timeStyle: "medium" })}</p>}
-          <p className="mt-4 text-xs text-slate-500">Answers can no longer be changed. Results appear under My results according to the publication policy.</p>
+          <p className="mt-4 text-xs text-slate-500">Answers can no longer be changed. {candidate ? "The hiring team can now see your result." : "Results appear under My results according to the publication policy."}</p>
           <div className="mt-6 flex justify-center gap-2">
-            {a && <Button asChild><Link to={`/my/results/${a.id}`}>View result</Link></Button>}
-            <Button variant="secondary" asChild><Link to="/my/exams">My assessments</Link></Button>
+            {a && !candidate && <Button asChild><Link to={`/my/results/${a.id}`}>View result</Link></Button>}
+            <Button variant="secondary" asChild><Link to={home}>{label}</Link></Button>
           </div>
         </Card>
       </Centered>
@@ -190,6 +192,7 @@ function Centered({ children }: { children: ReactNode }) {
 // ---------------------------------------------------------------- briefing / resume screen
 
 function BriefingView({ b, standing, error, starting, onStart }: { b: Briefing; standing: Standing; error: unknown; starting: boolean; onStart: () => void }) {
+  const { candidate, home } = useExamHome();
   const now = useServerNow(b.server_now);
   const opens = Date.parse(b.opens_at);
   const closes = Date.parse(b.closes_at);
@@ -259,8 +262,8 @@ function BriefingView({ b, standing, error, starting, onStart }: { b: Briefing; 
           <ErrorBox error={error} />
         </div>
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 bg-slate-50/50 px-6 py-3">
-          <Button variant="ghost" asChild><Link to="/my/exams">Back</Link></Button>
-          {done ? (standing.lastAttemptId ? <Button asChild variant="secondary"><Link to={`/my/results/${standing.lastAttemptId}`}>View result</Link></Button> : null)
+          <Button variant="ghost" asChild><Link to={home}>Back</Link></Button>
+          {done ? (standing.lastAttemptId && !candidate ? <Button asChild variant="secondary"><Link to={`/my/results/${standing.lastAttemptId}`}>View result</Link></Button> : null)
             : running ? <Button onClick={onStart} loading={starting}>{b.mode === "proctored" ? "Continue to device check" : "Resume examination"}</Button>
               : notOpen ? <span className="text-sm text-slate-500"><Countdown to={b.opens_at} serverNow={b.server_now} prefix="Opens in" done="Opening…" /></span>
                 : closed ? <span className="text-sm text-red-600">This assessment has closed.</span>

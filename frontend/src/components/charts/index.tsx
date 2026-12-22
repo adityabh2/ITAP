@@ -6,9 +6,8 @@
  */
 import { useId, useMemo, useRef, useState, type ReactNode } from "react";
 import {
-  Area, AreaChart, Bar, BarChart, CartesianGrid, Legend, PolarAngleAxis, PolarGrid, PolarRadiusAxis, Radar, RadarChart,
-  ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis,
-} from "recharts";
+  Area, AreaChart, Bar, BarChart, CartesianGrid,
+  ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { cn } from "@/utils";
 import { CountUp } from "@/components/ui";
 import { CHART_TOKENS, SERIES, chartMotion } from "@/styles/tokens";
@@ -290,25 +289,6 @@ export function GradientBars({ data, x, y, label, unit = "", height = 240, horiz
 
 // ---------------------------------------------------------------- Skill radar (actual vs required)
 
-export function SkillRadar({ data, height = 280 }: { data: { skill: string; actual: number; required: number }[]; height?: number }) {
-  if (data.length < 3) return null;
-  return (
-    <div style={{ height }} role="img" aria-label="Skill levels: actual versus required">
-      <ResponsiveContainer width="100%" height="100%">
-        <RadarChart data={data} outerRadius="72%">
-          <PolarGrid stroke="var(--grid)" />
-          <PolarAngleAxis dataKey="skill" tick={{ fontSize: 11, fill: "var(--ink)" }} />
-          <PolarRadiusAxis domain={[0, 5]} tickCount={6} tick={{ fontSize: 9, fill: "var(--mut)" }} axisLine={false} angle={90} />
-          <Radar name="Required" dataKey="required" stroke="var(--c2)" strokeWidth={2} strokeDasharray="5 4" fill="none" animationDuration={900} {...chartMotion()} />
-          <Radar name="Current level" dataKey="actual" stroke="var(--c1)" strokeWidth={2} fill="var(--c1)" fillOpacity={0.25} animationDuration={1200} {...chartMotion()} />
-          <Tooltip {...tooltipStyle} />
-          <Legend iconType="circle" wrapperStyle={{ fontSize: 12, color: "var(--ink)" }} />
-        </RadarChart>
-      </ResponsiveContainer>
-    </div>
-  );
-}
-
 // ---------------------------------------------------------------- Stacked progress strip
 
 export function SegmentStrip({ segments, label }: { segments: { label: string; value: number }[]; label: string }) {
@@ -330,18 +310,6 @@ export function SegmentStrip({ segments, label }: { segments: { label: string; v
           </span>
         ))}
       </div>
-    </div>
-  );
-}
-
-/** Big headline number for hero tiles. */
-export function HeroNumber({ value, suffix, label }: { value: number | null | undefined; suffix?: string; label: string }) {
-  return (
-    <div>
-      <div className="font-display text-4xl font-extrabold tracking-tight text-slate-900 tabular-nums">
-        {value == null ? "—" : <CountUp value={value} decimals={Number.isInteger(value) ? 0 : 1} suffix={suffix} />}
-      </div>
-      <div className="text-xs font-medium text-slate-500">{label}</div>
     </div>
   );
 }
@@ -380,41 +348,6 @@ export function Sparkline({ data, color = HUE.indigo.c, height = 40, area = true
 }
 
 // ---------------------------------------------------------------- Radial progress
-
-/** Animated ring with the figure in the centre (pass rate, participation, a personal score). */
-export function RadialProgress({ value, max = 100, label, sublabel, size = 148, thickness = 12, hue = "indigo", suffix = "%", decimals = 0 }: {
-  value: number | null | undefined; max?: number; label?: ReactNode; sublabel?: ReactNode; size?: number; thickness?: number;
-  hue?: HueName; suffix?: string; decimals?: number;
-}) {
-  const gid = useId().replace(/:/g, "");
-  const h = HUE[hue];
-  const r = 50 - thickness / 2 - 1, C = 2 * Math.PI * r;
-  const frac = value == null ? 0 : Math.max(0, Math.min(1, value / max));
-  const text = typeof label === "string" ? label : "Progress";
-  return (
-    <div className="relative grid shrink-0 place-items-center" style={{ width: size, height: size }}
-      role="img" aria-label={`${text}: ${value == null ? "no data" : `${Math.round(value * 10 ** decimals) / 10 ** decimals}${suffix}`}`}>
-      <svg viewBox="0 0 100 100" className="absolute inset-0 h-full w-full -rotate-90" aria-hidden>
-        <defs>
-          <linearGradient id={`rp${gid}`} x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor={h.l} /><stop offset="1" stopColor={h.d} /></linearGradient>
-        </defs>
-        <circle cx="50" cy="50" r={r} fill="none" stroke="var(--line)" strokeWidth={thickness} />
-        {value != null && frac > 0 && (
-          <circle cx="50" cy="50" r={r} fill="none" stroke={`url(#rp${gid})`} strokeWidth={thickness} strokeLinecap="round"
-            strokeDasharray={`${frac * C} ${C}`}
-            style={{ animation: "donut-in 1.2s cubic-bezier(.16,1,.3,1) .15s both", ["--C" as any]: C, transition: "stroke-dasharray .6s cubic-bezier(.16,1,.3,1)" }} />
-        )}
-      </svg>
-      <div className="relative text-center leading-none">
-        <div className="figure font-semibold text-slate-900" style={{ fontSize: Math.round(size * 0.19) }}>
-          {value == null ? "—" : <CountUp value={value} decimals={decimals} suffix={suffix} />}
-        </div>
-        {label && <div className="mt-1.5 text-[11px] font-medium text-slate-500">{label}</div>}
-        {sublabel && <div className="mt-0.5 text-[10.5px] text-slate-400">{sublabel}</div>}
-      </div>
-    </div>
-  );
-}
 
 // ---------------------------------------------------------------- Horizontal bars (ranked)
 
@@ -484,45 +417,6 @@ export function DistributionBars({ data, x, y, label, height = 240, hue = "indig
 }
 
 // ---------------------------------------------------------------- Stacked / multi-series area
-
-/** Several series as areas (stacked by default) with a legend and the shared tooltip. */
-export function StackedArea({ data, x, series, height = 240, stacked = true, unit = "", format, xInterval, legend = true }: {
-  data: any[]; x: string; series: { key: string; label: string; hue?: HueName }[]; height?: number; stacked?: boolean; unit?: string;
-  format?: (v: number) => string; xInterval?: number | "preserveStartEnd"; legend?: boolean;
-}) {
-  const gid = useId().replace(/:/g, "");
-  const order: HueName[] = ["indigo", "emerald", "sky", "violet", "amber", "rose"];
-  const ss = series.map((s, i) => ({ ...s, h: HUE[s.hue ?? order[i % order.length]] }));
-  const colors = Object.fromEntries(ss.map((s) => [s.key, s.h.c]));
-  return (
-    <div>
-      {legend && <ChartLegend className="mb-3" items={ss.map((s) => ({ label: s.label, color: s.h.c }))} />}
-      <div style={{ height }} role="img" aria-label={series.map((s) => s.label).join(" and ") + " over time"}>
-        <ResponsiveContainer width="100%" height="100%">
-          <AreaChart data={data} margin={{ top: 6, right: 8, bottom: 0, left: -18 }}>
-            <defs>
-              {ss.map((s) => (
-                <linearGradient key={s.key} id={`sa${gid}${s.key}`} x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0" stopColor={s.h.c} stopOpacity={0.3} /><stop offset="1" stopColor={s.h.c} stopOpacity={0.02} />
-                </linearGradient>
-              ))}
-            </defs>
-            <CartesianGrid vertical={false} strokeDasharray="3 4" stroke="var(--grid)" />
-            <XAxis dataKey={x} tick={tick} axisLine={false} tickLine={false} interval={xInterval ?? "preserveStartEnd"} minTickGap={16} />
-            <YAxis allowDecimals={false} tick={tick} axisLine={false} tickLine={false} unit={unit} />
-            <Tooltip {...tooltipStyle} content={<ChartTooltip colors={colors} />} cursor={{ stroke: "var(--mut)", strokeDasharray: "4 4", strokeOpacity: 0.4 }}
-              formatter={(v: number, name: string) => [format ? format(v) : `${fmtNum(v)}${unit}`, name]} />
-            {ss.map((s, i) => (
-              <Area key={s.key} type="monotone" dataKey={s.key} name={s.label} stackId={stacked ? "1" : undefined} stroke={s.h.c} strokeWidth={2}
-                fill={`url(#sa${gid}${s.key})`} activeDot={{ r: 4, strokeWidth: 2, stroke: "var(--card-solid)" }}
-                animationDuration={1100} animationBegin={i * 150} {...chartMotion()} />
-            ))}
-          </AreaChart>
-        </ResponsiveContainer>
-      </div>
-    </div>
-  );
-}
 
 // ---------------------------------------------------------------- Activity heatmap
 

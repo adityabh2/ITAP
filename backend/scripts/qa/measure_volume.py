@@ -7,15 +7,19 @@ time of each request and never the behaviour of many people at once. For that, u
 Requests run in this process (no network, no nginx), so real users see more than these figures."""
 import argparse
 import logging
+import os
 import statistics
 import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 
+from cryptography.fernet import Fernet
 from fastapi.testclient import TestClient
 from sqlalchemy import func, select
 
-from app.core import clock
+os.environ.setdefault("ENCRYPTION_KEY", Fernet.generate_key().decode())  # the application will not start without one
+
+from app.core import clock  # noqa: E402
 from app.core.rate_limit import auth_limiter
 from app.core.security import create_access_token
 from app.database.base import Base

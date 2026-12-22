@@ -13,8 +13,6 @@ export const splitLines = (s: string) => s.split("\n").map((x) => x.trim()).filt
 export const num = (v?: number | null, digits = 0) =>
   v === null || v === undefined || Number.isNaN(v) ? "—" : digits ? v.toFixed(digits) : String(v);
 
-export const USER_STATUSES = ["active", "invited", "pending_verification", "pending_approval", "inactive", "rejected"];
-
 /** Proficiency level names (configured levels first, built-in fallback). */
 export function useLevelNames() {
   const lv = useProficiencyLevels();

@@ -11,6 +11,7 @@ import { Badge, Button, Card, Checkbox, ErrorBox } from "@/components/ui";
 import { post } from "@/services/api-client";
 import { cn } from "@/utils";
 import { detectorCapability, stopStream } from "@/features/proctoring/proctor";
+import { useExamHome } from "./useExamHome";
 
 /** RMS level (0..1, scaled) above which the microphone counts as picking up real input. */
 export const MIC_THRESHOLD = 0.08;
@@ -106,6 +107,7 @@ export function DeviceCheck({ instanceId, name, recordingEnabled, retentionDays,
   instanceId: number; name: string; recordingEnabled: boolean; retentionDays: number; resuming: boolean; error: unknown;
   onReady: (s: MediaStream, attestation: { consent_given: boolean; camera_ok: boolean; microphone_ok: boolean; recording_consent: boolean }) => Promise<void>;
 }) {
+  const { home } = useExamHome();
   const videoRef = useRef<HTMLVideoElement>(null);
   const [stream, setStream] = useState<MediaStream | null>(null);
   const [unsupported] = useState(browserSupport);
@@ -234,7 +236,7 @@ export function DeviceCheck({ instanceId, name, recordingEnabled, retentionDays,
           </div>
         </div>
         <div className="flex items-center justify-between border-t border-slate-100 bg-slate-50/50 px-6 py-3">
-          <Button variant="ghost" asChild><Link to="/my/exams">Cancel</Link></Button>
+          <Button variant="ghost" asChild><Link to={home}>Cancel</Link></Button>
           <Button disabled={!ready} loading={busy} onClick={async () => {
             setBusy(true);
             setErr(null);

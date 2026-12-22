@@ -89,10 +89,6 @@ export function useTemplateList(params: { scope?: string; category?: string; q?:
   });
 }
 
-export function useTemplate(key: string | null | undefined) {
-  return useQuery({ queryKey: [...templatesKey, "one", key], enabled: !!key, queryFn: () => get<Template>(`/assessment-templates/${key}`) });
-}
-
 export function usePool(skillIds: number[], qtypes: QType[], enabled = true) {
   const s = skillIds.join(","), t = qtypes.join(",");
   return useQuery({
