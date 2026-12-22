@@ -230,7 +230,7 @@ export function AdvancedSettings({ cfg, set, defaultOpen = false }: { cfg: Cfg; 
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
           <Row label="Randomise question order"><Switch label="Randomise question order" checked={cfg.shuffle_questions} onChange={(v) => set({ shuffle_questions: v })} /></Row>
           <Row label="Randomise answer options"><Switch label="Randomise answer options" checked={cfg.shuffle_options} onChange={(v) => set({ shuffle_options: v })} /></Row>
-          <Row label="Different paper per person" hint="Zero overlap; needs a larger pool"><Switch label="Different paper per person" checked={cfg.unique_papers} onChange={(v) => set({ unique_papers: v })} /></Row>
+          <Row label="Never share a question between people" hint="Strict; needs a much larger pool. Off: people may share some, nobody gets one twice"><Switch label="Never share a question between people" checked={cfg.unique_papers} onChange={(v) => set({ unique_papers: v })} /></Row>
           <Field label="Navigation and answer review">
             <Select value={cfg.navigation} onChange={(e) => set({ navigation: e.target.value as Cfg["navigation"] })}>
               <option value="free">Move freely and review answers</option>

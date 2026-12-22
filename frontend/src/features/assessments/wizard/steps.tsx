@@ -460,8 +460,8 @@ export function AllocationStep({ d, set, setS, validation, validating, onValidat
     <div className="space-y-4">
       <Section title="Paper mode">
         <ChoiceGroup label="Paper mode" className="grid grid-cols-1 gap-3 md:grid-cols-2">
-          <ChoiceCard selected={!unique} onClick={() => setS({ paper_mode: "shared" })} title="Shared paper">Everyone draws from the same questions; two people may see the same question.</ChoiceCard>
-          <ChoiceCard selected={unique} onClick={() => { setS({ paper_mode: "unique" }); if (d.question_mode !== "blueprint") set({ question_mode: "blueprint" }); }} title="Unique papers (zero overlap)">
+          <ChoiceCard selected={!unique} onClick={() => setS({ paper_mode: "shared" })} title="Questions may be shared (default)">Everyone draws from the same questions; two people may see the same question.</ChoiceCard>
+          <ChoiceCard selected={unique} onClick={() => { setS({ paper_mode: "unique" }); if (d.question_mode !== "blueprint") set({ question_mode: "blueprint" }); }} title="Strict: no shared questions">
             Each person in a session gets questions nobody else sees. Needs a blueprint and a large enough pool; papers are allocated automatically.
           </ChoiceCard>
         </ChoiceGroup>

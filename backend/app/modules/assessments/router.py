@@ -1,7 +1,7 @@
 """Assessments, schedules and sessions (instances). Services commit."""
 from datetime import datetime
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Response
 from sqlalchemy.orm import Session
 
 from ...api.dependencies import CurrentUser, get_db, require
@@ -301,6 +301,14 @@ def list_assignments(iid: int, q: str | None = None, status: str | None = None, 
                      db: Session = Depends(get_db)):
     """Assigned employees with their attempts and results (scoped). `sort`: employee | status | percentage."""
     return service.list_assignments(db, cu, iid, q, status, department_id, sort, page, page_size, designation_id)
+
+
+@router.get("/instances/{iid}/export")
+def export_session(iid: int, cu: CurrentUser = Depends(require("assessments.manage", "assessments.results")), db: Session = Depends(get_db)):
+    """Everyone assigned to one session as CSV: status, e-mail, attempts and scores (scoped like the page)."""
+    from ..reports.centre import to_csv
+    return Response(to_csv(*service.export_rows(db, cu, iid)), media_type="text/csv; charset=utf-8",
+                    headers={"Content-Disposition": f'attachment; filename="talvo-examination-{iid}.csv"'})
 
 
 @router.post("/instances/{iid}/retry-emails")

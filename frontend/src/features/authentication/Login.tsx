@@ -1,11 +1,12 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { z } from "zod";
 import { Eye, EyeOff } from "lucide-react";
 import { Button, ErrorBox, Field, Input } from "@/components/ui";
 import { useAuth } from "@/contexts/AuthContext";
+import { forgetCandidate } from "@/features/recruitment/candidateFlag";
 import AuthShell from "@/features/authentication/AuthShell";
 
 const schema = z.object({
@@ -20,11 +21,12 @@ export default function Login() {
   const [error, setError] = useState<unknown>(null);
   const [show, setShow] = useState(false);
   const { register, handleSubmit, formState } = useForm<z.infer<typeof schema>>({ resolver: zodResolver(schema) });
+  useEffect(forgetCandidate, []);
   if (me) return <Navigate to={loc.state?.from ?? "/"} replace />;
 
   return (
     <AuthShell title="Welcome back" subtitle="Sign in with your work e-mail and password."
-      footer={<>New here? <Link className="font-medium text-accent-700 hover:underline" to="/register">Create an account</Link></>}>
+      footer={<>New here? <Link className="font-medium text-accent-700 hover:underline" to="/register">Create an account</Link> · <Link className="font-medium text-accent-700 hover:underline" to="/candidate/login">Candidate sign-in</Link></>}>
       <form className="space-y-4" onSubmit={handleSubmit(async (v) => {
         setError(null);
         try {

@@ -83,3 +83,6 @@ function tzOffsetMs(utcMs: number) {
   const g = (t: string) => Number(parts.find((p) => p.type === t)?.value);
   return Date.UTC(g("year"), g("month") - 1, g("day"), g("hour"), g("minute"), g("second")) - utcMs;
 }
+
+/** One id per create attempt: sending the same one twice (a double click, a retry) never creates a second item. */
+export const newRequestKey = () => globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;

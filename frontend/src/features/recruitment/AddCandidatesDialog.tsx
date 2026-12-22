@@ -4,7 +4,8 @@ import { Button, Dialog, Textarea } from "@/components/ui";
 import { post } from "@/services/api-client";
 import { useAction } from "@/hooks/useApi";
 import { InlineError } from "@/components/shared/organization";
-import { parseCandidates, RECRUITMENT_KEYS as INV, type Job } from "./model";
+import { downloadCsv } from "@/components/dashboard/csv";
+import { CSV_TEMPLATE, parseCandidates, RECRUITMENT_KEYS as INV, type Job } from "./model";
 
 export function AddCandidatesDialog({ job, onClose }: { job: Job | null; onClose: () => void }) {
   const [text, setText] = useState("");
@@ -26,6 +27,7 @@ export function AddCandidatesDialog({ job, onClose }: { job: Job | null; onClose
               if (file.size > 1_000_000) return setFileErr("That file is larger than 1 MB. Split it and import it in parts.");
               setFileErr(null); setText(await file.text()); }} />
         </label>
+        <Button size="sm" variant="ghost" onClick={() => downloadCsv("candidates-template", CSV_TEMPLATE)}>Download a template</Button>
         <span>or type / paste below. Columns: name, e-mail, phone (optional).</span>
       </div>
       {fileErr && <InlineError error={fileErr} />}
@@ -38,8 +40,13 @@ export function AddCandidatesDialog({ job, onClose }: { job: Job | null; onClose
         </div>
       )}
       <p className="mt-2 text-xs text-slate-500">{parsed.rows.length} {parsed.rows.length === 1 ? "person" : "people"} ready to add.
-        {parsed.rows.length > 500 && <span className="text-red-600"> At most 500 at a time: import the rest in a second go.</span>}
-        {parsed.bad.length > 0 && <span className="text-amber-700"> {parsed.bad.length} {parsed.bad.length === 1 ? "line has" : "lines have"} no e-mail address and will be skipped: {parsed.bad.slice(0, 3).join(" · ")}</span>}</p>
+        {parsed.rows.length > 500 && <span className="text-red-600"> At most 500 at a time: import the rest in a second go.</span>}</p>
+      {parsed.bad.length > 0 && (
+        <div className="mt-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900" role="status">
+          <p className="font-medium">{parsed.bad.length} {parsed.bad.length === 1 ? "line" : "lines"} will not be added:</p>
+          <ul className="mt-1 max-h-32 space-y-0.5 overflow-y-auto">{parsed.bad.map((b) => <li key={b.line}>Line {b.line}: {b.reason} <span className="text-amber-700">({b.text})</span></li>)}</ul>
+        </div>
+      )}
       <InlineError error={save.error} />
     </Dialog>
   );

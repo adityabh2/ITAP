@@ -83,7 +83,7 @@ export async function api<T = any>(path: string, opts: Opts = {}): Promise<T> {
     }
     // A 401 means the sign-in is gone — except "session_expired", which only means the exam session went idle and
     // the exam screen resumes it; signing the employee out there would lose their place.
-    if (res.status === 401 && auth.token && !path.startsWith("/auth/login") && code !== "session_expired") {
+    if (res.status === 401 && auth.token && !path.startsWith("/auth/login") && !path.startsWith("/auth/candidate-login") && code !== "session_expired") {
       auth.set(null);
       window.dispatchEvent(new Event("itap:logout"));
     }

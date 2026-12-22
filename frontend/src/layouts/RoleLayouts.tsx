@@ -6,17 +6,28 @@
  * The backend still checks every permission; this only shapes the navigation.
  */
 import type { ReactNode } from "react";
-import { MANAGE, MY, REVIEW_PATHS, layoutKindFor, type LayoutKind } from "@/app/navigation";
+import { useEffect } from "react";
+import { useLocation } from "react-router-dom";
+import { MANAGE, MY, REVIEW_PATHS, layoutKindFor, workspaceAt, workspaceHome, workspaceNav, workspacesFor, type LayoutKind, type Workspace } from "@/app/navigation";
 import { useAuth } from "@/contexts/AuthContext";
 import AppShell, { type NavGroup } from "./AppShell";
 
 const workspace = MY;
+const LAST = "itap.workspace";
+const lastWorkspace = (): Workspace | null => { try { const v = sessionStorage.getItem(LAST); return v === "recruitment" || v === "employees" ? v : null; } catch { return null; } };
 
 export function AdminLayout({ children }: { children?: ReactNode }) {
-  // The review desk is the reviewers' home; admins and managers get the same queues on their dashboard.
-  // One list; an administrator's own exams and results fold into the "Me" group at the bottom.
-  const groups: NavGroup[] = [{ items: MANAGE.filter((e) => !e.reviewerOnly) }];
-  return <AppShell groups={groups} mySpace>{children}</AppShell>;
+  // Two workspaces over the same application: Employees and Recruitment. The address decides which one is shown;
+  // pages that belong to both keep the one last used. People with only one of them see no switcher.
+  const { can } = useAuth();
+  const { pathname } = useLocation();
+  const available = workspacesFor(can);
+  const ws = workspaceAt(pathname, available, lastWorkspace());
+  useEffect(() => { try { sessionStorage.setItem(LAST, ws); } catch { /* storage unavailable: starts at Employees */ } }, [ws]);
+  const { main, secondary } = workspaceNav(ws);
+  const groups: NavGroup[] = [{ items: main }, { title: "More", items: secondary }];
+  const switcher = available.length > 1 ? { current: ws, options: available.map((id) => ({ id, to: workspaceHome(id, can) })) } : undefined;
+  return <AppShell groups={groups} switcher={switcher} mySpace>{children}</AppShell>;
 }
 
 export function ReviewerLayout({ children }: { children?: ReactNode }) {

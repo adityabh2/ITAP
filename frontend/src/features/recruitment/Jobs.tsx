@@ -30,7 +30,7 @@ export default function Jobs() {
   const jobs = (q.data ?? []).filter((j) => !search.trim() || j.title.toLowerCase().includes(search.trim().toLowerCase()));
   return (
     <div>
-      <PageHeader title="Job openings" description="Create a vacancy, choose the skills it needs and add the people who applied."
+      <PageHeader title="Jobs" description="Create a vacancy, choose the skills it needs and add the people who applied."
         actions={manage && <Button onClick={() => setEditing("new")}><Plus className="h-4 w-4" /> New job opening</Button>} />
       <div className="mb-4 grid grid-cols-1 gap-2 sm:grid-cols-4">
         <Input className="sm:col-span-3" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search job titles" aria-label="Search jobs" />
@@ -47,7 +47,7 @@ export default function Jobs() {
             <Card key={j.id} className="p-5">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="min-w-0">
-                  <h2 className="truncate font-display text-base font-semibold text-slate-900">{j.title}</h2>
+                  <h2 className="truncate font-display text-base font-semibold text-slate-900"><Link to={`/admin/recruitment/jobs/${j.id}`} className="hover:text-accent-700">{j.title}</Link></h2>
                   <p className="mt-0.5 text-xs text-slate-500">{[j.department, j.designation, j.location, j.employment_type].filter(Boolean).join(" · ") || "No department set"}</p>
                 </div>
                 <Badge tone={j.status === "open" ? "green" : j.status === "draft" ? "amber" : "slate"}>{j.status === "open" ? "Open" : j.status === "draft" ? "Draft" : "Closed"}</Badge>

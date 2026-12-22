@@ -72,12 +72,12 @@ export default function Hub({ entry }: { entry: NavEntry }) {
       <header className="mb-6">
         <div className="flex flex-wrap items-end gap-3">
           <div className="min-w-0 flex-1">
-            <h1 className="font-display text-[22px] font-semibold tracking-tight text-slate-900">{entry.label}</h1>
-            {entry.description && <p className="mt-1 max-w-3xl text-sm text-slate-500">{entry.description}</p>}
+            <h1 className="font-display text-[22px] font-semibold tracking-tight text-slate-900">{entry.workspace ? current.label : entry.label}</h1>
+            {entry.description && !entry.workspace && <p className="mt-1 max-w-3xl text-sm text-slate-500">{entry.description}</p>}
           </div>
           {action && <Button asChild><Link to={action.to}><Plus className="h-4 w-4" /> {action.label}</Link></Button>}
         </div>
-        {tabs.length > 1 && <HubTabs entry={entry} tabs={tabs} current={current.key} />}
+        {tabs.length > 1 && !entry.workspace && <HubTabs entry={entry} tabs={tabs} current={current.key} />}
       </header>
       <HubContext.Provider value={{ inHub: true }}>
         <div key={current.key} className="animate-page-in">

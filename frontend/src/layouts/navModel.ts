@@ -1,4 +1,4 @@
-/** Sidebar model (design 2026-12-08 §1): one list, no workspace switch, no section headings. Administrators' own
+/** Sidebar model: the list of the current workspace (see workspaceNav in app/navigation). Administrators' own
  * pages fold into a single "Me" group at the bottom that is open only while one of those pages is shown. */
 type Entry = { to: string; hidden?: boolean };
 

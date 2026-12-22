@@ -8,7 +8,7 @@ import re
 from datetime import datetime, timedelta
 
 from fastapi import HTTPException
-from sqlalchemy import func, select
+from sqlalchemy import func, select, or_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -205,10 +205,14 @@ def process_email_queue(db: Session, limit: int = 50) -> int:
     return len(jobs)
 
 
-def instance_emails(db: Session, instance_id: int) -> list[EmailNotificationJob]:
-    """Every message about one session (keys email:<kind>:<instance>:<user>…)."""
-    rows_ = db.scalars(select(EmailNotificationJob).where(EmailNotificationJob.dedupe_key.like(f"email:%:{instance_id}:%")))
-    return [j for j in rows_ if j.dedupe_key.split(":")[2] == str(instance_id)]
+# Messages about one session carry the key email:<kind>:<instance>:<user>…; other kinds hold other ids there.
+INSTANCE_MAILS = ("assign", "candidate", "remind", "nudge", "resched", "cancel")
+
+
+def instance_emails(db: Session, instance_id: int, kinds: tuple[str, ...] = INSTANCE_MAILS) -> list[EmailNotificationJob]:
+    """Every message about one session, oldest first."""
+    return list(db.scalars(select(EmailNotificationJob).where(or_(
+        *[EmailNotificationJob.dedupe_key.like(f"email:{k}:{instance_id}:%") for k in kinds])).order_by(EmailNotificationJob.id)))
 
 
 # --------------------------------------------------------------------------- the user's notification inbox

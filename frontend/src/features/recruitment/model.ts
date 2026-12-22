@@ -1,14 +1,43 @@
 /** Recruitment types and the small pure helpers the screens share. */
 /** Every recruitment screen reads under this key, so one change refreshes them all. */
 export const RECRUITMENT_KEYS = [["recruitment"]];
-export const STAGES = ["applied", "invited", "assessment_pending", "in_progress", "submitted", "evaluated", "shortlisted", "rejected", "interview", "hired", "closed"] as const;
+export const STAGES = ["applied", "invited", "assessment_pending", "in_progress", "submitted", "evaluated", "shortlisted", "rejected", "interview", "hired", "withdrawn", "closed"] as const;
 export const STAGE_LABELS: Record<string, string> = {
   applied: "Applied", invited: "Invited", assessment_pending: "Assessment pending", in_progress: "Assessment in progress",
   submitted: "Submitted", evaluated: "Evaluated", shortlisted: "Shortlisted", rejected: "Rejected", interview: "Interview",
-  hired: "Hired", closed: "Closed",
+  hired: "Hired", withdrawn: "Withdrawn", closed: "Closed",
+};
+/** The pipeline board: neighbouring exam stages share a column. Every stage is in exactly one. */
+export const PIPELINE = [
+  { label: "Applied", stages: ["applied"] }, { label: "Invited", stages: ["invited", "assessment_pending"] },
+  { label: "In progress", stages: ["in_progress"] }, { label: "Submitted", stages: ["submitted"] }, { label: "Evaluated", stages: ["evaluated"] },
+  { label: "Shortlisted", stages: ["shortlisted"] }, { label: "Interview", stages: ["interview"] }, { label: "Hired", stages: ["hired"] },
+  { label: "Left", stages: ["rejected", "withdrawn", "closed"] },
+] as const;
+export function pipelineCounts(jobs: { stages: Record<string, number> }[]): Record<string, number> {
+  return Object.fromEntries(PIPELINE.map((c) => [c.label, jobs.reduce((n, j) => n + c.stages.reduce((m, s) => m + (j.stages[s] ?? 0), 0), 0)]));
+}
+
+/** How a candidate's sign-in details travelled. "Sent" means the mail server accepted the message, not that it was read. */
+export const ACCESS_LABELS: Record<string, string> = {
+  queued: "Queued", retrying: "Retrying", sent: "Sent", resent: "Sent again", failed: "Failed", cancelled: "Cancelled",
+  revoked: "Access ended", not_set_up: "Not e-mailed",
+};
+export const accessTone = (s: string): "green" | "red" | "amber" | "slate" | "blue" =>
+  s === "sent" || s === "resent" ? "green" : s === "failed" ? "red" : s === "queued" ? "blue" : s === "retrying" || s === "not_set_up" ? "amber" : "slate";
+export const PROGRESS_LABELS: Record<string, string> = {
+  pending: "Not started", in_progress: "In progress", submitted: "Submitted", evaluated: "Evaluated", missed: "Missed",
+};
+export type Credential = {
+  application_id: number; candidate: string; email: string; username: string; password: string; login_url: string; closes_at: string; emailed: boolean;
+};
+export const credentialText = (c: Credential) => `Sign in: ${c.login_url}\nUsername: ${c.username}\nPassword: ${c.password}`;
+export type RecruitmentExam = {
+  instance_id: number; name: string; job_id: number; job: string; opens_at: string; closes_at: string; mode: string; duration_minutes: number | null;
+  state: "open" | "upcoming" | "closed"; candidates: number; progress: Record<string, number>; access: Record<string, number>; average: number | null;
 };
 export const stageTone = (s: string): "green" | "red" | "amber" | "slate" | "blue" =>
-  s === "hired" || s === "shortlisted" ? "green" : s === "rejected" ? "red" : s === "closed" ? "slate" : s === "interview" || s === "evaluated" ? "blue" : "amber";
+  s === "hired" || s === "shortlisted" ? "green" : s === "rejected" ? "red" : s === "closed" || s === "withdrawn" ? "slate" : s === "interview" || s === "evaluated" ? "blue" : "amber";
 
 export type JobSkill = { skill_id: number; skill: string; importance: "required" | "preferred"; weight: number };
 export type Job = {
@@ -21,7 +50,7 @@ export type Job = {
 export type Application = {
   id: number; candidate_id: number; candidate: string; email: string; phone: string | null; experience: string | null;
   job_id: number; job: string; stage: string; next_stages: string[]; applied_at: string | null;
-  has_assessment: boolean; assessment_status: string | null;
+  has_assessment: boolean; assessment_status: string | null; instance_id: number | null; access_status: string | null;
 };
 export type SkillScore = { skill: string; percent: number | null };
 export type Result = {
@@ -29,11 +58,14 @@ export type Result = {
 };
 export type JobResults = {
   job: string;
-  candidates: { application_id: number; candidate: string; email: string; stage: string; percentage: number | null; skills: SkillScore[] }[];
+  candidates: { application_id: number; candidate: string; email: string; stage: string; next_stages: string[]; percentage: number | null; skills: SkillScore[];
+    reviews: { reviewer: string | null; recommendation: string | null; comment: string | null }[] }[];
 };
 export type CreatedAssessment = {
   assessment_id: number; instance_id: number; candidates: number; questions: number;
   skipped: { candidate: string; reason: string }[]; blueprint: { skill: string; count: number }[];
+  /** Only when nothing could be e-mailed; shown once. */
+  credentials?: Credential[];
 };
 export type ApplicationDetail = Application & {
   result: Result | null;
@@ -47,24 +79,47 @@ export type Dashboard = {
 
 /**
  * Candidates typed or pasted one per line: "Name, email" or "Name, email, phone" (a header line is skipped).
- * Returns the rows that can be sent and the lines that could not be read.
+ * Returns the rows that can be sent and, for each line that cannot, its number and what is wrong with it.
  */
-export function parseCandidates(text: string): { rows: { full_name: string; email: string; phone?: string }[]; bad: string[] } {
+export type RowProblem = { line: number; text: string; reason: string };
+export const CSV_TEMPLATE = [{ Name: "Asha Rao", "E-mail": "asha@example.org", Phone: "555-0101" }];
+export function parseCandidates(text: string): { rows: { full_name: string; email: string; phone?: string }[]; bad: RowProblem[] } {
   const rows: { full_name: string; email: string; phone?: string }[] = [];
-  const bad: string[] = [];
+  const bad: RowProblem[] = [];
   const seen = new Set<string>();
-  for (const raw of text.split(/\r?\n/)) {
-    const line = raw.trim();
+  for (const [i, raw] of text.split(/\r?\n/).entries()) {
+    const line = raw.replace(/^\uFEFF/, "").trim();
     if (!line) continue;
-    const parts = line.split(/[,;\t]/).map((x) => x.trim()).filter(Boolean);
+    const parts = splitCells(line).filter(Boolean);
     const email = parts.find((x) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x));
-    if (!email) { if (!/e-?mail/i.test(line)) bad.push(line); continue; }
+    if (!email) {
+      if (!/e-?mail/i.test(line)) bad.push({ line: i + 1, text: line, reason: line.includes("@") ? "The e-mail address is not valid" : "No e-mail address" });
+      continue;
+    }
     const rest = parts.filter((x) => x !== email);
     const name = rest[0] || email.split("@")[0];
     const key = email.toLowerCase();
-    if (seen.has(key)) continue;
+    if (seen.has(key)) { bad.push({ line: i + 1, text: line, reason: "Same e-mail as an earlier line" }); continue; }
     seen.add(key);
     rows.push({ full_name: name, email, ...(rest[1] ? { phone: rest[1] } : {}) });
   }
   return { rows, bad };
+}
+
+/** One line of a CSV file (or of rows pasted from a spreadsheet): quoted cells may contain the separator. */
+function splitCells(line: string): string[] {
+  const out: string[] = [];
+  let cell = "", quoted = false;
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i];
+    if (quoted) {
+      if (c === '"' && line[i + 1] === '"') { cell += '"'; i++; }
+      else if (c === '"') quoted = false;
+      else cell += c;
+    } else if (c === '"' && !cell.trim()) { quoted = true; cell = ""; }
+    else if (c === "," || c === ";" || c === "\t") { out.push(cell.trim()); cell = ""; }
+    else cell += c;
+  }
+  out.push(cell.trim());
+  return out;
 }

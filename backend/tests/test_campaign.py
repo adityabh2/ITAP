@@ -337,3 +337,24 @@ def test_the_same_request_sent_twice_creates_one_examination(f, admin, db, compa
     f.api("POST", "/assessments/quick-create", admin, 201, json={**bad, "question_count": 3})
     f.api("POST", "/assessments/quick-create", admin, 201, json={**body, "request_key": "another"})
     assert db.scalar(select(func.count()).select_from(Assessment)) == 3
+
+
+def test_the_monitoring_page_counts_mails_and_exports_everyone(f, admin, db, company):
+    """Counts of queued, sent and failed messages, and a CSV with one line per person and the state of their mail."""
+    from app.models import EmailNotificationJob
+    c = company
+    out = f.api("POST", "/assessments/quick-create", admin, 201, json={
+        "template": "quick_check", "name": "=Export check", "skill_ids": [c["skills"]["AWS"].id], "question_count": 2, "duration_minutes": 20, "publish_mode": "now",
+        "user_ids": [c["eng"].id, c["qa"].id]}).json()
+    iid = out["instances"][0]["id"] if out.get("instances") else out["instance_id"]
+    jobs = [j for j in db.scalars(select(EmailNotificationJob)).all() if j.dedupe_key and j.dedupe_key.split(":")[2:3] == [str(iid)]]
+    assert len(jobs) == 2
+    jobs[0].status = "failed"
+    db.commit()
+    assert f.api("GET", f"/instances/{iid}", admin, 200).json()["emails"] == {"failed": 1, "queued": 1}
+    r = f.api("GET", f"/instances/{iid}/export", admin, 200)
+    assert r.headers["content-type"].startswith("text/csv") and "attachment" in r.headers["content-disposition"]
+    lines = r.text.strip().splitlines()
+    assert "E-mail" in lines[2] and len(lines) == 5
+    assert sorted(x.split(",")[4] for x in lines[3:]) == ["failed", "queued"]
+    f.api("GET", f"/instances/{iid}/export", c["eng"], 403)

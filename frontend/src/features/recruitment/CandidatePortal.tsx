@@ -1,18 +1,56 @@
 /**
- * The external candidate's side. CandidateAccess opens a personal assessment link and starts a restricted session;
+ * The external candidate's side. CandidateLogin takes the username and password issued for one examination;
+ * CandidateAccess still opens the personal links sent before there were usernames. Both start a restricted session.
  * CandidateHome shows the job, the assessment and whether it is done. A candidate never sees scores here, other
  * applicants, or any employee page: the server refuses everything except their own examination.
  */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { CalendarClock, CheckCircle2, LogOut, PlayCircle } from "lucide-react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { Badge, Button, Card, ErrorBox, Loading } from "@/components/ui";
+import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
+import { Badge, Button, Card, ErrorBox, Field, Input, Loading } from "@/components/ui";
 import { auth, get, post } from "@/services/api-client";
 import { useAuth } from "@/contexts/AuthContext";
 import AuthShell from "@/features/authentication/AuthShell";
+import { rememberCandidate } from "./candidateFlag";
 import { Logo } from "@/components/shared/Logo";
 import { fmtDateTime } from "@/utils";
+
+export function CandidateLogin() {
+  const nav = useNavigate();
+  const { me, refresh } = useAuth();
+  const [f, setF] = useState({ username: "", password: "" });
+  const [show, setShow] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+  if (me) return <Navigate to={me.roles.includes("candidate") ? "/candidate" : "/"} replace />;
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    setBusy(true); setError(null);
+    try {
+      const r = await post<{ access_token: string }>("/auth/candidate-login", { username: f.username.trim(), password: f.password.trim() });
+      auth.set(r.access_token);
+      rememberCandidate();
+      await refresh();
+      nav("/candidate", { replace: true });
+    } catch (err) { setError(err); } finally { setBusy(false); }
+  };
+  return (
+    <AuthShell title="Your assessment" subtitle="Sign in with the username and password from your invitation."
+      footer={<>Work here? <Link className="font-medium text-accent-700 hover:underline" to="/login">Employee sign-in</Link></>}>
+      <form className="space-y-4" onSubmit={submit}>
+        <ErrorBox error={error} />
+        <Field label="Username"><Input autoComplete="username" autoCapitalize="characters" spellCheck={false} autoFocus required placeholder="TV-CND-XXXXXXXX"
+          value={f.username} onChange={(e) => setF({ ...f, username: e.target.value })} /></Field>
+        <Field label="Password"><Input type={show ? "text" : "password"} autoComplete="current-password" required
+          value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} /></Field>
+        <label className="flex cursor-pointer items-center gap-2 text-sm text-slate-600"><input type="checkbox" className="h-4 w-4 accent-[var(--brand)]" checked={show} onChange={(e) => setShow(e.target.checked)} /> Show password</label>
+        <Button type="submit" size="lg" className="w-full" loading={busy} disabled={!f.username.trim() || !f.password.trim()}>Sign in</Button>
+        <p className="text-xs text-slate-500">If you received more than one invitation, use the newest. Lost your details? Ask the recruiter for new ones; an assessment you already started is kept.</p>
+      </form>
+    </AuthShell>
+  );
+}
 
 export function CandidateAccess() {
   const [params] = useSearchParams();
@@ -29,6 +67,7 @@ export function CandidateAccess() {
         if (!token) throw new Error("This link is incomplete. Open the link from your invitation again.");
         const r = await post<{ access_token: string }>("/auth/candidate-access", { token });
         auth.set(r.access_token);
+        rememberCandidate();
         await refresh();
         nav("/candidate", { replace: true });
       } catch (e) { setError(e); }
@@ -88,12 +127,12 @@ export default function CandidateHome() {
                   <div className="mt-4">
                     {done ? <p className="flex items-center gap-2 text-sm text-emerald-700"><CheckCircle2 className="h-4 w-4" /> Your assessment was received. The recruitment team will contact you.</p>
                       : ready && a.instance_id ? <Button asChild><Link to={`/exam/${a.instance_id}`}><PlayCircle className="h-4 w-4" /> {a.status === "In progress" ? "Continue the assessment" : "Start the assessment"}</Link></Button>
-                      : <p className="text-sm text-slate-500">{a.status === "Not open yet" ? "You can start when the assessment opens. Keep this page or your link." : a.status === "Closed" ? "This assessment has closed." : "Your assessment has not been set up yet."}</p>}
+                      : <p className="text-sm text-slate-500">{a.status === "Not open yet" ? "You can start when the assessment opens. Keep your sign-in details." : a.status === "Closed" ? "This assessment has closed." : "Your assessment has not been set up yet."}</p>}
                   </div>
                 </Card>
               );
             })}
-            <p className="text-xs text-slate-500">The timer is kept by the server and your answers are saved as you go. If your connection drops, open your link again to continue.</p>
+            <p className="text-xs text-slate-500">The timer is kept by the server and your answers are saved as you go. If your connection drops, sign in again to continue.</p>
           </>
         )}
       </main>

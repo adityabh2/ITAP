@@ -7,7 +7,7 @@ import {
   Badge, Button, Card, CardHeader, ConfirmButton, DataPagination, Dialog, EmptyState, ErrorBox, Field, Input, KeyValue, Loading, PageHeader, StatCard, StatGrid,
   Select, StatusBadge, TBody, Td, Textarea, Th, THead, Table,
 } from "@/components/ui";
-import { get, post, qs } from "@/services/api-client";
+import { download, get, post, qs } from "@/services/api-client";
 import { useAuth } from "@/contexts/AuthContext";
 import { useAction, useDepartments, useDesignations, useEmployeeOptions } from "@/hooks/useApi";
 import { fmtDateTime, getOrgTimezone, localInputToIso, pct, titleCase } from "@/utils";
@@ -65,6 +65,9 @@ export default function InstanceDetail() {
       : r.already_reminded ? "Everyone was already reminded in the last hour" : "Nobody is waiting to sit this examination",
     invalidate: [["notifications"]],
   });
+  const retryMails = useAction(() => post<{ retried: number }>(`/instances/${id}/retry-emails`), {
+    success: (r: { retried: number }) => (r.retried ? `Sending ${r.retried} again` : "No failed e-mails to send again"), invalidate: [["instance", id]] });
+  const exporting = useAction(() => download(`/instances/${id}/export`, `talvo-examination-${id}.csv`), { success: "Downloaded" });
   const assign = useAction((ids: number[]) => post(`/instances/${id}/assign`, { user_ids: ids }), {
     success: (r: any) => `${r.assigned} employee(s) added`, invalidate: inv, onSuccess: () => { setAddOpen(false); setAddIds([]); },
   });
@@ -179,6 +182,10 @@ export default function InstanceDetail() {
             ["Duration", `${i.duration_minutes} min (deadline = start + duration, or window close if earlier)`],
             ["Mode", i.mode === "proctored" ? "Proctored — camera, microphone and consent required" : "Normal — no camera or microphone"],
             ["Result publication", policy ? titleCase(policy) : "—"],
+            ["E-mails", <span key="m" className="inline-flex flex-wrap items-center gap-2">
+              {Object.keys(i.emails ?? {}).length ? ["sent", "queued", "failed", "cancelled"].filter((k) => i.emails[k]).map((k) => <Badge key={k} tone={k === "sent" ? "green" : k === "failed" ? "red" : "slate"}>{i.emails[k]} {k}</Badge>) : "None"}
+              {canManage && !!i.emails?.failed && <Button size="sm" variant="secondary" loading={retryMails.isPending} onClick={() => retryMails.mutate(undefined)}>Retry failed e-mails</Button>}
+            </span>],
             ["Results released", i.results_released_at ? fmtDateTime(i.results_released_at) : policy === "manual" ? "Not yet — release manually" : "—"],
           ]} />
           <div className="mt-4"><ServerClockNote /></div>
@@ -186,7 +193,7 @@ export default function InstanceDetail() {
       </Card>
 
       <Card>
-        <CardHeader title="Assignees and attempts" description="Retakes always create a new attempt; earlier attempts and their results are never modified." />
+        <CardHeader title="Assignees and attempts" actions={<Button size="sm" variant="secondary" loading={exporting.isPending} onClick={() => exporting.mutate(undefined)}>Export CSV</Button>} description="Retakes always create a new attempt; earlier attempts and their results are never modified." />
         <div className="grid grid-cols-1 gap-2 border-b border-slate-100 p-3 md:grid-cols-5">
           <Input className="md:col-span-2" value={find.q} onChange={(e) => setFilter({ q: e.target.value })} placeholder="Search a person" aria-label="Search candidates" />
           <Select value={find.status} onChange={(e) => setFilter({ status: e.target.value })} aria-label="Status">

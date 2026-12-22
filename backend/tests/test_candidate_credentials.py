@@ -174,3 +174,38 @@ def test_guessing_passwords_is_slowed_down(f, admin, db, hiring):  # noqa: F811
     c = _assess(f, hiring)["credentials"][0]
     codes = [f.client.post("/api/auth/candidate-login", json={"username": c["username"], "password": f"guess-{i}"}).status_code for i in range(14)]
     assert codes[0] == 401 and codes[-1] == 429
+
+
+def test_recruitment_examinations_are_listed_with_progress_and_mail_status(f, admin, db, hiring, smtp):  # noqa: F811
+    out = _assess(f, hiring)
+    smtp.fail = True
+    mail.process_email_queue(db)
+    clock.set_now(ist(2026, 12, 7, 10, 5))   # it opens a minute after it is created
+    row = f.api("GET", "/recruitment/assessments", hiring["recruiter"], 200).json()
+    assert [(r["instance_id"], r["job"], r["name"], r["candidates"]) for r in row] == [
+        (out["instance_id"], "DevOps Engineer", "DevOps Engineer screening", 3)]
+    assert row[0]["progress"] == {"pending": 3} and row[0]["access"] == {"retrying": 3} and row[0]["state"] == "open"
+    f.api("GET", "/recruitment/assessments", f.user("plain@test.local"), 403)
+    # A hiring manager sees only the jobs they are responsible for.
+    assert f.api("GET", "/recruitment/assessments", f.user("hm2@test.local", roles=("hiring_manager",)), 200).json() == []
+
+
+def test_a_recruiter_cannot_resend_the_mails_of_an_employee_examination(f, admin, db, hiring):  # noqa: F811
+    from app.models import AssessmentInstance
+    iid = _assess(f, hiring)["instance_id"]
+    f.api("POST", f"/instances/{iid}/retry-emails", hiring["recruiter"], 200)
+    for a in _apps(f, hiring):   # the same session, no longer linked to any candidate
+        from app.models import CandidateApplication
+        db.get(CandidateApplication, a["id"]).instance_id = None
+    db.commit()
+    assert db.get(AssessmentInstance, iid) is not None
+    f.api("POST", f"/instances/{iid}/retry-emails", hiring["recruiter"], 403)
+
+
+def test_resending_touches_only_this_examinations_mails(f, admin, db, hiring):  # noqa: F811
+    """Other messages carry other ids in the same place of their key (a monthly review with the same number)."""
+    iid = _assess(f, hiring)["instance_id"]
+    db.add(EmailNotificationJob(dedupe_key=f"email:cycle-open:{iid}:1", template_code="review_opened", to_email="x@test.local",
+                                context={}, send_after=clock.now(), status="failed"))
+    db.commit()
+    assert f.api("POST", f"/instances/{iid}/retry-emails", admin, 200).json() == {"retried": 0}

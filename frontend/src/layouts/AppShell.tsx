@@ -1,12 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
 import { Bell, ChevronRight, LogOut, User, Menu, Moon, PanelLeftClose, PanelLeftOpen, Search, Sun, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
-import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
+import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { get } from "@/services/api-client";
 import { useAuth } from "@/contexts/AuthContext";
 import { useTheme } from "@/hooks/useTheme";
 import { cn, setOrgTimezone } from "@/utils";
-import { entryVisible, MANAGE, MY, visibleTabs, type NavEntry } from "@/app/navigation";
+import { entryVisible, MANAGE, MY, visibleTabs, WORKSPACE_LABELS, type NavEntry, type Workspace } from "@/app/navigation";
 import CommandPalette from "@/components/shared/CommandPalette";
 import { Logo } from "@/components/shared/Logo";
 import ErrorBoundary from "@/components/shared/ErrorBoundary";
@@ -48,12 +48,12 @@ function NavItem({ e, can, compact, path, nested }: { e: NavEntry; can: (...p: s
 
 /** Sidebar navigation: one list, then the admin's own pages under a divider. The active highlight is one element
  * that slides to the current entry. */
-function NavSection({ main, me, can, compact }: { main: NavEntry[]; me: NavEntry[]; can: (...p: string[]) => boolean; compact?: boolean }) {
+function NavSection({ main, more, me, can, compact }: { main: NavEntry[]; more: NavEntry[]; me: NavEntry[]; can: (...p: string[]) => boolean; compact?: boolean }) {
   const loc = useLocation();
   const box = useRef<HTMLDivElement>(null);
   const [ind, setInd] = useState<{ top: number; height: number } | null>(null);
   const [ready, setReady] = useState(false);
-  const sig = [...main, ...me].map((e) => e.to).join("|");
+  const sig = [...main, ...more, ...me].map((e) => e.to).join("|");
 
   useLayoutEffect(() => {
     const measure = () => {
@@ -74,7 +74,10 @@ function NavSection({ main, me, can, compact }: { main: NavEntry[]; me: NavEntry
     if (ind && !ready) { const r = requestAnimationFrame(() => setReady(true)); return () => cancelAnimationFrame(r); }
   }, [ind, ready]);
 
-  if (!main.length && !me.length) return null;
+  // An entry kept under another one shows while that part of the menu is in use, so the menu stays short.
+  const shown = main.filter((e) => !e.under || !main.some((m) => m.to === e.under) || isActive(e, loc.pathname)
+    || main.some((m) => (m.to === e.under || m.under === e.under) && isActive(m, loc.pathname)));
+  if (!main.length && !more.length && !me.length) return null;
   return (
     <div ref={box} className="relative px-3">
       {ind && (
@@ -84,13 +87,18 @@ function NavSection({ main, me, can, compact }: { main: NavEntry[]; me: NavEntry
         </span>
       )}
       <div className="space-y-0.5">
-        {main.map((e) => <NavItem key={e.to} e={e} can={can} compact={compact} path={loc.pathname} />)}
+        {shown.map((e) => <NavItem key={e.to} e={e} can={can} compact={compact} path={loc.pathname} nested={!compact && !!e.under && main.some((m) => m.to === e.under)} />)}
       </div>
+      {more.length > 0 && (
+        <div role="group" aria-label="More" className="mt-3 space-y-0.5 border-t border-white/[.07] pt-3">
+          {more.map((e) => <NavItem key={e.to} e={e} can={can} compact={compact} path={loc.pathname} />)}
+        </div>
+      )}
       {me.length > 0 && (
         <div className="mt-3 border-t border-white/[.07] pt-3">
           {/* The administrator's own pages, listed directly (no "Me" group to open first). */}
           <div role="group" aria-label="Your own pages" className="space-y-0.5">
-            {me.map((e) => <NavItem key={e.to} e={e.to === "/my" ? { ...e, label: "My Dashboard" } : e} can={can} compact={compact} path={loc.pathname} />)}
+            {me.map((e) => <NavItem key={e.to} e={e.to === "/my" ? { ...e, label: "My Home" } : e} can={can} compact={compact} path={loc.pathname} />)}
           </div>
         </div>
       )}
@@ -120,12 +128,28 @@ function Crumbs() {
   );
 }
 
+export type Switcher = { current: Workspace; options: { id: Workspace; to: string }[] };
+
+function WorkspaceSwitcher({ s, compact }: { s: Switcher; compact?: boolean }) {
+  return (
+    <nav aria-label="Workspace" className={cn("mx-3 mb-3 flex gap-1 rounded-lg bg-white/[.05] p-1", compact && "flex-col")}>
+      {s.options.map((o) => (
+        <Tooltip key={o.id} content={WORKSPACE_LABELS[o.id]} side="right" disabled={!compact}>
+          <Link to={o.to} aria-current={s.current === o.id ? "true" : undefined} aria-label={WORKSPACE_LABELS[o.id]}
+            className={cn("flex-1 rounded-md px-2 py-1.5 text-center text-xs font-medium transition-colors duration-150",
+              s.current === o.id ? "bg-white/[.12] text-white" : "text-slate-400 hover:text-slate-100")}>{compact ? WORKSPACE_LABELS[o.id][0] : WORKSPACE_LABELS[o.id]}</Link>
+        </Tooltip>
+      ))}
+    </nav>
+  );
+}
+
 export type NavGroup = { title?: string; items: NavEntry[] };
 
 const iconBtn = "grid h-9 w-9 place-items-center rounded-md text-slate-500 transition-colors duration-150 hover:bg-slate-100 hover:text-slate-900";
 
 /** Shared application chrome. The role layouts decide which navigation groups it shows. */
-export default function AppShell({ groups, mySpace, children }: { groups: NavGroup[]; mySpace?: boolean; children?: ReactNode }) {
+export default function AppShell({ groups, switcher, mySpace, children }: { groups: NavGroup[]; switcher?: Switcher; mySpace?: boolean; children?: ReactNode }) {
   const { me, logout, can } = useAuth();
   const { theme, toggle } = useTheme();
   const [open, setOpen] = useState(false);
@@ -148,7 +172,8 @@ export default function AppShell({ groups, mySpace, children }: { groups: NavGro
     return () => window.removeEventListener("keydown", onKey);
   }, [open]);
 
-  const model = buildNav(groups.flatMap((g) => g.items), MY, loc.pathname, (e) => entryVisible(e, can), !!mySpace);
+  const more = groups.filter((g) => g.title).flatMap((g) => g.items).filter((e) => !e.hidden && entryVisible(e, can));
+  const model = buildNav(groups.filter((g) => !g.title).flatMap((g) => g.items), MY, loc.pathname, (e) => entryVisible(e, can), !!mySpace);
   const unread = notif.data?.unread ?? 0;
 
   const renderSidebar = (compact: boolean) => (
@@ -162,7 +187,8 @@ export default function AppShell({ groups, mySpace, children }: { groups: NavGro
         </div>
       )}
       <nav className={cn("flex-1 overflow-y-auto overflow-x-hidden pb-4", (compact || !me?.organization?.name) && "pt-4")} aria-label="Main">
-        <NavSection main={model.main} me={model.me} can={can} compact={compact} />
+        {switcher && <WorkspaceSwitcher s={switcher} compact={compact} />}
+        <NavSection main={model.main} more={more} me={model.me} can={can} compact={compact} />
       </nav>
       <div className="border-t border-white/[.06] p-3">
         {compact ? (

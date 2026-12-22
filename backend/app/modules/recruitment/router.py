@@ -57,6 +57,12 @@ def create_assessment(job_id: int, body: RecruitmentAssessmentIn, cu: CurrentUse
     return assessment.create(db, cu, job_id, body)
 
 
+@router.get("/assessments")
+def list_assessments(cu: CurrentUser = Depends(require(*VIEW)), db: Session = Depends(get_db)):
+    """Recruitment examinations with how far the candidates are and whether their sign-in details were sent."""
+    return results.assessments(db, cu)
+
+
 @router.get("/jobs/{job_id}/results")
 def job_results(job_id: int, cu: CurrentUser = Depends(require(*VIEW)), db: Session = Depends(get_db)):
     return results.job_results(db, cu, job_id)

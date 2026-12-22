@@ -573,8 +573,8 @@ export default function AssessmentDetail() {
             </Section>
             <Section title="Paper mode">
               <ChoiceGroup label="Paper mode" className="grid grid-cols-1 gap-3 md:grid-cols-2">
-                <ChoiceCard selected={(s.paper_mode ?? "shared") === "shared"} onClick={() => setS({ paper_mode: "shared" })} title="Shared paper (default)">Everyone draws from the same blueprint, so two people may see the same question.</ChoiceCard>
-                <ChoiceCard selected={s.paper_mode === "unique"} onClick={() => setS({ paper_mode: "unique" })} title="Unique papers (zero overlap)">Each employee in a session gets questions nobody else sees. Needs a blueprint and a large enough pool; papers are allocated automatically.</ChoiceCard>
+                <ChoiceCard selected={(s.paper_mode ?? "shared") === "shared"} onClick={() => setS({ paper_mode: "shared" })} title="Questions may be shared (default)">Everyone draws from the same blueprint, so two people may see the same question.</ChoiceCard>
+                <ChoiceCard selected={s.paper_mode === "unique"} onClick={() => setS({ paper_mode: "unique" })} title="Strict: no shared questions">Each employee in a session gets questions nobody else sees. Needs a blueprint and a large enough pool; papers are allocated automatically.</ChoiceCard>
               </ChoiceGroup>
               {s.paper_mode === "unique" && (
                 <div className="grid grid-cols-1 gap-4 md:grid-cols-2">

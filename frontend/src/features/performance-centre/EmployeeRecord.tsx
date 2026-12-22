@@ -22,7 +22,7 @@ export default function EmployeeRecord() {
     // Keep the last page while paging, never another employee's record.
     placeholderData: (prev, prevQuery) => (prevQuery?.queryKey[2] === id ? prev : undefined) });
   const d = q.data;
-  const crumbs = [{ label: "Results & Performance", to: "/admin/results" }, { label: "Employees", to: "/admin/results/employees" }, { label: d?.employee.name ?? "Employee" }];
+  const crumbs = [{ label: "Performance", to: "/admin/results" }, { label: "Employees", to: "/admin/results/employees" }, { label: d?.employee.name ?? "Employee" }];
 
   if (q.error) return <div><PageHeader title="Employee record" breadcrumbs={crumbs} /><ErrorBox error={q.error} onRetry={() => q.refetch()} /></div>;
   const s = d?.summary;
