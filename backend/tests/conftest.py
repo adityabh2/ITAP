@@ -12,14 +12,14 @@ os.environ["SEED_ADMIN_PASSWORD"] = ""  # tests create their own users
 
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
-from sqlalchemy import create_engine, select  # noqa: E402
+from sqlalchemy import create_engine, event, select  # noqa: E402
 from sqlalchemy.orm import sessionmaker  # noqa: E402
 from sqlalchemy.pool import StaticPool  # noqa: E402
 
 from app.core import clock  # noqa: E402
 from app.core.rate_limit import auth_limiter  # noqa: E402
 from app.database import session as db_module  # noqa: E402
-from app.database.base import Base  # noqa: E402
+from app.database.base import Base, TimestampMixin  # noqa: E402
 from app.database.session import get_db  # noqa: E402
 from app.main import app  # noqa: E402
 from app.models import EmployeeProfile, Organization, Role, User, UserRole  # noqa: E402
@@ -32,6 +32,14 @@ PASSWORD = "Str0ngPassw0rd"
 
 def ist(y, mo, d, h, mi=0, s=0, us=0) -> datetime:
     return datetime(y, mo, d, h, mi, s, us, tzinfo=IST).astimezone(timezone.utc)
+
+
+@event.listens_for(TimestampMixin, "before_insert", propagate=True)
+def _created_at_follows_the_simulated_clock(mapper, connection, row):
+    """created_at normally comes from the database's own clock. When a test simulates a date, new rows get that date
+    too; otherwise a test about "older than three days" starts failing once the real date passes the simulated one."""
+    if clock._override is not None and row.created_at is None:
+        row.created_at = clock._override
 
 
 @pytest.fixture(autouse=True)

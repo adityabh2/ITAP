@@ -1,0 +1,44 @@
+/* ------------------------------------------------------------------ logo, animated sign-in, navy hero (2026-12-09) */
+
+/* Logo: the second half of the wordmark takes the brand gradient; the animated mark grows its bars, then ticks. */
+.logo-accent { background: linear-gradient(90deg, #3157e0, #6a4df0); -webkit-background-clip: text; background-clip: text; color: transparent; }
+html.dark .logo-accent { background-image: linear-gradient(90deg, #7fa5ff, #a78bfa); }
+.logo-animated .logo-bar { transform-box: fill-box; transform-origin: bottom; animation: logo-bar 0.6s var(--ease-standard) backwards; }
+.logo-animated .logo-bar:nth-of-type(4) { animation-delay: 0.1s; }
+.logo-animated .logo-bar:nth-of-type(5) { animation-delay: 0.2s; }
+.logo-animated .logo-tick { stroke-dasharray: 16; stroke-dashoffset: 16; animation: logo-tick 0.45s 0.65s ease-out forwards; }
+@keyframes logo-bar { from { transform: scaleY(0); } }
+@keyframes logo-tick { to { stroke-dashoffset: 0; } }
+
+/* Sign-in panel: words rise one by one, cards float, the line draws itself, the form fields step in. */
+.auth-word { display: inline-block; animation: auth-word 0.7s var(--ease-standard) backwards; }
+p.auth-word { display: block; }
+.auth-headline .auth-word { margin-right: 0.24em; }
+@keyframes auth-word { from { opacity: 0; transform: translateY(18px); filter: blur(6px); } }
+.auth-orb-c { background: #c9b8ff; opacity: 0.35; }
+.auth-fc { animation: pop 0.6s var(--ease-standard) backwards, auth-bob 6s ease-in-out infinite alternate; transition: transform 0.25s, box-shadow 0.25s, border-color 0.25s; }
+.auth-fc:hover { border-color: #c3d0f8; box-shadow: 0 22px 44px -24px rgba(49, 87, 224, 0.55); }
+.auth-fc:nth-child(1) { animation-delay: 0.7s, 0s; } .auth-fc:nth-child(2) { animation-delay: 0.8s, -1.5s; }
+.auth-fc:nth-child(3) { animation-delay: 0.9s, -3s; } .auth-fc:nth-child(4) { animation-delay: 1s, -4.5s; }
+@keyframes auth-bob { from { translate: 0 0; } to { translate: 0 -7px; } }
+.auth-line { stroke-dasharray: 1; stroke-dashoffset: 1; animation: auth-line 1.8s 0.4s cubic-bezier(0.4, 0, 0.2, 1) forwards; }
+@keyframes auth-line { to { stroke-dashoffset: 0; } }
+.auth-area { animation: fade 1.2s 1.2s both; }
+.auth-dot { opacity: 0; animation: fade 0.4s 1.6s forwards; filter: drop-shadow(0 0 6px rgba(49, 87, 224, 0.7)); }
+.auth-right { background: radial-gradient(600px 420px at 85% 5%, rgba(49, 87, 224, 0.10), transparent 60%), radial-gradient(500px 400px at 0 100%, rgba(124, 92, 240, 0.07), transparent 60%); }
+.auth-rise { animation: auth-rise 0.6s 0.2s var(--ease-standard) backwards; }
+.auth-fields form > * { animation: auth-rise 0.55s var(--ease-standard) backwards; }
+.auth-fields form > *:nth-child(1) { animation-delay: 0.32s; } .auth-fields form > *:nth-child(2) { animation-delay: 0.4s; }
+.auth-fields form > *:nth-child(3) { animation-delay: 0.48s; } .auth-fields form > *:nth-child(4) { animation-delay: 0.56s; }
+.auth-fields form > *:nth-child(n + 5) { animation-delay: 0.64s; }
+@keyframes auth-rise { from { opacity: 0; transform: translateY(10px); } }
+.auth-card::before { transform-origin: left; animation: bar-grow 0.9s 0.3s var(--ease-standard) backwards; background: linear-gradient(90deg, #3157e0, #6a4df0); }
+.auth-card .bg-accent-600 { transition: transform var(--duration-fast), filter var(--duration-fast), box-shadow var(--duration-fast); }
+.auth-card .bg-accent-600:hover { transform: translateY(-1px); filter: brightness(1.06); }
+
+/* Dashboard hero: deep navy with two soft colour fields, like the Exam Studio banner. */
+.hero { background: radial-gradient(460px 320px at 96% -10%, rgba(79, 111, 234, 0.55), transparent 70%), radial-gradient(420px 300px at 62% 130%, rgba(124, 92, 240, 0.38), transparent 70%), #0a1226;
+  box-shadow: 0 24px 48px -30px rgba(10, 18, 38, 0.9); border: 1px solid rgba(255, 255, 255, 0.06); }
+.hero::after { background: radial-gradient(rgba(124, 152, 240, 0.35), transparent 65%); }
+.hero-eyebrow { color: #a9bcf5; }
+.hero-btn-primary { color: #0f1a3c; }

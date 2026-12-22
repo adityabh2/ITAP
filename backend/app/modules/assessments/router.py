@@ -6,7 +6,8 @@ from sqlalchemy.orm import Session
 
 from ...api.dependencies import CurrentUser, get_db, require
 from ...schemas.common import OkResponse
-from . import adaptive, behavior, levels, service, templates
+from . import adaptive, behavior, exam_creation, levels, service, templates
+from .audience import AudienceIn
 from .schemas import (AdaptiveApplyIn, AssessmentDetail, AssessmentIn, AssessmentOut, AssessmentPage, AssignIn, InstanceDetail,
                       InstanceOut, InstancePage, PublishNowIn, RescheduleIn, RetakeIn, ScheduleIn)
 
@@ -105,15 +106,15 @@ def template_designation_profile(designation_ids: str = Query(..., pattern=r"^\d
 
 
 @router.post("/assessment-templates/precheck")
-def template_precheck(body: templates.PrecheckIn, cu: CurrentUser = Depends(MANAGE), db: Session = Depends(get_db)):
+def template_precheck(body: exam_creation.PrecheckIn, cu: CurrentUser = Depends(MANAGE), db: Session = Depends(get_db)):
     """Can everyone get a paper? {ok, message, needed, eligible, excluded_seen, people, rows, advice, fixes}."""
-    return templates.run_precheck(db, cu, body)
+    return exam_creation.run_precheck(db, cu, body)
 
 
 @router.post("/assessment-templates/seen")
-def template_seen(body: templates.SeenIn, cu: CurrentUser = Depends(MANAGE), db: Session = Depends(get_db)):
+def template_seen(body: exam_creation.SeenIn, cu: CurrentUser = Depends(MANAGE), db: Session = Depends(get_db)):
     """[{question_id, seen_by: [names≤5], count}]: who in this audience already received each question."""
-    return templates.seen(db, body)
+    return exam_creation.seen(db, body)
 
 
 @router.get("/assessment-templates/behavior")
@@ -129,7 +130,8 @@ def template_audience(department_ids: str | None = Query(None, pattern=r"^\d+(,\
                       cu: CurrentUser = Depends(MANAGE), db: Session = Depends(get_db)):
     """{people, excluded_answer_key_holders} for a choice of departments / designations / people."""
     ids = lambda v: [int(x) for x in v.split(",")] if v else []  # noqa: E731
-    return templates.audience_count(db, ids(department_ids), ids(designation_ids), ids(user_ids))
+    return exam_creation.audience_count(db, AudienceIn(
+        department_ids=ids(department_ids), designation_ids=ids(designation_ids), user_ids=ids(user_ids)))
 
 
 @router.post("/assessment-templates", status_code=201)
@@ -183,17 +185,17 @@ def template_usage(key: str, cu: CurrentUser = Depends(MANAGE), db: Session = De
 
 
 @router.post("/assessments/quick-create", status_code=201)
-def quick_create(body: templates.QuickCreateIn, cu: CurrentUser = Depends(require("assessments.manage")),
+def quick_create(body: exam_creation.QuickCreateIn, cu: CurrentUser = Depends(require("assessments.manage")),
                  db: Session = Depends(get_db)):
     """Create, publish and schedule an exam from a built-in template in one step; questions are chosen from the
     approved bank for the chosen skills. 409 "Questions needed: ..." when the pool is too small (nothing is kept)."""
-    return templates.quick_create(db, cu, body)
+    return exam_creation.quick_create(db, cu, body)
 
 
 @router.post("/instances/{iid}/start-now", response_model=InstanceOut)
 def start_instance_now(iid: int, cu: CurrentUser = Depends(require("assessments.manage")), db: Session = Depends(get_db)):
     """Open a scheduled session now, keeping its window length; employees see it and are notified immediately."""
-    return templates.start_now(db, cu, iid)
+    return exam_creation.start_now(db, cu, iid)
 
 
 @router.get("/assessments/{aid}/delete-preview")

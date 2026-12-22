@@ -139,7 +139,8 @@ export function difficultyOf(mix: Cfg["mix_shares"]): "Easy" | "Balanced" | "Cha
   return s < 1.75 ? "Easy" : s < 2.15 ? "Balanced" : "Challenging";
 }
 
-export type Audience = { department_ids: number[]; designation_ids: number[]; user_ids: number[] };
+/** Who the exam is for, as every server check and the creation itself receive it. */
+export type Audience = { department_ids: number[]; designation_ids: number[]; user_ids: number[]; all_employees?: boolean; exclude_user_ids?: number[] };
 
 export type DesignationProfile = { skills: { id: number; name: string; required_level: number }[]; suggested_level: Level | null; basis: string };
 export function useDesignationProfile(designationIds: number[], skillIds: number[]) {
@@ -165,10 +166,9 @@ export function usePrecheck(body: PrecheckBody | null) {
 
 export type Seen = { question_id: number; seen_by: string[]; count: number };
 export function useSeen(questionIds: number[], audience: Audience) {
-  const key = [questionIds.join(","), audience.department_ids.join(","), audience.designation_ids.join(","), audience.user_ids.join(",")];
-  const anyone = audience.department_ids.length + audience.designation_ids.length + audience.user_ids.length > 0;
+  const anyone = !!audience.all_employees || audience.department_ids.length + audience.designation_ids.length + audience.user_ids.length > 0;
   return useQuery({
-    queryKey: ["question-seen", ...key], enabled: questionIds.length > 0 && anyone, staleTime: 30_000,
+    queryKey: ["question-seen", questionIds, audience], enabled: questionIds.length > 0 && anyone, staleTime: 30_000,
     queryFn: () => post<Seen[]>("/assessment-templates/seen", { question_ids: questionIds, ...audience }),
   });
 }

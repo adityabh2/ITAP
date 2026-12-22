@@ -6,6 +6,7 @@ __pycache__/
 .venv/
 node_modules/
 dist/
+*.tsbuildinfo
 pgdata/
 
 # Local data, backups and tooling: never committed

@@ -1,0 +1,178 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ------------------------------------------------------------------ tokens
+   The single token layer (documented in docs/DESIGN_SYSTEM.md). Every value has a light and a dark rendition.
+   tailwind.config.js exposes them as classes: brand, success/warning/danger/info (+ -soft, -line, -ink), page, card,
+   raised, ink, muted, line, focus; rounded-control/card/dialog; h-control(-sm/-lg); shadow-card/raised/overlay;
+   duration-fast/base; ease-standard; opacity-disabled. */
+:root {
+  /* Theme 2026-12-09 (reference design): royal blue on a cool white workspace, white sidebar, serif figures. */
+  --brand: #3157e0;        /* accent-600: primary buttons, selected states */
+  --brand-hover: #2447c4;  /* accent-700 */
+  --brand-soft: #eef2ff;   /* tinted backgrounds */
+  --brand-bright: #7c98f0; /* glows, gradients, chart highlights */
+
+  /* Semantic status colours: solid / soft background / border / text-on-soft. */
+  --success: #14935f; --success-soft: #e4f7ee; --success-line: #b5e6cf; --success-ink: #0f7a4e;
+  --warning: #b86e00; --warning-soft: #fff5de; --warning-line: #f6dca4; --warning-ink: #8a5300;
+  --danger: #d0364a;  --danger-soft: #fdecef;  --danger-line: #f6c3cb;  --danger-ink: #b02a3c;
+  --info: #1c72c8;    --info-soft: #e6f1fc;    --info-line: #bcd9f5;    --info-ink: #175fa6;
+
+  /* Surfaces. */
+  --bg: #f6f8fd;
+  --card: #ffffff;
+  --card-solid: #ffffff;
+  --card-border: #e8ecf6;
+  --raised: #ffffff;
+  --inp: #ffffff;
+  --hov: #f3f6fd;
+  --sidebar: #ffffff;
+  --sidebar-gradient: #ffffff;
+  --topbar: rgba(246, 248, 253, 0.82);
+
+  /* Text and borders. */
+  --ink: #0f1a3c;
+  --mut: #66728f;
+  --line: #e6eaf4;
+  --control-line: #dce2f0;
+  --control-line-hover: #c3cde6;
+  --grid: #e9edf7;
+  --th-bg: #f9fafe;
+
+  --focus-ring: #3157e0;
+  --focus-width: 2px;
+  --focus-offset: 2px;
+
+  --radius-sm: 9px;
+  --radius-md: 16px;
+  --radius-lg: 20px;
+
+  --control-h-sm: 32px; --control-h: 36px; --control-h-lg: 40px;
+
+  --shadow-card: 0 1px 2px rgba(16, 26, 58, 0.04), 0 14px 34px -20px rgba(49, 87, 224, 0.2);
+  --shadow-raised: 0 1px 2px rgba(16, 26, 58, 0.05), 0 18px 40px -22px rgba(49, 87, 224, 0.35);
+  --shadow-overlay: 0 30px 70px -30px rgba(20, 40, 110, 0.45);
+
+  --duration-fast: 150ms;
+  --duration-base: 200ms;
+  --duration-slow: 400ms;
+  --ease-standard: cubic-bezier(0.16, 1, 0.3, 1);
+
+  --disabled-opacity: 0.5;
+
+  /* Chart palette. Fixed order; never cycle past four. */
+  --c1: #3157e0; --c2: #f5a524; --c3: #14b88a; --c4: #7c5cf0; --c-other: #a3aec6;
+  --good: var(--success); --warn: var(--warning); --bad: var(--danger);
+  /* Dashboard accents and KPI tile tints: blue, violet, green (positive), amber, red. */
+  --accent-indigo: #3157e0; --accent-violet: #7c5cf0; --accent-teal: #14b88a; --accent-amber: #f5a524; --accent-red: #f0506e;
+  --tint-indigo: #eef2ff; --tint-violet: #f1edff; --tint-teal: #e4f7ee; --tint-amber: #fff5de; --tint-red: #fdecef;
+  color-scheme: light;
+}
+html.dark {
+  --brand: #3f6fee;
+  --brand-hover: #5b8cff;
+  --brand-soft: rgba(91, 140, 255, 0.16);
+  --brand-bright: #7fa5ff;
+
+  --success: #34d399; --success-soft: rgba(52, 211, 153, 0.12); --success-line: rgba(52, 211, 153, 0.3); --success-ink: #6ee7b7;
+  --warning: #ffc15a; --warning-soft: rgba(255, 193, 90, 0.12); --warning-line: rgba(255, 193, 90, 0.3); --warning-ink: #ffd58a;
+  --danger: #ff7a85;  --danger-soft: rgba(255, 122, 133, 0.12); --danger-line: rgba(255, 122, 133, 0.3); --danger-ink: #ffa3ab;
+  --info: #5ab0ff;    --info-soft: rgba(90, 176, 255, 0.12);    --info-line: rgba(90, 176, 255, 0.3);    --info-ink: #8cc8ff;
+
+  --bg: #0a1226;
+  --card: #101b36;
+  --card-solid: #111d3a;
+  --card-border: #1e2d52;
+  --raised: #162447;
+  --inp: rgba(255, 255, 255, 0.05);
+  --hov: rgba(91, 140, 255, 0.1);
+  --sidebar: #070d1e;
+  --sidebar-gradient: #070d1e;
+  --topbar: rgba(10, 18, 38, 0.8);
+
+  --ink: #eaf0ff;
+  --mut: #8ea0c6;
+  --line: #1e2d52;
+  --control-line: #24345e;
+  --control-line-hover: #35488a;
+  --grid: rgba(255, 255, 255, 0.07);
+  --th-bg: rgba(255, 255, 255, 0.03);
+
+  --focus-ring: #7fa5ff;
+
+  --shadow-card: 0 12px 30px -20px rgba(0, 0, 0, 0.7);
+  --shadow-raised: 0 16px 36px -18px rgba(0, 0, 0, 0.8);
+  --shadow-overlay: 0 30px 70px -30px rgba(0, 0, 0, 0.8);
+
+  --c1: #5b8cff; --c2: #ffc15a; --c3: #34d399; --c4: #a78bfa; --c-other: #7c8bb0;
+  --accent-indigo: #7fa5ff; --accent-violet: #a78bfa; --accent-teal: #34d399; --accent-amber: #ffc15a; --accent-red: #ff7a85;
+  --tint-indigo: rgba(91, 140, 255, 0.14); --tint-violet: rgba(167, 139, 250, 0.12); --tint-teal: rgba(52, 211, 153, 0.10);
+  --tint-amber: rgba(255, 193, 90, 0.10); --tint-red: rgba(255, 122, 133, 0.10);
+  color-scheme: dark;
+}
+
+@layer base {
+  html { font-feature-settings: "cv11", "ss01"; }
+  body {
+    @apply text-slate-900 antialiased;
+    background: radial-gradient(900px 420px at 100% -8%, rgba(124, 152, 240, 0.16), transparent 70%), var(--bg);
+    background-attachment: fixed;
+  }
+  html.dark body {
+    color: var(--ink);
+    background: radial-gradient(900px 420px at 100% -8%, rgba(91, 140, 255, 0.08), transparent 70%), var(--bg);
+    background-attachment: fixed;
+  }
+  /* The one focus indicator. Components must not replace it with their own ring. */
+  :focus-visible { outline: var(--focus-width) solid var(--focus-ring); outline-offset: var(--focus-offset); }
+  h1, h2, h3 { letter-spacing: -0.015em; }
+  ::selection { background: rgba(91, 140, 255, 0.25); }
+}
+
+@layer components {
+  .label { @apply mb-1 block text-xs font-medium text-slate-600; }
+  /* Text input, select and textarea. Same radius, border and focus colour as Button; single-line controls share
+     its default height. A utility class on the element (h-8, py-1, w-auto ...) still overrides these. */
+  .input {
+    @apply block w-full rounded-control border bg-white px-3 py-[7px] text-sm shadow-sm
+      transition-colors duration-fast placeholder:text-slate-400
+      disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500;
+    border-color: var(--control-line);
+  }
+  :where(input:not([type="file"]), select:not([multiple])).input { height: var(--control-h); }
+  .input:hover:not(:disabled):not(:focus-visible) { border-color: var(--control-line-hover); }
+  .input:focus-visible { border-color: var(--focus-ring); outline-offset: -1px; }
+  /* A wrapper styled as a field (chip input) shows the same ring while its inner input has focus. */
+  div.input:focus-within { border-color: var(--focus-ring); outline: var(--focus-width) solid var(--focus-ring); outline-offset: -1px; }
+  .input[aria-invalid="true"] { border-color: var(--danger); }
+  .card {
+    @apply rounded-card border shadow-card;
+    background: var(--card);
+    border-color: var(--card-border);
+    transition: box-shadow var(--duration-base) var(--ease-standard);
+  }
+  /* Interactive cards lift slightly on hover. */
+  .card-hover { transition: box-shadow var(--duration-base) var(--ease-standard), transform var(--duration-base) var(--ease-standard), border-color var(--duration-base); }
+  .card-hover:hover { @apply shadow-raised; transform: translateY(-1px); border-color: var(--control-line-hover); }
+  .th { @apply px-3 py-2.5 text-left text-[11px] font-semibold uppercase tracking-[0.06em] text-slate-500 first:pl-5 last:pr-5; }
+  .th { background: var(--th-bg); }
+  .td { @apply px-3 py-3 align-top text-sm text-slate-700 first:pl-5 last:pr-5; }
+  .gradient-text { color: var(--ink); }
+  /* Solid brand fill (the class name is historical; there is no gradient). */
+  .brand-gradient { background-color: var(--brand); }
+  .skeleton {
+    background-color: rgba(148, 163, 184, 0.14);
+    background-image: linear-gradient(90deg, transparent 0, rgba(255, 255, 255, 0.55) 50%, transparent 100%);
+    background-size: 400px 100%;
+    background-repeat: no-repeat;
+    @apply animate-shimmer rounded-control;
+  }
+  html.dark .skeleton {
+    background-color: rgba(255, 255, 255, 0.05);
+    background-image: linear-gradient(90deg, transparent 0, rgba(255, 255, 255, 0.06) 50%, transparent 100%);
+  }
+  /* Small uppercase label above section and page titles. */
+  .eyebrow { @apply text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500; }
+}

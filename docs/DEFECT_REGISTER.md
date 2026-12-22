@@ -175,7 +175,10 @@ confirmed:
 | R-007 | P3 | Employees | "Performance" on an employee opened the monthly performance list with a filter the page ignores | FIXED: opens that employee's record (type check only) |
 | R-008 | P3 | Modules | A notification linked to `/admin/modules/{id}`, which redirects to the list and loses the module | FIXED: links to the module page |
 | R-009 | P3 | Tests | `test_user_deletion` scheduled a session at a fixed date without setting the clock and failed from 2026-12-14 10:00 | FIXED |
-| R-010 | P3 | Recruitment | The assessment's time zone is read from the first organisation, not the job's | OPEN (the application is single-organisation: see below) |
+| R-010 | P3 | Recruitment | The assessment's time zone is read from the first organisation, not the job's | FIXED 2026-12-22 (code only, no separate test: there is one organisation) |
+| R-012 | P2 | Examinations | With "Entire organisation" chosen, the live question check and the "already seen" check looked at nobody, so a hand-picked question someone had already had was accepted; people left out were ignored too | FIXED 2026-12-22 (tests seen failing first) |
+| R-013 | P2 | Examinations | An unexpected error while publishing from the builder left a half-made examination behind | FIXED 2026-12-22 (test seen failing first) |
+| R-014 | P3 | Recruitment | R-003 was incomplete: results still ran one query per candidate who had finished, and the job list several per job | FIXED 2026-12-22 (results: test seen failing first) |
 | R-011 | — | Scope | The application is effectively single-organisation: only recruitment and one report filter by organisation; skills, questions, assessments, departments and employees do not | OPEN: design limit, not changed |
 
 Reassessed and still open: **D-015** (per-IP sign-in block also stops correct-password sign-ins; left as the recorded

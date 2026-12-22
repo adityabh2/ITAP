@@ -10,7 +10,7 @@ import { post } from "@/services/api-client";
 
 export type Targets = { department_ids: number[]; designation_ids: number[]; user_ids: number[]; all_employees?: boolean; exclude_user_ids?: number[] };
 export type AudiencePreview = {
-  total: number; departments: number; designations: number; complete: number; topics: string[]; people_truncated: boolean;
+  total: number; excluded_answer_key_holders: number; departments: number; designations: number; complete: number; topics: string[]; people_truncated: boolean;
   rows: { department: string | null; designation: string | null; candidates: number }[];
   incomplete: { user_id: number; name: string; missing: string[] }[];
   people: { user_id: number; name: string; department: string | null; designation: string | null; topics: string[] }[];

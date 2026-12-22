@@ -1,4 +1,4 @@
-"""One recruitment assessment for all applicants of a job, restricted candidate access, and results.
+"""One recruitment assessment for all applicants of a job, and restricted candidate access.
 
 * The job's REQUIRED skills define the paper: the questions are split evenly across them and the split is the same
   for every candidate. Preferred skills and anything a candidate says about themselves never change the paper.
@@ -13,20 +13,22 @@ from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from fastapi import HTTPException
-from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from ...core import clock
 from ...core.security import CurrentUser, hash_password, hash_token, new_token
-from ...models import (Assessment, AssessmentAssignment, AssessmentInstance, AssessmentVersion, Attempt, Candidate,
-                       CandidateApplication, EmailTemplate, EmployeeInvitation, EvaluationResult, JobOpening,
-                       JobSkillRequirement, Organization, Question, Role, Skill, User, UserRole)
+from ...models import (AssessmentAssignment, AssessmentInstance, Candidate, CandidateApplication, EmailTemplate,
+                       EmployeeInvitation, JobOpening, JobSkillRequirement, Organization, Question, Role, Skill, User,
+                       UserRole)
 from ...services.audit import audit
+from ...services.scheduler import message_context
+from ..assessments import service as exams
 from ..assessments.schemas import AssessmentIn as ExamIn
 from ..assessments.schemas import ScheduleIn
 from ..notifications.service import frontend_link, queue_email
-from .service import _application, _history, _job
+from .common import get_application_or_404, get_job_or_404, record_move
+from .schemas import RecruitmentAssessmentIn
 
 OPEN_STAGES = ("applied", "invited", "assessment_pending")
 ACCESS = "candidate_access"
@@ -36,18 +38,6 @@ INVITE_TEMPLATE = (
     "Duration: {{duration}} minutes\nMode: {{mode}}\n\nOpen your assessment with this personal link (do not share it):\n"
     "{{link}}\n",
     ["name", "assessment", "opens_at", "closes_at", "duration", "mode", "link"])
-
-
-class RecruitmentAssessmentIn(BaseModel):
-    name: str = Field(min_length=1, max_length=200)
-    question_count: int = Field(20, ge=1, le=100)
-    duration_minutes: int = Field(30, ge=1, le=600)
-    window_hours: int = Field(48, ge=1, le=24 * 60)
-    opens_at: datetime | None = None  # local time in the organisation's time zone; default: now
-    mode: str = Field("normal", pattern="^(normal|proctored)$")
-    pass_percentage: float = Field(60, ge=0, le=100)
-    unique_papers: bool = True
-    application_ids: list[int] | None = Field(None, max_length=1000)
 
 
 def _split(total: int, skill_ids: list[int]) -> dict[int, int]:
@@ -61,52 +51,61 @@ def _issue_access(db: Session, user: User, expires: datetime, actor_id: int | No
     return frontend_link(f"/candidate/access?token={raw}")
 
 
-def create(db: Session, cu: CurrentUser, job_id: int, body: RecruitmentAssessmentIn) -> dict:
-    from ..assessments import service as exams  # local: assessments imports the scheduler, which imports models only
-    job = _job(db, cu, job_id)
-    names = dict(db.execute(select(Skill.id, Skill.name)).all())
-    required = sorted(db.scalars(select(JobSkillRequirement.skill_id).where(
-        JobSkillRequirement.job_id == job.id, JobSkillRequirement.importance == "required")),
-        key=lambda s: (names.get(s) or "").casefold())
-    if not required:
+def _ensure_template(db: Session) -> None:
+    if not db.scalar(select(EmailTemplate.id).where(EmailTemplate.code == "candidate_invitation")):
+        name, subject, text, variables = INVITE_TEMPLATE
+        db.add(EmailTemplate(code="candidate_invitation", name=name, subject=subject, body=text, variables=variables))
+        db.flush()
+
+
+def _required_skills(db: Session, job: JobOpening, question_count: int) -> dict[int, str]:
+    """{skill id: name} the job assesses, by name."""
+    rows = db.execute(select(Skill.id, Skill.name).join(JobSkillRequirement, JobSkillRequirement.skill_id == Skill.id).where(
+        JobSkillRequirement.job_id == job.id, JobSkillRequirement.importance == "required")).all()
+    if not rows:
         raise HTTPException(422, "This job has no required skills. Edit the job opening and choose what candidates are assessed on.")
-    if body.question_count < len(required):
-        raise HTTPException(422, f"Use at least {len(required)} questions: one for each required skill")
-    stmt = select(CandidateApplication).where(CandidateApplication.job_id == job.id, CandidateApplication.instance_id.is_(None),
-                                              CandidateApplication.stage.in_(OPEN_STAGES))
-    if body.application_ids:
-        stmt = stmt.where(CandidateApplication.id.in_(body.application_ids))
-    apps = list(db.scalars(stmt.order_by(CandidateApplication.id)))
-    if not apps:
+    if question_count < len(rows):
+        raise HTTPException(422, f"Use at least {len(rows)} questions: one for each required skill")
+    return dict(sorted(((i, n) for i, n in rows), key=lambda r: r[1].casefold()))
+
+
+def _applicants(db: Session, job: JobOpening, only: list[int] | None) -> tuple[list[tuple[CandidateApplication, Candidate]], list[dict]]:
+    """(applications to invite with their candidate, people left out and why)."""
+    stmt = select(CandidateApplication, Candidate).join(Candidate, Candidate.id == CandidateApplication.candidate_id).where(
+        CandidateApplication.job_id == job.id, CandidateApplication.instance_id.is_(None),
+        CandidateApplication.stage.in_(OPEN_STAGES))
+    if only:
+        stmt = stmt.where(CandidateApplication.id.in_(only))
+    rows = [(a, c) for a, c in db.execute(stmt.order_by(CandidateApplication.id))]
+    if not rows:
         raise HTTPException(409, "Every applicant of this job already has an assessment (or there are no applicants yet). "
                                  "Add candidates first.")
-    cands = {c.id: c for c in db.scalars(select(Candidate).where(Candidate.id.in_([a.candidate_id for a in apps])))}
-    skipped, chosen = [], []
-    for a in apps:
-        c = cands[a.candidate_id]
-        other = db.scalar(select(User).where(func.lower(User.email) == c.email, User.id != (c.user_id or 0)))
-        if other is not None and other.status != "candidate":
-            skipped.append({"candidate": c.full_name, "reason": "already has an employee account"})
-        else:
-            chosen.append((a, c))
+    taken = set(db.scalars(select(func.lower(User.email)).where(
+        func.lower(User.email).in_([c.email for _, c in rows]), User.status != "candidate")))
+    chosen = [(a, c) for a, c in rows if c.email not in taken]
     if not chosen:
         raise HTTPException(409, "None of these applicants can be invited: they already have employee accounts. "
                                  "Assess employees with an internal examination.")
-    # The whole pool is checked before anything is created.
-    per = _split(body.question_count, required)
+    return chosen, [{"candidate": c.full_name, "reason": "already has an employee account"} for _, c in rows if c.email in taken]
+
+
+def _check_pool(db: Session, skills: dict[int, str], per: dict[int, int], candidates: int, unique: bool) -> None:
     have = dict(db.execute(select(Question.skill_id, func.count()).where(
-        Question.skill_id.in_(required), Question.status == "active").group_by(Question.skill_id)).all())
-    papers = len(chosen) if body.unique_papers else 1
-    short = [f"{names[s]} needs {per[s] * papers} and has {have.get(s, 0)}" for s in required if have.get(s, 0) < per[s] * papers]
+        Question.skill_id.in_(skills), Question.status == "active").group_by(Question.skill_id)).all())
+    papers = candidates if unique else 1
+    short = [f"{name} needs {per[s] * papers} and has {have.get(s, 0)}" for s, name in skills.items() if have.get(s, 0) < per[s] * papers]
     if short:
-        raise HTTPException(409, f"Not enough approved questions for {len(chosen)} "
-                                 f"{'different papers' if body.unique_papers else 'candidates'}: " + "; ".join(short)
-                                 + ". Add and approve more questions for these skills, or use fewer questions.")
+        raise HTTPException(409, f"Not enough approved questions for {candidates} {'different papers' if unique else 'candidates'}: "
+                                 + "; ".join(short) + ". Add and approve more questions for these skills, or use fewer questions.")
+
+
+def _give_accounts(db: Session, job: JobOpening, candidates: list[Candidate]) -> list[int]:
+    """A restricted account for each candidate who has none. Returns the ids of the new accounts."""
     role = db.scalar(select(Role).where(Role.code == "candidate"))
     if role is None:
         raise HTTPException(500, "The candidate role is missing; restart the server so built-in roles are created")
-    made: list[User] = []
-    for _, c in chosen:
+    made = []
+    for c in candidates:
         if c.user_id and db.get(User, c.user_id):
             continue
         u = User(organization_id=job.organization_id, email=c.email, full_name=c.full_name, status="candidate",
@@ -115,59 +114,28 @@ def create(db: Session, cu: CurrentUser, job_id: int, body: RecruitmentAssessmen
         db.flush()
         db.add(UserRole(user_id=u.id, role_id=role.id))
         c.user_id = u.id
-        made.append(u)
-    user_ids = [c.user_id for _, c in chosen]
-    settings = {
-        "duration_minutes": body.duration_minutes, "pass_percentage": body.pass_percentage, "max_attempts": 1,
-        "blueprint": [{"skill_id": s, "count": per[s]} for s in required],
-        "paper_mode": "unique" if body.unique_papers else "shared",
-        "result_policy": "manual", "show_correct_answers": False, "reminders_minutes": [],
-        "studio": {"recruitment_job_id": job.id, "skill_ids": required},
-    }
-    exam = exams.create_assessment(db, cu, ExamIn(
-        name=body.name.strip(), description=f"Recruitment assessment for {job.title}.", kind="custom", mode=body.mode,
-        settings=settings, targets={"candidate_user_ids": user_ids}), audit_extra={"recruitment_job_id": job.id})
-    tz = getattr(db.scalar(select(Organization)), "timezone", None) or "UTC"
+        made.append(u.id)
+    return made
+
+
+def _publish(db: Session, cu: CurrentUser, job: JobOpening, exam_id: int, body: RecruitmentAssessmentIn) -> AssessmentInstance:
+    tz = getattr(db.get(Organization, job.organization_id), "timezone", None) or "UTC"
     opens = (body.opens_at.replace(tzinfo=None) if body.opens_at
              else clock.now().astimezone(ZoneInfo(tz)).replace(tzinfo=None, second=0, microsecond=0) + timedelta(minutes=1))
-    try:
-        exams.publish(db, cu, exam["id"])
-        exams.create_schedule(db, cu, exam["id"], ScheduleIn(frequency="once", timezone=tz, rule={
-            "once_at": opens.strftime("%Y-%m-%dT%H:%M"), "window_minutes": body.window_hours * 60}))
-        inst = db.scalar(select(AssessmentInstance).where(AssessmentInstance.assessment_id == exam["id"])
-                         .order_by(AssessmentInstance.opens_at))
-        if inst is None:
-            raise HTTPException(409, "The assessment could not be scheduled: the opening time is in the past")
-    except Exception:
-        # Any failure, expected or not: leave nothing half-made (no assessment, no new candidate accounts).
-        db.rollback()
-        _undo(db, exam["id"], [u.id for u in made])
-        raise
-    _ensure_template(db)
-    expires = clock.aware(inst.closes_at) + timedelta(days=1)
-    from ...services.scheduler import _context
-    for a, c in chosen:
-        user = db.get(User, c.user_id)
-        a.instance_id, a.assessment_id = inst.id, exam["id"]
-        if a.stage == "applied":
-            a.stage = "invited"
-            _history(db, a, "applied", "invited", cu.id, f"Invited to “{body.name.strip()}”")
-        ctx, _ = _context(db, inst, user)
-        queue_email(db, "candidate_invitation", user, {**ctx, "link": _issue_access(db, user, expires, cu.id)},
-                    dedupe_key=f"email:candidate:{inst.id}:{user.id}")
-    audit(db, cu.id, "recruitment.assessment.create", "job_opening", job.id,
-          new={"assessment_id": exam["id"], "instance_id": inst.id, "candidates": len(chosen)})
-    db.commit()
-    return {"assessment_id": exam["id"], "instance_id": inst.id, "candidates": len(chosen), "questions": body.question_count,
-            "skipped": skipped, "blueprint": [{"skill": names[s], "count": per[s]} for s in required]}
+    exams.publish(db, cu, exam_id)
+    exams.create_schedule(db, cu, exam_id, ScheduleIn(frequency="once", timezone=tz, rule={
+        "once_at": opens.strftime("%Y-%m-%dT%H:%M"), "window_minutes": body.window_hours * 60}))
+    inst = db.scalar(select(AssessmentInstance).where(AssessmentInstance.assessment_id == exam_id)
+                     .order_by(AssessmentInstance.opens_at))
+    if inst is None:
+        raise HTTPException(409, "The assessment could not be scheduled: the opening time is in the past")
+    return inst
 
 
-def _undo(db: Session, assessment_id: int, new_user_ids: list[int]) -> None:
-    obj = db.get(Assessment, assessment_id)
-    if obj is not None and not db.scalar(select(AssessmentInstance.id).where(AssessmentInstance.assessment_id == obj.id)):
-        for v in db.scalars(select(AssessmentVersion).where(AssessmentVersion.assessment_id == obj.id)):
-            db.delete(v)
-        db.delete(obj)
+def _undo(db: Session, exam_id: int, new_user_ids: list[int]) -> None:
+    """Leave nothing half-made: no assessment and no new candidate accounts."""
+    db.rollback()
+    exams.discard_unscheduled(db, exam_id)
     for uid in new_user_ids:
         if db.scalar(select(AssessmentAssignment.id).where(AssessmentAssignment.user_id == uid).limit(1)):
             continue  # already assigned to a session that stays: keep the account
@@ -180,16 +148,53 @@ def _undo(db: Session, assessment_id: int, new_user_ids: list[int]) -> None:
     db.commit()
 
 
-def _ensure_template(db: Session) -> None:
-    if not db.scalar(select(EmailTemplate.id).where(EmailTemplate.code == "candidate_invitation")):
-        name, subject, text, variables = INVITE_TEMPLATE
-        db.add(EmailTemplate(code="candidate_invitation", name=name, subject=subject, body=text, variables=variables))
-        db.flush()
+def _invite(db: Session, cu: CurrentUser, inst: AssessmentInstance, name: str,
+            chosen: list[tuple[CandidateApplication, Candidate]]) -> None:
+    _ensure_template(db)
+    expires = clock.aware(inst.closes_at) + timedelta(days=1)
+    for app, cand in chosen:
+        user = db.get(User, cand.user_id)
+        app.instance_id, app.assessment_id = inst.id, inst.assessment_id
+        if app.stage == "applied":
+            app.stage = "invited"
+            record_move(db, app, "applied", "invited", cu.id, f"Invited to “{name}”")
+        ctx, _ = message_context(db, inst, user)
+        queue_email(db, "candidate_invitation", user, {**ctx, "link": _issue_access(db, user, expires, cu.id)},
+                    dedupe_key=f"email:candidate:{inst.id}:{user.id}")
+
+
+def create(db: Session, cu: CurrentUser, job_id: int, body: RecruitmentAssessmentIn) -> dict:
+    job, name = get_job_or_404(db, cu, job_id), body.name.strip()
+    skills = _required_skills(db, job, body.question_count)
+    chosen, skipped = _applicants(db, job, body.application_ids)
+    per = _split(body.question_count, list(skills))
+    _check_pool(db, skills, per, len(chosen), body.unique_papers)  # before anything is created
+    made = _give_accounts(db, job, [c for _, c in chosen])
+    exam_id = exams.create_assessment(db, cu, ExamIn(
+        name=name, description=f"Recruitment assessment for {job.title}.", kind="custom", mode=body.mode,
+        targets={"candidate_user_ids": [c.user_id for _, c in chosen]}, settings={
+            "duration_minutes": body.duration_minutes, "pass_percentage": body.pass_percentage, "max_attempts": 1,
+            "blueprint": [{"skill_id": s, "count": per[s]} for s in skills],
+            "paper_mode": "unique" if body.unique_papers else "shared",
+            "result_policy": "manual", "show_correct_answers": False, "reminders_minutes": [],
+            "studio": {"recruitment_job_id": job.id, "skill_ids": list(skills)}}),
+        audit_extra={"recruitment_job_id": job.id})["id"]
+    try:
+        inst = _publish(db, cu, job, exam_id, body)
+    except Exception:  # expected or not
+        _undo(db, exam_id, made)
+        raise
+    _invite(db, cu, inst, name, chosen)
+    audit(db, cu.id, "recruitment.assessment.create", "job_opening", job.id,
+          new={"assessment_id": exam_id, "instance_id": inst.id, "candidates": len(chosen)})
+    db.commit()
+    return {"assessment_id": exam_id, "instance_id": inst.id, "candidates": len(chosen), "questions": body.question_count,
+            "skipped": skipped, "blueprint": [{"skill": n, "count": per[s]} for s, n in skills.items()]}
 
 
 def access_link(db: Session, cu: CurrentUser, app_id: int) -> dict:
     """A fresh personal link for one candidate, for the recruiter to pass on when e-mail is not set up or was lost."""
-    app, _ = _application(db, cu, app_id)
+    app, _ = get_application_or_404(db, cu, app_id)
     cand = db.get(Candidate, app.candidate_id)
     inst = db.get(AssessmentInstance, app.instance_id) if app.instance_id else None
     user = db.get(User, cand.user_id) if cand.user_id else None
@@ -218,118 +223,3 @@ def enter(db: Session, token: str) -> User:
     audit(db, user.id, "auth.candidate_access", "user", user.id)
     db.commit()
     return user
-
-
-# ---------------------------------------------------------------- progress and results
-
-def _progress(db: Session, apps: list[CandidateApplication]) -> dict[int, dict]:
-    """{application id: {status, result, attempt_id}} from the shared examination records, read in a fixed number
-    of statements however many applications there are."""
-    linked = [a for a in apps if a.instance_id]
-    if not linked:
-        return {}
-    users = dict(db.execute(select(Candidate.id, Candidate.user_id).where(Candidate.id.in_({a.candidate_id for a in linked}))).all())
-    instances = {a.instance_id for a in linked}
-    uids = {u for u in users.values() if u}
-    missed = {(i, u) for i, u in db.execute(select(AssessmentAssignment.instance_id, AssessmentAssignment.user_id).where(
-        AssessmentAssignment.instance_id.in_(instances), AssessmentAssignment.user_id.in_(uids),
-        AssessmentAssignment.status == "missed"))} if uids else set()
-    latest: dict[tuple[int, int], Attempt] = {}
-    if uids:
-        for att in db.scalars(select(Attempt).where(Attempt.instance_id.in_(instances), Attempt.user_id.in_(uids))
-                              .order_by(Attempt.attempt_number)):
-            latest[(att.instance_id, att.user_id)] = att  # the highest attempt number wins
-    results = {r.attempt_id: r for r in db.scalars(select(EvaluationResult).where(
-        EvaluationResult.attempt_id.in_([a.id for a in latest.values()])))} if latest else {}
-    out: dict[int, dict] = {}
-    for a in linked:
-        key = (a.instance_id, users.get(a.candidate_id))
-        att = latest.get(key)
-        res = results.get(att.id) if att else None
-        status = ("evaluated" if res is not None else "submitted" if att and att.status in ("submitted", "evaluated")
-                  else "in_progress" if att else "missed" if key in missed else "pending")
-        out[a.id] = {"status": status, "result": res, "attempt_id": att.id if att else None}
-    return out
-
-
-def sync_stages(db: Session, apps: list[CandidateApplication]) -> dict[int, dict]:
-    """Move applications forward to match the examination (in progress, submitted, evaluated). Never backwards, and
-    never past "evaluated": what happens after that is a person's decision."""
-    order = ["applied", "invited", "assessment_pending", "in_progress", "submitted", "evaluated"]
-    prog = _progress(db, apps)
-    changed = False
-    for a in apps:
-        target = (prog.get(a.id) or {}).get("status")
-        if target in ("in_progress", "submitted", "evaluated") and a.stage in order and order.index(a.stage) < order.index(target):
-            _history(db, a, a.stage, target, None, "From the assessment")
-            a.stage = target
-            changed = True
-    if changed:
-        db.commit()
-    return prog
-
-
-def result_out(db: Session, res: EvaluationResult | None) -> dict | None:
-    if res is None:
-        return None
-    names = dict(db.execute(select(Skill.id, Skill.name)).all())
-    skills = []
-    for sid, v in (res.per_skill or {}).items():
-        mx = float(v.get("max") or 0)
-        skills.append({"skill": names.get(int(sid)) if str(sid).isdigit() else None,
-                       "percent": round(float(v.get("earned") or 0) / mx * 100, 1) if mx else None})
-    return {"score": res.score, "max_score": res.max_score, "percentage": res.percentage, "passed": res.passed,
-            "correct": res.correct_count, "wrong": res.wrong_count, "unanswered": res.unanswered_count,
-            "skills": sorted([s for s in skills if s["skill"]], key=lambda s: s["skill"].casefold())}
-
-
-def job_results(db: Session, cu: CurrentUser, job_id: int) -> dict:
-    """Every applicant of the job with their result, best first, for side-by-side comparison."""
-    job = _job(db, cu, job_id)
-    apps = list(db.scalars(select(CandidateApplication).where(CandidateApplication.job_id == job.id)))
-    prog = sync_stages(db, apps)
-    cands = {c.id: c for c in db.scalars(select(Candidate).where(Candidate.id.in_([a.candidate_id for a in apps])))} if apps else {}
-    rows = []
-    for a in apps:
-        r = result_out(db, (prog.get(a.id) or {}).get("result"))
-        rows.append({"application_id": a.id, "candidate": cands[a.candidate_id].full_name, "email": cands[a.candidate_id].email,
-                     "stage": a.stage, "assessment_status": (prog.get(a.id) or {}).get("status"),
-                     "attempt_id": (prog.get(a.id) or {}).get("attempt_id"),
-                     "percentage": r["percentage"] if r else None, "score": r["score"] if r else None,
-                     "max_score": r["max_score"] if r else None, "passed": r["passed"] if r else None,
-                     "skills": r["skills"] if r else []})
-    rows.sort(key=lambda x: (x["percentage"] is None, -(x["percentage"] or 0), x["candidate"].casefold()))
-    return {"job": job.title, "candidates": rows}
-
-
-def candidate_home(db: Session, cu: CurrentUser) -> dict:
-    """What a candidate sees: the job, the assessment and whether it is done. Never a score, never anyone else."""
-    cand = db.scalar(select(Candidate).where(Candidate.user_id == cu.id))
-    if cand is None:
-        raise HTTPException(403, "This page is for recruitment candidates")
-    apps = list(db.scalars(select(CandidateApplication).where(CandidateApplication.candidate_id == cand.id)))
-    prog = sync_stages(db, apps)
-    now = clock.now()
-    out = []
-    for a in apps:
-        job = db.get(JobOpening, a.job_id)
-        inst = db.get(AssessmentInstance, a.instance_id) if a.instance_id else None
-        exam = db.get(Assessment, a.assessment_id) if a.assessment_id else None
-        version = db.get(AssessmentVersion, inst.version_id) if inst else None
-        st = (prog.get(a.id) or {}).get("status")
-        if inst is None:
-            status = "No assessment yet"
-        elif st in ("submitted", "evaluated"):
-            status = "Completed"
-        elif inst.status != "scheduled" or clock.aware(inst.closes_at) <= now:
-            status = "Closed"
-        elif clock.aware(inst.opens_at) > now:
-            status = "Not open yet"
-        else:
-            status = "In progress" if st == "in_progress" else "Ready to start"
-        out.append({"job": job.title if job else None, "assessment": exam.name if exam else None,
-                    "instance_id": inst.id if inst else None, "status": status,
-                    "opens_at": inst.opens_at.isoformat() if inst else None, "closes_at": inst.closes_at.isoformat() if inst else None,
-                    "duration_minutes": (version.settings or {}).get("duration_minutes") if version else None,
-                    "mode": version.mode if version else None})
-    return {"name": cand.full_name, "email": cand.email, "applications": out, "server_now": now.isoformat()}

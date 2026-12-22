@@ -5,7 +5,7 @@ normal stays normal."""
 from sqlalchemy import select
 
 from app.models import ExamTemplate, SystemSetting
-from app.modules.assessments import templates
+from app.modules.assessments import exam_creation, templates
 
 ALL_ON = ("require_camera", "require_microphone", "require_fullscreen", "block_copy_paste", "block_right_click",
           "snapshots", "manual_review")
@@ -22,7 +22,7 @@ def test_every_built_in_template_is_proctored_with_every_check_on(f, admin):
 
 
 def test_an_exam_made_from_a_template_warns_twice_then_ends(f, admin, db):
-    sec = templates.security_settings(templates.SYSTEM_BY_KEY["weekly_knowledge"]["config"]["security"])
+    sec = exam_creation.security_settings(templates.SYSTEM_BY_KEY["weekly_knowledge"]["config"]["security"])
     assert sec["auto_submit"] is True
     assert sec["policy"]["tab_switch"] == ["warn", "final_warn", "submit"]
     assert sec["require_camera"] and sec["require_microphone"] and sec["require_fullscreen"] and sec["snapshots_enabled"]

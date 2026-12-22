@@ -1,0 +1,39 @@
+/* ------------------------------------------------------------------ dark mode
+   Pages are written with light utility classes; these remaps give them a proper
+   dark rendition without touching every page. */
+html.dark .bg-white { background-color: var(--card-solid); }
+html.dark .bg-white\/60, html.dark .bg-white\/70, html.dark .bg-white\/50 { background-color: rgba(16, 27, 54, 0.65); }
+html.dark .border-slate-200\/70 { border-color: var(--line); }
+html.dark .bg-slate-50, html.dark .bg-slate-50\/60, html.dark .bg-slate-50\/50, html.dark .bg-slate-50\/70,
+html.dark .bg-slate-50\/40, html.dark .bg-surface { background-color: rgba(255, 255, 255, 0.035); }
+html.dark .bg-slate-100 { background-color: rgba(255, 255, 255, 0.07); }
+html.dark .bg-slate-200 { background-color: rgba(255, 255, 255, 0.12); }
+html.dark .hover\:bg-slate-50:hover, html.dark .hover\:bg-slate-50\/60:hover, html.dark .hover\:bg-slate-50\/50:hover,
+html.dark .hover\:bg-slate-100:hover, html.dark .hover\:bg-slate-200:hover { background-color: var(--hov); }
+html.dark .text-slate-900, html.dark .text-slate-800, html.dark .hover\:text-slate-900:hover,
+html.dark .hover\:text-slate-800:hover { color: var(--ink); }
+html.dark .text-slate-700, html.dark .hover\:text-slate-700:hover { color: #cdd7f0; }
+html.dark .text-slate-600 { color: #b1bedd; }
+html.dark .text-slate-500 { color: var(--mut); }
+html.dark .text-slate-400 { color: #7c8bb0; }
+html.dark .border-slate-100, html.dark .border-slate-200, html.dark .border-slate-300, html.dark .border-white,
+html.dark .hover\:border-slate-300:hover { border-color: var(--line); }
+html.dark .divide-slate-100 > :not([hidden]) ~ :not([hidden]), html.dark .divide-slate-200 > :not([hidden]) ~ :not([hidden]) { border-color: var(--line); }
+html.dark .ring-slate-200 { --tw-ring-color: var(--line); }
+html.dark .bg-red-50, html.dark .bg-red-50\/60, html.dark .bg-red-50\/50, html.dark .bg-red-100 { background-color: rgba(239, 68, 68, 0.12); }
+html.dark .bg-amber-50, html.dark .bg-amber-50\/40, html.dark .bg-amber-50\/30, html.dark .bg-amber-100 { background-color: rgba(245, 158, 11, 0.12); }
+html.dark .bg-emerald-50 { background-color: rgba(16, 185, 129, 0.12); }
+html.dark .bg-sky-50 { background-color: rgba(56, 189, 248, 0.12); }
+html.dark .bg-accent-50, html.dark .bg-accent-50\/60, html.dark .bg-accent-50\/40, html.dark .bg-accent-100 { background-color: rgba(91, 140, 255, 0.16); }
+html.dark .border-red-200, html.dark .ring-red-200 { border-color: rgba(239, 68, 68, 0.3); --tw-ring-color: rgba(239, 68, 68, 0.3); }
+html.dark .border-amber-200, html.dark .ring-amber-200 { border-color: rgba(245, 158, 11, 0.3); --tw-ring-color: rgba(245, 158, 11, 0.3); }
+html.dark .border-emerald-200, html.dark .ring-emerald-200 { border-color: rgba(16, 185, 129, 0.3); --tw-ring-color: rgba(16, 185, 129, 0.3); }
+html.dark .border-accent-100, html.dark .ring-accent-100 { border-color: rgba(91, 140, 255, 0.3); --tw-ring-color: rgba(91, 140, 255, 0.3); }
+html.dark .text-red-700, html.dark .text-red-600 { color: #fca5a5; }
+html.dark .text-amber-700, html.dark .text-amber-800 { color: #fcd34d; }
+html.dark .text-emerald-700 { color: #6ee7b7; }
+html.dark .text-sky-700 { color: #7dd3fc; }
+html.dark .text-accent-700, html.dark .text-accent-600 { color: #a9c1ff; }
+html.dark .input { background-color: var(--inp); color: var(--ink); }
+html.dark .input:disabled { background-color: rgba(255, 255, 255, 0.02); }
+html.dark select.input option { background: var(--card-solid); }

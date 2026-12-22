@@ -172,7 +172,7 @@ def publish_time(sched: AssessmentSchedule, opens: datetime, now: datetime) -> d
     return min(at, opens)
 
 
-def _context(db: Session, instance: AssessmentInstance, user: User) -> tuple[dict, dict]:
+def message_context(db: Session, instance: AssessmentInstance, user: User) -> tuple[dict, dict]:
     version = db.get(AssessmentVersion, instance.version_id)
     assessment = db.get(Assessment, instance.assessment_id)
     settings = merged_settings(version.settings)
@@ -188,7 +188,7 @@ def _context(db: Session, instance: AssessmentInstance, user: User) -> tuple[dic
 def announce(db: Session, instance: AssessmentInstance, uid: int, template: str = "assessment_assigned") -> None:
     """Tell one assignee about a published instance (in-app + e-mail + reminders). De-duplicated per key."""
     user = db.get(User, uid)
-    ctx, settings = _context(db, instance, user)
+    ctx, settings = message_context(db, instance, user)
     if template == "assessment_published":
         ensure_published_template(db)
         title = f"Assessment published: {ctx['assessment']}"
@@ -232,7 +232,7 @@ def withdraw_emails(db: Session, instance_id: int, reason: str = "Session cancel
 def announce_cancellation(db: Session, instance: AssessmentInstance, uid: int) -> None:
     """E-mail one assignee that a session they were told about was cancelled (in-app notice is sent separately)."""
     user = db.get(User, uid)
-    ctx, _ = _context(db, instance, user)
+    ctx, _ = message_context(db, instance, user)
     queue_email(db, "assessment_cancelled", user, ctx, dedupe_key=f"email:cancel:{instance.id}:{uid}")
 
 
@@ -241,7 +241,7 @@ def announce_move(db: Session, instance: AssessmentInstance) -> None:
     the reminders (old ones cancelled, new ones at the new times) and e-mail every assignee the new times."""
     for job in _instance_jobs(db, instance.id, ("assign",)):
         user = db.get(User, job.user_id)
-        ctx, _ = _context(db, instance, user)
+        ctx, _ = message_context(db, instance, user)
         job.context = {**(job.context or {}), **ctx}
     old = _instance_jobs(db, instance.id, ("remind",))
     for job in old:
@@ -254,7 +254,7 @@ def announce_move(db: Session, instance: AssessmentInstance) -> None:
     for asg in db.scalars(select(AssessmentAssignment).where(AssessmentAssignment.instance_id == instance.id,
                                                              AssessmentAssignment.status != "cancelled")):
         user = db.get(User, asg.user_id)
-        ctx, settings = _context(db, instance, user)
+        ctx, settings = message_context(db, instance, user)
         _queue_reminders(db, instance, user, ctx, settings, generation)
         queue_email(db, "assessment_rescheduled", user, ctx, dedupe_key=f"email:resched:{instance.id}:{user.id}:{stamp}")
 

@@ -6,7 +6,7 @@
  * POST /assessments/quick-create, which re-validates everything on the server: the question pool ("Questions
  * needed"), unique papers, the people chosen, times and recurrence.
  */
-import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle, ArrowLeft, ArrowRight, BookOpenCheck, CalendarClock, Check, CheckCircle2, CircleDashed, Clock, Eye, FileText,
   Layers, ListChecks, Lock, PenLine, Repeat, Rocket, Save, Send, Shuffle, Sparkles, Users, Wand2, X,
@@ -15,7 +15,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { Badge, Button, Card, Dialog, EmptyState, ErrorBox, Field, Input, Select, Skeleton } from "@/components/ui";
-import { get, post, qs } from "@/services/api-client";
+import { get, post } from "@/services/api-client";
 import { useAuth } from "@/contexts/AuthContext";
 import { useDepartments, useDesignations, useExamCandidates, useSkills } from "@/hooks/useApi";
 import { MultiPicker } from "@/components/shared/assessment";
@@ -187,13 +187,6 @@ function Builder({ templates, initial, offerResume, prefillModule = null }: {
   const pool = usePool(d.skill_ids, d.cfg.qtypes);
   const poolQs = usePoolQuestions(d.skill_ids, d.cfg.qtypes, d.step === 2);
   const available = (pool.data ?? []).reduce((s, p) => s + p.total, 0);
-  const audienceQs = { department_ids: d.department_ids.join(",") || undefined, designation_ids: d.designation_ids.join(",") || undefined,
-    user_ids: d.user_ids.join(",") || undefined };
-  const audience = useQuery({
-    queryKey: ["exam-audience", audienceQs], placeholderData: keepPreviousData,
-    enabled: d.department_ids.length + d.designation_ids.length + d.user_ids.length > 0,
-    queryFn: () => get<{ people: number; excluded_answer_key_holders: number }>(`/assessment-templates/audience${qs(audienceQs)}`),
-  });
   const targets = { department_ids: d.department_ids, designation_ids: d.designation_ids, user_ids: d.user_ids,
     all_employees: !!d.all_employees, exclude_user_ids: d.exclude_user_ids ?? [] };
   const hasAudience = hasTargets(targets);
@@ -208,9 +201,9 @@ function Builder({ templates, initial, offerResume, prefillModule = null }: {
     if (users.length !== d.user_ids.length || out.length !== (d.exclude_user_ids ?? []).length) set({ user_ids: users, exclude_user_ids: out });
   }, [sitters.data, d.user_ids, d.exclude_user_ids]);  // eslint-disable-line react-hooks/exhaustive-deps
   const people = hasAudience ? audPreview.data?.total ?? 0 : 0;
-  const excluded = hasAudience ? audience.data?.excluded_answer_key_holders ?? 0 : 0;
+  const excluded = hasAudience ? audPreview.data?.excluded_answer_key_holders ?? 0 : 0;
   const needed = d.cfg.questions * (d.cfg.unique_papers ? Math.max(1, people) : 1);
-  const audienceIds = { department_ids: d.department_ids, designation_ids: d.designation_ids, user_ids: d.user_ids };
+  const audienceIds = cleanTargets(targets);
 
   // The role's competencies suggest the level (applied while the administrator has not picked one) and its skills.
   const profile = useDesignationProfile(d.designation_ids, []);

@@ -17,9 +17,8 @@ import { Timeline } from "@/components/shared/Timeline";
 import { InlineError } from "@/components/shared/organization";
 import { toast } from "sonner";
 import { fmtDateTime, pct } from "@/utils";
-import { STAGES, STAGE_LABELS, stageTone, type Application, type ApplicationDetail, type Job } from "./model";
+import { RECRUITMENT_KEYS as INV, STAGES, STAGE_LABELS, stageTone, type Application, type ApplicationDetail, type Job } from "./model";
 
-const INV = [["recruitment"]];
 
 export default function Candidates() {
   const { can } = useAuth();
@@ -83,7 +82,7 @@ export default function Candidates() {
                           <option value="">Move to…</option>{a.next_stages.map((s) => <option key={s} value={s}>{STAGE_LABELS[s] ?? s}</option>)}
                         </Select>
                       )}
-                      {manage && (a as any).has_assessment && !["submitted", "evaluated"].includes((a as any).assessment_status) && (
+                      {manage && a.has_assessment && !["submitted", "evaluated"].includes(a.assessment_status ?? "") && (
                         <Button size="sm" variant="secondary" loading={makeLink.isPending && makeLink.variables?.id === a.id} onClick={() => makeLink.mutate(a)}>Copy link</Button>
                       )}
                       <Button size="sm" variant="ghost" onClick={() => setOpen(a.id)}>Open</Button>
@@ -127,16 +126,16 @@ function ApplicationDialog({ id, onClose }: { id: number | null; onClose: () => 
             {d.experience && <span className="meta-chip">{d.experience}</span>}
             {d.phone && <span className="meta-chip">{d.phone}</span>}
           </div>
-          {(d as any).result && (
+          {d.result && (
             <div>
               <div className="label">Assessment result</div>
               <div className="rounded-xl border border-slate-200 p-3">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="figure text-2xl text-slate-900">{pct((d as any).result.percentage)}</span>
-                  <span className="text-xs text-slate-500">{(d as any).result.score} of {(d as any).result.max_score} marks · {(d as any).result.correct} correct, {(d as any).result.wrong} wrong, {(d as any).result.unanswered} unanswered</span>
+                  <span className="figure text-2xl text-slate-900">{pct(d.result.percentage)}</span>
+                  <span className="text-xs text-slate-500">{d.result.score} of {d.result.max_score} marks · {d.result.correct} correct, {d.result.wrong} wrong, {d.result.unanswered} unanswered</span>
                 </div>
                 <div className="mt-2 flex flex-wrap gap-1.5">
-                  {(d as any).result.skills.map((s: any) => <span key={s.skill} className="meta-chip">{s.skill} <b>{s.percent == null ? "—" : pct(s.percent)}</b></span>)}
+                  {d.result.skills.map((s) => <span key={s.skill} className="meta-chip">{s.skill} <b>{s.percent == null ? "—" : pct(s.percent)}</b></span>)}
                 </div>
               </div>
             </div>

@@ -325,11 +325,23 @@ def _check_unique_capacity(db: Session, a: Assessment) -> None:
         raise HTTPException(409, {"message": allocation.shortage_message(cap), "capacity": cap})
 
 
+def discard_unscheduled(db: Session, aid: int) -> bool:
+    """Undo a creation that failed half-way: remove the assessment and its versions, unless a session already exists.
+    The caller commits."""
+    a = db.get(Assessment, aid)
+    if a is None or db.scalar(select(AssessmentInstance.id).where(AssessmentInstance.assessment_id == aid).limit(1)):
+        return False
+    for v in db.scalars(select(AssessmentVersion).where(AssessmentVersion.assessment_id == aid)):
+        db.delete(v)
+    db.delete(a)
+    return True
+
+
 def audience_preview(db: Session, targets: dict) -> dict:
     from ..question_allocation import profile
     ids = scheduler.eligible_user_ids(db, targets)
-    ids -= scheduler.answer_key_holders(db, ids)  # they can see the answers, so they never sit the examination
-    return profile.audience_preview(db, ids)
+    holders = scheduler.answer_key_holders(db, ids)  # they can see the answers, so they never sit the examination
+    return {**profile.audience_preview(db, ids - holders), "excluded_answer_key_holders": len(holders)}
 
 
 def publish(db: Session, cu: CurrentUser, aid: int) -> dict:
@@ -712,7 +724,7 @@ def remind(db: Session, cu: CurrentUser, iid: int) -> dict:
         if db.scalar(select(Notification.id).where(Notification.dedupe_key == key)):
             already += 1
             continue
-        ctx, _ = scheduler._context(db, inst, user)
+        ctx, _ = scheduler.message_context(db, inst, user)
         notify(db, uid, "assessment", f"Reminder: {ctx['assessment']}", f"Closes {ctx['closes_at']}",
                link="/my/assessments", dedupe_key=key)
         queue_email(db, "assessment_reminder", user, ctx, dedupe_key=f"email:{key}")

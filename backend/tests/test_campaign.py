@@ -253,3 +253,45 @@ def test_people_who_can_see_the_answers_are_not_offered_as_candidates(f, admin, 
     assert {admin.id, setter.id, c["eng"].id} <= everyone
     sitters = {p["id"] for p in f.api("GET", "/employees/options?can_sit=true", admin, 200).json()}
     assert c["eng"].id in sitters and admin.id not in sitters and setter.id not in sitters
+
+
+# ---------------------------------------------------------------- the checks see the same people as the examination
+
+def test_the_live_check_counts_the_whole_organisation_and_the_people_left_out(f, admin, company):
+    c = company
+    body = {"template": "custom", "skill_ids": [c["skills"]["Linux"].id], "questions": 3, "unique_papers": True}
+    check = lambda **who: f.api("POST", "/assessment-templates/precheck", admin, 200, json={**body, **who}).json()  # noqa: E731
+    assert check(all_employees=True)["people_count"] == 4
+    assert check(all_employees=True, exclude_user_ids=[c["qa"].id])["people_count"] == 3
+    # Five questions each for four people is 20 different questions; the bank has 12 about Linux.
+    assert check(all_employees=True, questions=5)["ok"] is False
+
+
+def test_questions_someone_already_had_are_refused_for_the_whole_organisation_too(f, admin, db, company):
+    c = company
+    first = f.api("POST", "/assessments/quick-create", admin, 201, json={
+        "template": "quick_check", "name": "First", "question_count": 3, "window_hours": 24,
+        "user_ids": [c["eng"].id], "personal_topics": True}).json()
+    had = f.api("GET", f"/instances/{first['instance_id']}/allocation/papers/{c['eng'].id}", admin, 200).json()[0]["question_id"]
+    seen = f.api("POST", "/assessment-templates/seen", admin, 200, json={"question_ids": [had], "all_employees": True}).json()
+    assert seen[0]["count"] == 1
+    again = {"template": "quick_check", "name": "Again", "question_ids": [had], "window_hours": 24, "all_employees": True}
+    assert "already seen" in f.api("POST", "/assessments/quick-create", admin, 409, json=again).json()["detail"]
+    # Leaving that person out makes the same question new to everyone who sits it.
+    f.api("POST", "/assessments/quick-create", admin, 201, json={**again, "exclude_user_ids": [c["eng"].id]})
+
+
+def test_an_unexpected_failure_while_publishing_leaves_no_half_made_exam(f, admin, db, company, monkeypatch):
+    from app.models import Assessment
+    from app.modules.assessments import service
+
+    def boom(*a, **k):
+        raise RuntimeError("database went away")
+    monkeypatch.setattr(service, "create_schedule", boom)
+    body = {"template": "quick_check", "name": "Half made", "question_count": 3, "window_hours": 24,
+            "all_employees": True, "personal_topics": True}
+    f.api("POST", "/assessments/quick-create", admin, 500, json=body)
+    db.expire_all()
+    assert db.scalar(select(func.count()).select_from(Assessment)) == 0
+    monkeypatch.undo()
+    f.api("POST", "/assessments/quick-create", admin, 201, json=body)

@@ -192,3 +192,35 @@ def test_reading_progress_does_not_run_queries_per_candidate(f, admin, db, hirin
             f.question(admin, f"{n} more{i} beta{i} gamma{i} {n.lower()}x{i}", ["right", "wrong"], [0], skill_id=hiring["skills"][n].id)
     _assess(f, hiring, name="Second batch")
     assert count(path) <= small + 3, "the number of statements must not grow with the number of candidates"
+
+
+def test_results_do_not_run_queries_per_finished_candidate(f, admin, db, hiring, engine):
+    from sqlalchemy import event
+    out = _assess(f, hiring)
+    clock.set_now(ist(2026, 12, 7, 10, 5))
+
+    def finish(app):
+        hdr, _ = _enter(f, hiring, app["id"])
+        st = f.client.post(f"/api/exams/{out['instance_id']}/start", headers=hdr).json()
+        r = f.client.post(f"/api/attempts/{st['attempt']['id']}/submit", headers={**hdr, "X-Exam-Session": st["session_token"]})
+        assert r.status_code == 200, r.text
+
+    def count():
+        path = f"/recruitment/jobs/{hiring['job']['id']}/results"
+        f.api("GET", path, hiring["recruiter"], 200)   # stages catch up here; the next read only reads
+        seen = []
+        listener = lambda *a: seen.append(1)  # noqa: E731
+        event.listen(engine, "before_cursor_execute", listener)
+        try:
+            rows = f.api("GET", path, hiring["recruiter"], 200).json()["candidates"]
+        finally:
+            event.remove(engine, "before_cursor_execute", listener)
+        return len(seen), sum(r["percentage"] is not None for r in rows)
+    apps = _apps(f, hiring)
+    finish(apps[0])
+    one, done = count()
+    assert done == 1
+    finish(apps[1])
+    finish(apps[2])
+    three, done = count()
+    assert done == 3 and three == one, "the number of statements must not grow with the number of results"

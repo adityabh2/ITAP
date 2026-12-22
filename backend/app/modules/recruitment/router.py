@@ -2,10 +2,9 @@
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
-from ...api.dependencies import CurrentUser, get_db, require
-from ...api.dependencies import get_current_user
-from . import assessment, service
-from .service import CandidatesIn, JobIn, ReviewIn, StageIn
+from ...api.dependencies import CurrentUser, get_current_user, get_db, require
+from . import applications, assessment, jobs, results
+from .schemas import CandidatesIn, JobIn, RecruitmentAssessmentIn, ReviewIn, StageIn
 
 router = APIRouter(prefix="/recruitment", tags=["recruitment"])
 MANAGE = ("recruitment.manage",)
@@ -14,45 +13,45 @@ VIEW = ("recruitment.manage", "recruitment.review")
 
 @router.get("/dashboard")
 def dashboard(cu: CurrentUser = Depends(require(*VIEW)), db: Session = Depends(get_db)):
-    return service.dashboard(db, cu)
+    return applications.dashboard(db, cu)
 
 
 @router.get("/skill-defaults")
 def skill_defaults(department_id: int | None = None, designation_id: int | None = None,
                    cu: CurrentUser = Depends(require(*MANAGE)), db: Session = Depends(get_db)):
     """Skills the chosen department and designation already require, as a starting point for a job opening."""
-    return service.skill_defaults(db, cu, department_id, designation_id)
+    return jobs.skill_defaults(db, cu, department_id, designation_id)
 
 
 @router.get("/jobs")
 def list_jobs(status: str | None = None, q: str | None = None, cu: CurrentUser = Depends(require(*VIEW)),
               db: Session = Depends(get_db)):
-    return service.list_jobs(db, cu, status, q)
+    return jobs.list_jobs(db, cu, status, q)
 
 
 @router.post("/jobs", status_code=201)
 def create_job(body: JobIn, cu: CurrentUser = Depends(require(*MANAGE)), db: Session = Depends(get_db)):
-    return service.create_job(db, cu, body)
+    return jobs.create_job(db, cu, body)
 
 
 @router.get("/jobs/{job_id}")
 def get_job(job_id: int, cu: CurrentUser = Depends(require(*VIEW)), db: Session = Depends(get_db)):
-    return service.get_job(db, cu, job_id)
+    return jobs.get_job(db, cu, job_id)
 
 
 @router.put("/jobs/{job_id}")
 def update_job(job_id: int, body: JobIn, cu: CurrentUser = Depends(require(*MANAGE)), db: Session = Depends(get_db)):
-    return service.update_job(db, cu, job_id, body)
+    return jobs.update_job(db, cu, job_id, body)
 
 
 @router.post("/jobs/{job_id}/candidates")
 def add_candidates(job_id: int, body: CandidatesIn, cu: CurrentUser = Depends(require(*MANAGE)), db: Session = Depends(get_db)):
     """Add applicants to a job. The same e-mail is one candidate; repeating the request adds nobody twice."""
-    return service.add_candidates(db, cu, job_id, body)
+    return applications.add_candidates(db, cu, job_id, body)
 
 
 @router.post("/jobs/{job_id}/assessment", status_code=201)
-def create_assessment(job_id: int, body: assessment.RecruitmentAssessmentIn, cu: CurrentUser = Depends(require(*MANAGE)),
+def create_assessment(job_id: int, body: RecruitmentAssessmentIn, cu: CurrentUser = Depends(require(*MANAGE)),
                       db: Session = Depends(get_db)):
     """One assessment for every applicant of this job who has none yet, built from the job's required skills."""
     return assessment.create(db, cu, job_id, body)
@@ -60,7 +59,7 @@ def create_assessment(job_id: int, body: assessment.RecruitmentAssessmentIn, cu:
 
 @router.get("/jobs/{job_id}/results")
 def job_results(job_id: int, cu: CurrentUser = Depends(require(*VIEW)), db: Session = Depends(get_db)):
-    return assessment.job_results(db, cu, job_id)
+    return results.job_results(db, cu, job_id)
 
 
 @router.post("/applications/{app_id}/access-link")
@@ -73,22 +72,22 @@ def access_link(app_id: int, cu: CurrentUser = Depends(require(*MANAGE)), db: Se
 def list_applications(job_id: int | None = None, stage: str | None = None, q: str | None = None,
                       page: int | None = Query(None, ge=1), page_size: int | None = Query(None, ge=1, le=200),
                       cu: CurrentUser = Depends(require(*VIEW)), db: Session = Depends(get_db)):
-    return service.list_applications(db, cu, job_id, stage, q, page, page_size)
+    return applications.list_applications(db, cu, job_id, stage, q, page, page_size)
 
 
 @router.get("/applications/{app_id}")
 def get_application(app_id: int, cu: CurrentUser = Depends(require(*VIEW)), db: Session = Depends(get_db)):
-    return service.get_application(db, cu, app_id)
+    return applications.get_application(db, cu, app_id)
 
 
 @router.post("/applications/{app_id}/stage")
 def move(app_id: int, body: StageIn, cu: CurrentUser = Depends(require(*MANAGE)), db: Session = Depends(get_db)):
-    return service.move(db, cu, app_id, body)
+    return applications.move(db, cu, app_id, body)
 
 
 @router.post("/applications/{app_id}/reviews", status_code=201)
 def add_review(app_id: int, body: ReviewIn, cu: CurrentUser = Depends(require(*VIEW)), db: Session = Depends(get_db)):
-    return service.add_review(db, cu, app_id, body)
+    return applications.add_review(db, cu, app_id, body)
 
 
 candidate_router = APIRouter(prefix="/candidate", tags=["recruitment"])
@@ -97,4 +96,4 @@ candidate_router = APIRouter(prefix="/candidate", tags=["recruitment"])
 @candidate_router.get("/home")
 def candidate_home(cu: CurrentUser = Depends(get_current_user), db: Session = Depends(get_db)):
     """The signed-in candidate's own applications and assessment status. No scores."""
-    return assessment.candidate_home(db, cu)
+    return results.candidate_home(db, cu)

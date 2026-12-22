@@ -639,3 +639,14 @@ signed-in session), so every screen below is "type check, unit tests and build" 
 | VOL-01 | 500 employees and 1,000 candidate applications; concurrent publishing on PostgreSQL; worker restart | NOT TESTED |
 
 RC-01 to RC-08 and DS2-01 to DS2-03 were written before the code but first run after it, so they were not seen failing.
+
+## Restructure and fixes (2026-12-22)
+
+| ID | Check | Result |
+| --- | --- | --- |
+| RS-01 | With "Entire organisation", the live check counts everyone and respects people left out; a question someone already had is refused | PASS (seen failing first) |
+| RS-02 | An unexpected failure while publishing from the builder leaves no examination | PASS (seen failing first) |
+| RS-03 | Recruitment results use the same number of SQL statements for one finished candidate as for three | PASS (seen failing first) |
+| RS-04 | The stylesheet split into seven files builds to exactly the same CSS as before (same checksum) | PASS |
+| RS-05 | `test_reviewer_scope` failed on unchanged code from 2026-12-22 on: it simulates 20 December but row creation times came from the real clock. In tests, new rows now follow the simulated clock | PASS (seen failing first) |
+| RS-06 | The reorganised screens looked at in a browser | NOT TESTED (needs a signed-in session) |

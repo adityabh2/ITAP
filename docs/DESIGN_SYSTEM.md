@@ -5,7 +5,7 @@ surfaces, soft borders, subtle shadows, no decorative gradients.
 
 | Where | What lives there |
 | --- | --- |
-| `frontend/src/styles/index.css` | The token layer (CSS variables, light and dark), base rules, the `.input` / `.card` / `.th` / `.td` / `.label` / `.skeleton` component classes, entrance animations, dark-mode remaps, the reduced-motion rule |
+| `frontend/src/styles/` (`index.css` imports, in order: `base`, `motion`, `dark`, `theme`, `sign-in`, `finish`, `premium`) | `base.css`: the token layer (CSS variables, light and dark), base rules, the `.input` / `.card` / `.th` / `.td` / `.label` / `.skeleton` component classes, entrance animations, dark-mode remaps, the reduced-motion rule |
 | `frontend/tailwind.config.cjs` | Exposes the tokens as Tailwind classes; the accent and navy scales; the animations |
 | `frontend/src/styles/tokens.ts` | The same tokens for JavaScript props (chart colours, `chartMotion()`, `prefersReducedMotion()`) |
 | `frontend/src/components/ui/*` | The primitives. They are the only place that encodes control height, radius, focus, hover and disabled states |

@@ -1,0 +1,73 @@
+/* ------------------------------------------------------------------ motion & depth */
+
+/* Table rows fade in one after another. */
+tbody.rows-in > tr { animation: row-in 0.4s cubic-bezier(0.16, 1, 0.3, 1) both; }
+tbody.rows-in > tr:nth-child(2) { animation-delay: 0.03s; }
+tbody.rows-in > tr:nth-child(3) { animation-delay: 0.06s; }
+tbody.rows-in > tr:nth-child(4) { animation-delay: 0.09s; }
+tbody.rows-in > tr:nth-child(5) { animation-delay: 0.12s; }
+tbody.rows-in > tr:nth-child(6) { animation-delay: 0.15s; }
+tbody.rows-in > tr:nth-child(7) { animation-delay: 0.18s; }
+tbody.rows-in > tr:nth-child(8) { animation-delay: 0.21s; }
+tbody.rows-in > tr:nth-child(n + 9) { animation-delay: 0.24s; }
+@keyframes row-in { from { opacity: 0; transform: translateY(3px); } }
+
+/* Sticky table header (Table sticky): the wrapper is the scroll container, so give it a max height. */
+.table-sticky thead th { position: sticky; top: 0; z-index: 1; box-shadow: inset 0 -1px 0 var(--line); }
+
+/* Sticky top bar: translucent page colour with backdrop blur; a hairline and shadow appear once content scrolls under it. */
+.topbar {
+  background: var(--topbar);
+  -webkit-backdrop-filter: saturate(180%) blur(10px);
+  backdrop-filter: saturate(180%) blur(10px);
+  border-bottom: 1px solid transparent;
+  transition: border-color var(--duration-base) ease, box-shadow var(--duration-base) ease;
+}
+.topbar[data-scrolled="true"] { border-bottom-color: var(--line); box-shadow: 0 1px 8px -4px rgba(16, 24, 40, 0.12); }
+
+/* Moving highlights (sidebar active item, hub tab underline) slide between positions. */
+.slide-indicator { transition: transform 320ms var(--ease-standard), width 320ms var(--ease-standard), height 320ms var(--ease-standard), opacity 150ms ease; }
+
+/* Floating tooltip (components/ui/tooltip.tsx). */
+.ui-tooltip {
+  position: fixed; z-index: 60; pointer-events: none; max-width: 240px;
+  padding: 5px 9px; border-radius: 7px; font-size: 12px; font-weight: 500; line-height: 1.35;
+  color: #f8fafc; background: #0f172a; box-shadow: var(--shadow-raised);
+  animation: tip-in 120ms ease-out both;
+}
+html.dark .ui-tooltip { background: #1b2a52; color: var(--ink); }
+@keyframes tip-in { from { opacity: 0; } }
+
+/* Toasts (sonner): token radius, border, shadow and type scale. */
+[data-sonner-toaster] [data-sonner-toast] {
+  border-radius: var(--radius-md) !important;
+  box-shadow: var(--shadow-raised) !important;
+  font-family: inherit !important;
+  font-size: 13px !important;
+  padding: 12px 14px !important;
+}
+[data-sonner-toaster] [data-sonner-toast] [data-title] { font-weight: 600; }
+html.dark [data-sonner-toaster] [data-sonner-toast]:not([data-type="success"]):not([data-type="error"]):not([data-type="warning"]):not([data-type="info"]) {
+  background: var(--raised) !important; color: var(--ink) !important; border-color: var(--line) !important;
+}
+
+/* Cards further down the page reveal as they scroll into view (where supported). */
+@supports (animation-timeline: view()) {
+  .reveal { animation: reveal linear both; animation-timeline: view(); animation-range: entry 0% cover 16%; }
+  @keyframes reveal { from { opacity: 0; transform: translateY(8px); } }
+}
+
+/* Children of .stagger rise in one after another (cards, stat tiles, list rows). */
+.stagger > * { animation: rise 0.3s ease-out both; }
+.stagger > *:nth-child(2) { animation-delay: 0.05s; }
+.stagger > *:nth-child(3) { animation-delay: 0.1s; }
+.stagger > *:nth-child(4) { animation-delay: 0.15s; }
+.stagger > *:nth-child(5) { animation-delay: 0.2s; }
+.stagger > *:nth-child(6) { animation-delay: 0.25s; }
+.stagger > *:nth-child(n + 7) { animation-delay: 0.3s; }
+@keyframes rise { from { opacity: 0; transform: translateY(4px); } }
+
+.exam-lock { user-select: none; -webkit-user-select: none; }
+
+/* Thin scrollbars. */
+* { scrollbar-width: thin; scrollbar-color: rgba(100, 116, 139, 0.35) transparent; }

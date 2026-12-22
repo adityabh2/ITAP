@@ -1,4 +1,6 @@
 /** Recruitment types and the small pure helpers the screens share. */
+/** Every recruitment screen reads under this key, so one change refreshes them all. */
+export const RECRUITMENT_KEYS = [["recruitment"]];
 export const STAGES = ["applied", "invited", "assessment_pending", "in_progress", "submitted", "evaluated", "shortlisted", "rejected", "interview", "hired", "closed"] as const;
 export const STAGE_LABELS: Record<string, string> = {
   applied: "Applied", invited: "Invited", assessment_pending: "Assessment pending", in_progress: "Assessment in progress",
@@ -19,8 +21,22 @@ export type Job = {
 export type Application = {
   id: number; candidate_id: number; candidate: string; email: string; phone: string | null; experience: string | null;
   job_id: number; job: string; stage: string; next_stages: string[]; applied_at: string | null;
+  has_assessment: boolean; assessment_status: string | null;
+};
+export type SkillScore = { skill: string; percent: number | null };
+export type Result = {
+  score: number; max_score: number; percentage: number; passed: boolean; correct: number; wrong: number; unanswered: number; skills: SkillScore[];
+};
+export type JobResults = {
+  job: string;
+  candidates: { application_id: number; candidate: string; email: string; stage: string; percentage: number | null; skills: SkillScore[] }[];
+};
+export type CreatedAssessment = {
+  assessment_id: number; instance_id: number; candidates: number; questions: number;
+  skipped: { candidate: string; reason: string }[]; blueprint: { skill: string; count: number }[];
 };
 export type ApplicationDetail = Application & {
+  result: Result | null;
   history: { from_stage: string | null; to_stage: string; actor: string | null; note: string | null; at: string }[];
   reviews: { id: number; reviewer: string | null; recommendation: string | null; comment: string | null; at: string | null }[];
 };

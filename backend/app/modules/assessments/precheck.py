@@ -11,16 +11,9 @@ from sqlalchemy import select
 
 from ...models import Question, User
 from ..question_allocation.service import capacity_for_settings, catalog, history_on, served_history
+from .templates import build_blueprint
 
 MAX_PEOPLE_CHECKED = 200  # shared papers are checked per person; beyond this the first 200 stand for the group
-
-
-def audience_ids(db: Session, department_ids: list[int], designation_ids: list[int], user_ids: list[int]) -> list[int]:
-    """Active people the exam targets, without answer-key holders (they never sit exams)."""
-    from ...services.scheduler import answer_key_holders, eligible_user_ids  # noqa: PLC0415 (circular import)
-    ids = eligible_user_ids(db, {"department_ids": department_ids, "designation_ids": designation_ids,
-                                 "user_ids": user_ids})
-    return sorted(ids - answer_key_holders(db, ids))
 
 
 def _settings(cfg: dict, blueprint: list[dict], unique: bool, allow_repeats: bool) -> dict:
@@ -41,7 +34,6 @@ def _check(db: Session, cfg: dict, skill_ids: list[int], total: int, people: lis
            allow_repeats: bool) -> dict:
     """{ok, needed, eligible, excluded_seen, short_people, rows, advice, blueprint} for one configuration. A strict
     difficulty mix that cannot be served while the same counts at any difficulty can is advice, not a blocker."""
-    from .templates import build_blueprint  # noqa: PLC0415 (templates imports this module)
     blueprint, notes = build_blueprint(db, cfg, skill_ids, total)
     res = _check_blueprint(db, cfg, blueprint, total, people, unique, allow_repeats)
     if not res["ok"] and any(r.get("difficulty") for r in blueprint):
@@ -86,13 +78,11 @@ def _check_blueprint(db: Session, cfg: dict, blueprint: list[dict], total: int, 
             "short_people": short, "rows": rows[:20]}
 
 
-def precheck(db: Session, cfg: dict, skill_ids: list[int], department_ids: list[int], designation_ids: list[int],
-             user_ids: list[int], with_fixes: bool = True) -> dict:
+def precheck(db: Session, cfg: dict, skill_ids: list[int], people: list[int], with_fixes: bool = True) -> dict:
     """The shortfall for this exam and the fixes that would each resolve it on their own. Creating an exam only needs
     the verdict, so it skips the fix search (each fix re-runs the capacity check, the count search several times)."""
     if not skill_ids:
         raise HTTPException(422, "Choose at least one skill")
-    people = audience_ids(db, department_ids, designation_ids, user_ids)
     total, unique, repeats = int(cfg["questions"]), bool(cfg["unique_papers"]), bool(cfg.get("allow_repeats"))
     res = _check(db, cfg, skill_ids, total, people, unique, repeats)
     names = sorted(db.get(User, u).full_name for u in res.pop("short_people"))
