@@ -3,7 +3,7 @@ import { CHART_TOKENS } from "@/styles/tokens";
 import { ArrowDownRight, ArrowRight, ArrowUpRight, ExternalLink } from "lucide-react";
 import type { ReactNode } from "react";
 import { Badge, LevelPips, Table, TBody, Td, Th, THead, type Tone } from "@/components/ui";
-import { cn, PROFICIENCY, RATING_LABELS, titleCase } from "@/utils";
+import { cn, RATING_LABELS, titleCase } from "@/utils";
 
 export const WORK_STATUSES = [
   "not_started", "in_progress", "blocked", "on_hold", "awaiting_verification", "verified", "completed", "cancelled",
@@ -11,8 +11,6 @@ export const WORK_STATUSES = [
 /** Statuses an assignee may set directly (completion goes through "Submit for verification"). */
 export const EMPLOYEE_WORK_STATUSES = ["not_started", "in_progress", "blocked", "on_hold"] as const;
 export const ACTIVE_WORK = ["not_started", "in_progress", "blocked", "on_hold"];
-export const CLOSED_WORK = ["verified", "completed", "cancelled"];
-
 export const PRIORITIES = ["low", "medium", "high", "critical"] as const;
 const PRIORITY_TONE: Record<string, Tone> = { low: "slate", medium: "blue", high: "amber", critical: "red" };
 export function PriorityBadge({ priority }: { priority?: string | null }) {
@@ -89,11 +87,6 @@ export function Trend({ trend }: { trend?: string | null }) {
   if (trend === "up") return <span className="inline-flex items-center gap-0.5 text-xs text-emerald-700"><ArrowUpRight className="h-3.5 w-3.5" />Up</span>;
   if (trend === "down") return <span className="inline-flex items-center gap-0.5 text-xs text-red-700"><ArrowDownRight className="h-3.5 w-3.5" />Down</span>;
   return <span className="inline-flex items-center gap-0.5 text-xs text-slate-500"><ArrowRight className="h-3.5 w-3.5" />Flat</span>;
-}
-
-export function LevelText({ level }: { level?: number | null }) {
-  if (!level) return <span className="text-slate-400">Unrated</span>;
-  return <span>{level} · {PROFICIENCY[level]}</span>;
 }
 
 export function GapBadge({ gap }: { gap?: number | null }) {

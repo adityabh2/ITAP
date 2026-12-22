@@ -1,4 +1,4 @@
-"""Employee Performance & Examination Tracking Centre (ITAP brief §19). Read-only.
+"""Employee Performance & Examination Tracking Centre (TALVO brief §19). Read-only.
 
 One *record* per assigned examination (assignment), carrying the result of its latest evaluated attempt, so a retake
 never counts twice. Accuracy rules:
@@ -558,7 +558,7 @@ def _safe(v) -> str:
 def to_csv(title: str, header: list[str], rows: list[list]) -> str:
     buf = io.StringIO()
     w = csv.writer(buf, lineterminator="\n")
-    w.writerow([f"ITAP — Internal Test & Assessment Portal — {title}"])
+    w.writerow([f"TALVO — Talent Assessment & Development Platform — {title}"])
     w.writerow([f"Generated {clock.now().strftime('%Y-%m-%d %H:%M')} UTC"])
     w.writerow(header)
     for r in rows:

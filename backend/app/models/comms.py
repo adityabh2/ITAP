@@ -10,7 +10,7 @@ class EmailProviderSettings(IdMixin, TimestampMixin, Base):
     username: Mapped[str | None] = mapped_column(String(255))
     password_encrypted: Mapped[str | None] = mapped_column(Text)
     sender_email: Mapped[str] = mapped_column(String(255))
-    sender_name: Mapped[str] = mapped_column(String(150), default="ITAP")
+    sender_name: Mapped[str] = mapped_column(String(150), default="TALVO")
     encryption: Mapped[str] = mapped_column(String(16), default="starttls")  # none|starttls|ssl
     is_enabled: Mapped[bool] = mapped_column(Boolean, default=True)
 

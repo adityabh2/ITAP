@@ -92,7 +92,7 @@ def precheck(db: Session, cfg: dict, skill_ids: list[int], people: list[int], wi
         if res["excluded_seen"] and not repeats and _check(db, cfg, skill_ids, total, people, unique, True)["ok"]:
             fixes.append({"kind": "allow_repeats", "value": None, "label": "Allow repeats for this exam"})
         if unique and not res["excluded_seen"] and _check(db, cfg, skill_ids, total, people, False, repeats)["ok"]:
-            fixes.append({"kind": "shared_paper", "value": None, "label": "Same paper for everyone"})
+            fixes.append({"kind": "shared_paper", "value": None, "label": "Let people share questions"})
         lo, hi = 0, total - 1  # largest count that fits (feasibility only shrinks as the count grows)
         while lo < hi:
             mid = (lo + hi + 1) // 2

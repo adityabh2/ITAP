@@ -381,7 +381,7 @@ class QuestionFlag(IdMixin, TimestampMixin, Base):
 
 class ExamTemplate(IdMixin, TimestampMixin, Base):
     """A reusable exam shape (questions, timing, difficulty mix, question types, scoring, security, default skills).
-    scope: system (shipped with ITAP; editable, restorable, never deleted) | organization (shared by every exam
+    scope: system (shipped with TALVO; editable, restorable, never deleted) | organization (shared by every exam
     manager) | personal (only its owner sees it). Every change adds an ExamTemplateVersion row; exams created from a
     template keep their own copy of the settings (and settings.template records the key and version used)."""
     __tablename__ = "exam_templates"

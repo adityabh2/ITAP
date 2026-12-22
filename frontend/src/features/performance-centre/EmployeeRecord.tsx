@@ -1,4 +1,4 @@
-/** One employee's complete examination record (ITAP brief §19.3, §19.7): summary, weekly and monthly charts, history. */
+/** One employee's complete examination record (TALVO brief §19.3, §19.7): summary, weekly and monthly charts, history. */
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
@@ -22,7 +22,7 @@ export default function EmployeeRecord() {
     // Keep the last page while paging, never another employee's record.
     placeholderData: (prev, prevQuery) => (prevQuery?.queryKey[2] === id ? prev : undefined) });
   const d = q.data;
-  const crumbs = [{ label: "Results & Performance", to: "/admin/results" }, { label: "Employees", to: "/admin/results/employees" }, { label: d?.employee.name ?? "Employee" }];
+  const crumbs = [{ label: "Performance", to: "/admin/results" }, { label: "Employees", to: "/admin/results/employees" }, { label: d?.employee.name ?? "Employee" }];
 
   if (q.error) return <div><PageHeader title="Employee record" breadcrumbs={crumbs} /><ErrorBox error={q.error} onRetry={() => q.refetch()} /></div>;
   const s = d?.summary;
@@ -31,7 +31,7 @@ export default function EmployeeRecord() {
   const monthly = (d?.monthly ?? []).filter((m) => m.average != null);
   const exportCsv = async () => {
     setExporting(true);
-    try { await download(`${path}?format=csv`, `itap-examination-history-${id}.csv`); }
+    try { await download(`${path}?format=csv`, `talvo-examination-history-${id}.csv`); }
     catch (e) { toast.error((e as Error).message); }
     finally { setExporting(false); }
   };

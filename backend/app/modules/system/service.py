@@ -78,8 +78,8 @@ def test_connection(db: Session) -> dict:
 
 def test_send(db: Session, cu: CurrentUser, to: str) -> dict:
     try:
-        notifications.send_direct(db, to, "ITAP test e-mail",
-                                  "This is a test message from ITAP. SMTP is working.")
+        notifications.send_direct(db, to, "TALVO test e-mail",
+                                  "This is a test message from TALVO. SMTP is working.")
     except Exception as e:  # noqa: BLE001
         return {"ok": False, "error": str(e)[:500]}
     audit(db, cu.id, "email.test_send", "email", None, new={"to": to})

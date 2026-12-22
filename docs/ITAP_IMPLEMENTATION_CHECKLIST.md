@@ -1,6 +1,8 @@
-# ITAP — Implementation checklist
+# TALVO — Implementation checklist
 
-Source: the owner's "ITAP — Final master build prompt" (9 Dec 2026). Status values: DONE (with evidence in
+> `TEST_RESULTS.md` and the other December reports named here were removed on 23 Dec 2026 and readable in Git history (`git show 97e0aea:<path>`).
+
+Source: the owner's "TALVO — Final master build prompt" (9 Dec 2026). Status values: DONE (with evidence in
 `docs/TEST_RESULTS.md`), EXISTS (already implemented before this brief; to be re-verified in Phase 4), TODO, DECISION
 (needs the owner), BLOCKED (cannot be run in this environment).
 
@@ -8,7 +10,7 @@ Source: the owner's "ITAP — Final master build prompt" (9 Dec 2026). Status va
 
 | Area in the brief | What the code does today | Status |
 |---|---|---|
-| Product name | Screens, e-mails, PDF header, API title and docs said "Merit" / "ITAP" | DONE — now ITAP (see Phase 1) |
+| Product name | Screens, e-mails, PDF header, API title and docs said "Merit" / "TALVO" | DONE — now TALVO (see Phase 1) |
 | Technical identifiers | Database and role names, demo e-mail domain, browser storage keys, Docker names, `.env` values, the project folder | Renamed to `itap` in this folder on 9 Dec 2026 at the owner's request (see README section 5 for what that means for an existing database) |
 | Roles and permissions | One permission system (`core/permissions.py`), enforced in routers and services; ten role accounts | EXISTS |
 | Navigation | One list, no workspace switch (8 Dec). Hubs: Home, Organization & People, Modules & Exams, Results & Reviews, Security, Insights, System | DONE 9 Dec — nine admin and six employee sections; old addresses redirect |
@@ -26,14 +28,14 @@ Source: the owner's "ITAP — Final master build prompt" (9 Dec 2026). Status va
 | Results and publication | Release control, reviewer workflow, audit of changes | EXISTS |
 | Proctoring | Normal and proctored modes, consent, device checks, incident centre, encrypted evidence | EXISTS — real camera/microphone runs BLOCKED in the agent's browser |
 | Notifications | PostgreSQL-backed worker, e-mail queue with retries and delivery status | EXISTS — real SMTP delivery BLOCKED (no credentials configured) |
-| Reports and exports | CSV / XLSX / PDF | EXISTS — ITAP header: DONE for PDF; XLSX/CSV carry no product header |
+| Reports and exports | CSV / XLSX / PDF | EXISTS — TALVO header: DONE for PDF; XLSX/CSV carry no product header |
 | Docker | Compose stack defined; Docker Desktop failed to start on this machine on 3 Dec | BLOCKED until Docker runs |
 
 ## Phase 1 — Core correctness
 
 - [x] Repository audit (table above)
-- [x] ITAP name on sign-in, sidebar, browser title, favicon, loading title, e-mail templates and sender name, PDF
-      report header, API title, README and docs; stored unedited e-mail templates refresh from "Merit"/"ITAP"
+- [x] TALVO name on sign-in, sidebar, browser title, favicon, loading title, e-mail templates and sender name, PDF
+      report header, API title, README and docs; stored unedited e-mail templates refresh from "Merit"/"TALVO"
       (`tests/test_rename_templates.py`)
 - [x] Modules are administrator-only (API + screens): `POST/PUT /modules` and material uploads need `modules.manage`;
       earlier employee proposals are kept and still approved by a manager (`tests/test_modules_admin_only.py`)

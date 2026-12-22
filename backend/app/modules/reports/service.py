@@ -480,7 +480,7 @@ def report(db: Session, cu: CurrentUser, kind: str, fmt: str, department_id: int
                               skill_id, module_id, assessment_id)
     data = [[_cell(v) for v in r] for r in data]
     title = REPORTS[kind]
-    fname = f"itap-{kind}-{clock.now().strftime('%Y%m%d')}"
+    fname = f"talvo-{kind}-{clock.now().strftime('%Y%m%d')}"
     if fmt == "json":
         return {"title": title, "columns": cols, "rows": data, "total": len(data)}
     # Every file export is audited: who, which report, which filters, how many rows.
@@ -547,6 +547,6 @@ def report(db: Session, cu: CurrentUser, kind: str, fmt: str, department_id: int
     note = f"Generated {clock.now().strftime('%Y-%m-%d %H:%M UTC')} · {len(data)} rows"
     if len(data) > len(shown):
         note += f" · PDF shows the first {len(shown)}; export CSV or Excel for all rows"
-    doc.build([Paragraph(f"ITAP — {escape(title)}", styles["Title"]), Paragraph(note, styles["Normal"]),
+    doc.build([Paragraph(f"TALVO — {escape(title)}", styles["Title"]), Paragraph(note, styles["Normal"]),
                Spacer(1, 8), table])
     return buf.getvalue(), "application/pdf", f"{fname}.pdf"

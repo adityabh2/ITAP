@@ -379,23 +379,6 @@ def save_recording(db: Session, cu: CurrentUser, attempt_id: int, chunk_no: int,
     raise HTTPException(410, "Continuous recording is disabled; proctoring uses events and snapshots only")
 
 
-def _legacy_save_recording(db: Session, cu: CurrentUser, attempt_id: int, chunk_no: int, data: bytes) -> dict:
-    att = own_attempt(db, cu, attempt_id)
-    s = merged_settings(att.settings)
-    ps = db.scalar(select(ProctoringSession).where(ProctoringSession.attempt_id == att.id))
-    if att.mode != "proctored" or not s.get("recording_enabled") or not ps or not ps.recording_consent:
-        raise HTTPException(403, "Recording is not enabled or was not consented to for this attempt")
-    if att.status != "in_progress":
-        raise HTTPException(409, "Attempt is closed")
-    if len(data) > storage.MAX_CHUNK_BYTES:
-        raise HTTPException(413, "Chunk too large")
-    rec = ProctoringRecording(attempt_id=att.id, chunk_no=chunk_no, storage_key=storage.put(f"recordings/{att.id}", data),
-                              size_bytes=len(data), at=clock.now(), delete_after=clock.now() + _retention(db))
-    db.add(rec)
-    db.commit()
-    return {"id": rec.id}
-
-
 # --------------------------------------------------------------------------- reviewer endpoints
 
 def snapshot_bytes(db: Session, cu: CurrentUser, snap_id: int, ip: str | None) -> tuple[bytes, str]:

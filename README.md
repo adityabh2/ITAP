@@ -1,8 +1,8 @@
-# ITAP — Internal Test & Assessment Portal
+# TALVO — Talent Assessment & Development Platform
 
-**Assess Knowledge. Measure Skills. Track Performance.**
+**Prove skills. Hire right. Grow teams.**
 
-ITAP is an internal company platform for employee examinations, skill assessments, learning modules and performance tracking. It connects every employee's **role → required skills → assessed proficiency → assigned & verified work → goals → assessments → monthly performance → development plan** in one platform, with separate workspaces for administrators, managers/reviewers and employees.
+TALVO is an internal company platform for employee examinations, skill assessments, learning modules and performance tracking. It connects every employee's **role → required skills → assessed proficiency → assigned & verified work → goals → assessments → monthly performance → development plan** in one platform, with separate workspaces for administrators, managers/reviewers and employees.
 
 | Layer | Stack |
 |---|---|
@@ -44,7 +44,6 @@ On first start the `migrate` service applies all database migrations and loads r
 | Run migrations manually | `docker compose run --rm migrate` |
 | Initialise reference data | `docker compose run --rm backend python -m app.cli bootstrap` |
 | Create another Super Admin (prints a one-time activation link) | `docker compose run --rm backend python -m app.cli create-admin admin2@company.com "Jane Admin"` |
-| Optional starter framework (departments, designations, skills, starter question bank — no employees or scores) | `docker compose run --rm backend python -m app.cli seed-demo` |
 | Local mail catcher (see every e-mail at http://localhost:8025) | `docker compose --profile bundled-db --profile mail up -d` and set `SMTP_HOST=mailpit`, `SMTP_PORT=1025`, `SMTP_ENCRYPTION=none`, `SMTP_SENDER_EMAIL=noreply@itap.local` in `.env` before the first start (or configure the same under *Email & Notifications*) |
 | **Reset local data** (deletes the database and evidence volumes) | `docker compose down -v` then `docker compose up -d` |
 
@@ -168,10 +167,10 @@ backend/
     workers/         worker.py (tick loop, advisory lock, heartbeat) + jobs.py (one function per job)
     utils/           row/rows/get_or_404/apply/client_ip, table import parsing, pagination
     worker.py        `python -m app.worker` entry point (runs app.workers.worker)
-    cli.py, demo.py  bootstrap / create-admin / seed-demo
+    cli.py           bootstrap / create-admin / rotate-encryption-key
   migrations/        Alembic migrations (alembic.ini points here)
-  scripts/           gen_frontend_endpoints.py (typed endpoint functions for the frontend)
-  tests/             exam engine acceptance tests, platform, allocation, modules, demo and API hardening tests
+  scripts/           acceptance_e2e.py and qa/ (scripted checks against a throwaway database, load measurement)
+  tests/             exam engine acceptance tests, platform, allocation, modules and API hardening tests
 frontend/
   src/components     UI kit and app layout
   src/pages          auth, exam (runner, results), org, assess, perf (work, goals, performance, employee workspace)
@@ -204,14 +203,16 @@ cd backend
 .\.venv\Scripts\python.exe -m uvicorn app.main:app --reload
 ```
 
-Everything is named ITAP: packages, Docker images and the Compose project (`name: itap`), logger names, browser
-events and saved browser settings, export file names, the database name and user (`itap`), demo and seed account
-addresses (`@itap.local`), QA database names (`itap_gate`, `itap_demo`, `itap_test`), the audit trigger function
-(migration `0017` renames it on a database created earlier) and the evidence-link signing label.
+**The product is called TALVO** (since 22 Dec 2026; before that ITAP, Merit and SkillOrbit). Everything people see says
+TALVO: screens, titles, e-mails, reports, export file names and documents. The technical names stayed `itap` on
+purpose, so nothing has to be moved or reconfigured: the repository and folder, Docker images and the Compose project
+(`name: itap`), database name and user, logger names, saved browser settings, environment variables, API addresses,
+demo account addresses (`@itap.local`), QA database names and the evidence-link signing label. Migration `0025` updates
+the name in stored template texts and notifications; texts an administrator changed are kept.
 
-Things to know after the rename:
+Things to know about this folder and the earlier technical rename to `itap`:
 
-- **Database.** The ITAP database lives in this folder, in `pgdata` (PostgreSQL 16, address `127.0.0.1`, port
+- **Database.** The database lives in this folder, in `pgdata` (PostgreSQL 16, address `127.0.0.1`, port
   `5433`, database `itap`, user `itap`, password = `POSTGRES_PASSWORD` in `.env`). It was created on 9 Dec 2026 by
   restoring `backups/itap-before-modules-20261207-1305.dump` (taken 7 Dec 2026) and upgrading it to the current
   schema (migration `0017`). Anything entered after that backup was taken is not in it. Passwords, `SECRET_KEY` and
@@ -232,6 +233,5 @@ Things to know after the rename:
 - **The earlier product names appear in four code files only**, where they are needed to remove them from stored data:
   `backend/app/modules/notifications/service.py` (refreshes stored e-mail templates and the sender name),
   `backend/tests/test_rename_templates.py`, `frontend/src/services/api-client.ts` (moves saved browser settings so
-  nobody is signed out) and `frontend/src/services/storage.test.ts`. They also remain in historical test evidence
-  under `docs/qa-evidence` and `docs/archive`, which is left as recorded.
+  nobody is signed out) and `frontend/src/services/storage.test.ts`.
 - **Docker** creates new, empty volumes for the `itap` project (`itap_pgdata`, `itap_evidence`).

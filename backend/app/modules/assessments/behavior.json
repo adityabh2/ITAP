@@ -5,7 +5,7 @@
     "name": "Standard Examination",
     "category": "general",
     "icon": "clipboard",
-    "description": "The standard ITAP examination: 45 minutes, a unique question paper for every employee, automatic submission when time runs out.",
+    "description": "The standard TALVO examination: 45 minutes, each person gets their own selection of questions, automatic submission when time runs out.",
     "best_for": "Routine examinations for any department"
   },
   "defaults": {
@@ -16,7 +16,7 @@
     "level": "intermediate",
     "max_attempts": 1,
     "navigation": "free",
-    "unique_papers": true,
+    "unique_papers": false,
     "shuffle_questions": true,
     "shuffle_options": true,
     "negative_marking": false,

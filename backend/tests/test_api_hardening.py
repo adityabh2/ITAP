@@ -10,14 +10,15 @@ from sqlalchemy.exc import IntegrityError
 
 from app.core import clock
 from app.main import app
-from app.models import (ProctoringEvent, Assessment, AssessmentInstance, Attempt, Department, EmailNotificationJob, EmployeeGoal,
+from app.models import (ProctoringEvent, Assessment, Attempt, Department, EmailNotificationJob, EmployeeGoal,
                         JobRun, MonthlyPerformanceReview, PerformanceReviewCycle, ProctoringRecording,
-                        ProctoringSnapshot, Question, ReviewQueueItem, Role, Skill, User, WorkItem, WorkModule)
+                        ProctoringSnapshot, Question, ReviewQueueItem, Role, Skill, WorkItem, WorkModule)
 from app.modules.departments import service as departments_service
 from app.modules.reports.service import REPORTS
 from app.workers import jobs, worker
 
 from .conftest import PASSWORD, ist, legacy_proposal
+from .test_learning import _upload
 
 FORBIDDEN_KEYS = {"password", "password_hash", "token_hash", "secret", "secret_key", "smtp_password",
                   "password_encrypted", "api_key", "anthropic_api_key", "storage_key", "session_token", "encryption_key"}
@@ -39,14 +40,54 @@ def _first(db, model, *where):
     return db.scalar(select(model.id).where(*where).order_by(model.id))
 
 
+def _busy_organisation(f, admin, db) -> dict:
+    """One real record of every kind, made through the API: people, skills, questions, a unique-paper proctored
+    examination that was taken and flagged, learning material, work, a goal and a monthly review."""
+    clock.set_now(ist(2026, 12, 7, 17, 0))
+    dept = f.api("POST", "/departments", admin, 201, json={"name": "DevOps"}).json()
+    skill = f.api("POST", "/skills", admin, 201, json={"name": "Linux", "department_requirements": [
+        {"department_id": dept["id"], "required_level": 4}]}).json()
+    lead = f.user("lead@test.local", "Lead", roles=("team_lead", "department_head"), department_id=dept["id"])
+    f.api("PUT", f"/departments/{dept['id']}", admin, 200, json={"name": "DevOps", "head_user_id": lead.id})
+    people = [f.user(f"person{i}@test.local", f"Person {i}", department_id=dept["id"], manager_id=lead.id) for i in range(2)]
+    emp = people[0]
+    for i in range(4):
+        f.question(admin, f"Linux topic{i} alpha{i} beta{i}", ["A", "B", "C"], [0], skill_id=skill["id"])
+    exam = f.api("POST", "/assessments", admin, 201, json={
+        "name": "Unique proctored check", "mode": "proctored", "targets": {"user_ids": [p.id for p in people]},
+        "settings": {"duration_minutes": 15, "paper_mode": "unique", "reminders_minutes": [],
+                     "blueprint": [{"skill_id": skill["id"], "difficulty": "medium", "count": 2}]}}).json()
+    f.api("POST", f"/assessments/{exam['id']}/publish", admin, 200)
+    inst = f.schedule_once(admin, exam["id"], "2026-12-07T18:00", 60)
+    module = f.api("POST", "/modules", admin, 201, json={"name": "Shell basics", "topics": ["Pipes"], "user_id": emp.id}).json()
+    material = _upload(f, admin, module["id"], "notes.txt", b"Pipes connect the output of one command to the next.")
+    f.api("POST", "/work-items", admin, 201, json={"title": "Patch servers", "assignee_id": emp.id})
+    f.api("POST", "/goals", admin, 201, json={"title": "Learn Bash", "user_id": emp.id, "start_date": "2026-12-01", "due_date": "2026-12-31"})
+    f.api("POST", "/performance/cycles", admin, 201, json={"name": "December", "period_month": "2026-12", "scope": "department",
+          "department_id": dept["id"], "start_date": "2026-12-01", "end_date": "2026-12-31", "self_review_enabled": False})
+
+    clock.set_now(ist(2026, 12, 7, 18, 0))
+    f.api("POST", f"/exams/{inst['id']}/device-check", emp, 200, json={"camera_ok": True, "microphone_ok": True, "consent_given": True})
+    started = f.api("POST", f"/exams/{inst['id']}/start", emp, 200).json()
+    aid, session = started["attempt"]["id"], {"X-Exam-Session": started["session_token"]}
+    for q in started["questions"]:
+        f.api("PUT", f"/attempts/{aid}/answers", emp, 200, headers=session,
+              json={"attempt_question_id": q["id"], "selected_option_ids": [q["options"][0]["id"]]})
+    for i in range(4):  # often enough to open a review case
+        clock.set_now(ist(2026, 12, 7, 18, 2 + i))
+        event = f.api("POST", f"/attempts/{aid}/proctoring-events", emp, 200, headers=session, json={"event_type": "tab_switch"}).json()
+    f.api("POST", f"/attempts/{aid}/snapshots", emp, 201, headers=session, data={"event_id": event["event_id"], "capture_ok": "true"},
+          files={"file": ("s.jpg", b"\xff\xd8\xff" + b"0" * 64, "image/jpeg")})
+    f.api("POST", f"/attempts/{aid}/submit", emp, 200, headers=session)
+    clock.set_now(ist(2026, 12, 7, 19, 30))
+    db.expire_all()
+    return {"user_id": emp.id, "instance_id": inst["id"], "material_id": material["id"]}
+
+
 def test_get_endpoints_never_leak_secrets(f, admin, db):
-    from app.demo import load_demo
-    load_demo(db, 0.3, history_days=21, review_months=1, seed=3, password="DemoPassw0rd42", out=lambda *_: None)
+    made = _busy_organisation(f, admin, db)
     f.api("PUT", "/email/settings", admin, 200, json={"host": "smtp.test.local", "port": 587, "username": "mailer",
                                                       "password": SMTP_PASSWORD, "sender_email": "noreply@test.local"})
-    demo_user = db.scalar(select(User.id).where(User.email.like("%@demo.itap.local"), User.status == "active"))
-    unique_inst = db.scalar(select(AssessmentInstance.id).join(Assessment, Assessment.id == AssessmentInstance.assessment_id)
-                            .where(Assessment.name == "Work Module Check-in"))
     # A real job opening with a candidate, so the recruitment endpoints answer with real records.
     job = f.api("POST", "/recruitment/jobs", admin, 201, json={"title": "Hardening check", "skills": []}).json()
     f.api("POST", f"/recruitment/jobs/{job['id']}/candidates", admin, 200,
@@ -54,18 +95,17 @@ def test_get_endpoints_never_leak_secrets(f, admin, db):
     application = f.api("GET", f"/recruitment/applications?job_id={job['id']}&page=1", admin, 200).json()["items"][0]
     ids = {
         "job_id": job["id"], "app_id": application["id"],
-        "user_id": demo_user, "dept_id": _first(db, Department), "skill_id": _first(db, Skill),
+        "user_id": made["user_id"], "dept_id": _first(db, Department), "skill_id": _first(db, Skill),
         "wid": _first(db, WorkItem), "gid": _first(db, EmployeeGoal), "qid": _first(db, Question),
-        "mid": _first(db, WorkModule), "aid": _first(db, Assessment), "iid": unique_inst,
-        "instance_id": unique_inst, "attempt_id": _first(db, Attempt, Attempt.status == "evaluated"),
+        "mid": _first(db, WorkModule), "aid": _first(db, Assessment), "iid": made["instance_id"],
+        "instance_id": made["instance_id"], "attempt_id": _first(db, Attempt, Attempt.status == "evaluated"),
         "rid": _first(db, MonthlyPerformanceReview), "cid": _first(db, PerformanceReviewCycle),
-        "jid": _first(db, EmailNotificationJob), "snap_id": _first(db, ProctoringSnapshot) or 1,
-        "rec_id": _first(db, ProctoringRecording) or 1,
-        # The demo has no uploaded learning files; an unknown id still exercises the route (expects a 4xx, never a 5xx).
-        "material_id": 1,
+        "jid": _first(db, EmailNotificationJob), "snap_id": _first(db, ProctoringSnapshot),
+        "rec_id": _first(db, ProctoringRecording) or 1,  # continuous recording no longer exists
+        "material_id": made["material_id"],
         "item_id": _first(db, ReviewQueueItem), "role_id": _first(db, Role),
         # Exam integrity (modules.integrity): an incident, an assessment and a (deliberately invalid) signed link.
-        "incident_id": _first(db, ProctoringEvent) or 1, "assessment_id": _first(db, Assessment), "token": "invalid.token",
+        "incident_id": _first(db, ProctoringEvent), "assessment_id": _first(db, Assessment), "token": "invalid.token",
         "key": "technical",  # an exam template
     }
     paths = []

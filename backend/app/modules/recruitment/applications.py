@@ -14,6 +14,7 @@ from ...models import Candidate, CandidateApplication, CandidateReview, Candidat
 from ...services.audit import audit
 from ...utils.pagination import PageParams, envelope, fetch
 from .common import NEXT, STAGES, get_application_or_404, get_job_or_404, job_scope, org_of, record_move, sees_all
+from .credentials import access_status, revoke
 from .results import result_out, skill_names, sync_stages
 from .schemas import CandidateIn, CandidatesIn, ReviewIn, StageIn
 
@@ -76,7 +77,9 @@ def list_applications(db: Session, cu: CurrentUser, job_id: int | None, stage: s
     cands = {c.id: c for c in db.scalars(select(Candidate).where(Candidate.id.in_([a.candidate_id for a in items])))} if items else {}
     jobs = {j.id: j for j in db.scalars(select(JobOpening).where(JobOpening.id.in_([a.job_id for a in items])))} if items else {}
     prog = sync_stages(db, items)
+    access = access_status(db, [a.id for a in items])
     out = [{**_app_row(a, cands[a.candidate_id], jobs[a.job_id]), "has_assessment": bool(a.instance_id),
+            "instance_id": a.instance_id, "access_status": access.get(a.id),
             "assessment_status": (prog.get(a.id) or {}).get("status")} for a in items]
     return envelope(out, total, p) if p.paged else out
 
@@ -97,7 +100,7 @@ def get_application(db: Session, cu: CurrentUser, app_id: int) -> dict:
                 "at": r.created_at.isoformat() if r.created_at else None} for r in written]
     return {**_app_row(app, cand, job), "history": history, "reviews": reviews, "has_assessment": bool(app.instance_id),
             "instance_id": app.instance_id, "assessment_status": prog.get("status"), "attempt_id": prog.get("attempt_id"),
-            "result": result_out(prog.get("result"), skill_names(db))}
+            "access_status": access_status(db, [app.id]).get(app.id), "result": result_out(prog.get("result"), skill_names(db))}
 
 
 def move(db: Session, cu: CurrentUser, app_id: int, body: StageIn) -> dict:
@@ -110,6 +113,8 @@ def move(db: Session, cu: CurrentUser, app_id: int, body: StageIn) -> dict:
         allowed = ", ".join(sorted(NEXT[app.stage])) or "nothing (this stage is final)"
         raise HTTPException(409, f"An application at “{app.stage}” cannot move to “{body.stage}”. Next: {allowed}")
     old, app.stage = app.stage, body.stage
+    if not NEXT[body.stage] and body.stage != "hired":
+        revoke(db, app)  # left the process: their sign-in details stop working
     record_move(db, app, old, body.stage, cu.id, body.note)
     audit(db, cu.id, "recruitment.application.stage", "candidate_application", app.id, {"stage": old}, {"stage": body.stage})
     db.commit()

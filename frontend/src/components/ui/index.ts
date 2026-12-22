@@ -1,4 +1,4 @@
-/** ITAP UI kit: small, composable primitives (Radix + Tailwind). Import from "@/components/ui". */
+/** TALVO UI kit: small, composable primitives (Radix + Tailwind). Import from "@/components/ui". */
 export * from "@/components/ui/button";
 export * from "@/components/ui/form";
 export * from "@/components/ui/surface";

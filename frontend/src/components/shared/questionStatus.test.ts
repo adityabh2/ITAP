@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { QUESTION_STATUSES, questionStatusLabel } from "./assessment";
 
-describe("question status labels (ITAP wording)", () => {
+describe("question status labels (TALVO wording)", () => {
   it("shows the brief's names for stored statuses", () => {
     expect(questionStatusLabel("active")).toBe("Approved");
     expect(questionStatusLabel("draft")).toBe("Pending review");

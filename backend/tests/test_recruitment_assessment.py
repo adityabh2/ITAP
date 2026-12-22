@@ -37,7 +37,8 @@ def hiring(f, admin, db):
 
 
 def _assess(f, h, expect=201, **kw):
-    body = {"name": "DevOps Engineer screening", "question_count": 4, "duration_minutes": 20, "window_hours": 24, "mode": "normal", **kw}
+    body = {"name": "DevOps Engineer screening", "question_count": 4, "duration_minutes": 20, "window_hours": 24, "mode": "normal",
+            "unique_papers": True, **kw}
     return f.api("POST", f"/recruitment/jobs/{h['job']['id']}/assessment", h["recruiter"], expect, json=body).json()
 
 

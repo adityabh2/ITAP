@@ -1,8 +1,8 @@
 /** Question generation from a module (topics or uploaded learning material) and review of generated drafts. */
 import { useQuery } from "@tanstack/react-query";
-import { CheckCheck, FileWarning, RefreshCw, Wand2, X } from "lucide-react";
+import { FileWarning, Wand2 } from "lucide-react";
 import { useState } from "react";
-import { Badge, Button, Checkbox, ConfirmButton, Dialog, ErrorBox, Field, Input, Loading, Select } from "@/components/ui";
+import { Button, Checkbox, Dialog, Field, Input, Select } from "@/components/ui";
 import { useAction, useDepartments, useDesignations, useSkills } from "@/hooks/useApi";
 import { cn } from "@/utils";
 import { modulesApi, type GenerateBody } from "@/features/modules/api";
@@ -135,85 +135,5 @@ export function GenerateDialog({ m, aiOn, canPublish, onClose, invalidate }: {
         </div>
       </div>
     </Dialog>
-  );
-}
-
-export function QuestionsDialog({ m, onClose, invalidate }: { m: WorkModule; onClose: () => void; invalidate: unknown[][] }) {
-  const key = ["module-questions", m.id];
-  const [showRejected, setShowRejected] = useState(false);
-  const q = useQuery({ queryKey: key, queryFn: () => modulesApi.questions(m.id) });
-  const inv = [key, ...invalidate] as any;
-  const approve = useAction((ids?: number[]) => modulesApi.approveQuestions(m.id, ids), {
-    success: (r) => `${r.approved} question${r.approved === 1 ? "" : "s"} approved`, invalidate: inv,
-  });
-  const regenerate = useAction((qid: number) => modulesApi.regenerateDraft(qid), {
-    success: (r) => (r.notice ? `Draft replaced. ${r.notice}` : "Draft replaced with a new question"), invalidate: inv,
-  });
-  const all = q.data ?? [];
-  const drafts = all.filter((x) => x.status === "draft");
-  const rejected = all.filter((x) => x.status === "rejected").length;
-  const shown = all.filter((x) => showRejected || x.status !== "rejected");
-  return (
-    <Dialog open wide onOpenChange={(o) => !o && onClose()} title={`Questions · ${m.name}`} description={`${m.owner_name}'s module. Correct answers are marked; only managers see this.`}
-      footer={<>
-        <Button variant="secondary" onClick={onClose}>Close</Button>
-        {drafts.length > 0 && (
-          <ConfirmButton variant="primary" size="md" title="Approve all drafts" confirmLabel="Approve all"
-            message={`Approve all ${drafts.length} draft questions? Approved questions can be used in assessments.`}
-            onConfirm={() => approve.mutateAsync(undefined)}><CheckCheck className="h-4 w-4" /> Approve all {drafts.length} drafts</ConfirmButton>
-        )}
-      </>}>
-      {rejected > 0 && <div className="mb-3"><Checkbox checked={showRejected} onChange={setShowRejected} label={`Show ${rejected} rejected`} /></div>}
-      {q.isLoading ? <Loading /> : q.error ? <ErrorBox error={q.error} /> : !shown.length ? <p className="text-sm text-slate-500">No questions yet.</p> : (
-        <ol className="space-y-3">
-          {shown.map((x, i) => (
-            <li key={x.id} className={cn("rounded-lg border border-slate-200 p-3", x.status === "rejected" && "opacity-60")}>
-              <div className="flex items-start gap-3">
-                <span className="text-sm font-semibold text-slate-400">{i + 1}</span>
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                    <Badge tone={x.status === "draft" ? "amber" : x.status === "rejected" ? "red" : "green"}>{x.status}</Badge>
-                    <Badge>{(x.qtype ?? "").replace(/_/g, " ")}</Badge>
-                    <Badge tone={x.difficulty === "hard" ? "red" : x.difficulty === "medium" ? "amber" : "green"}>{x.difficulty}</Badge>
-                    {x.source && <Badge tone="teal">{x.source === "ai" ? "AI" : x.source}</Badge>}
-                    {(x.tags ?? []).includes("from-material") && <Badge tone="blue">from material</Badge>}
-                  </div>
-                  <div className="mt-1.5 text-sm font-medium text-slate-800">{x.title}</div>
-                  {x.scenario && <div className="mt-1 text-xs text-slate-500">{x.scenario}</div>}
-                  <ul className="mt-2 grid grid-cols-1 gap-1 sm:grid-cols-2">
-                    {(x.options ?? []).map((o: any) => (
-                      <li key={o.id ?? o.position} className={cn("rounded-md px-2 py-1 text-xs", o.is_correct ? "bg-emerald-50 font-semibold text-emerald-700" : "bg-slate-50 text-slate-600")}>
-                        {o.is_correct && "✓ "}{o.text}
-                      </li>
-                    ))}
-                  </ul>
-                  {x.explanation && <p className="mt-2 text-xs text-slate-500">{x.explanation}</p>}
-                </div>
-                {x.status === "draft" && (
-                  <div className="flex shrink-0 flex-col gap-1.5">
-                    <Button size="sm" variant="secondary" loading={approve.isPending && approve.variables?.[0] === x.id} onClick={() => approve.mutate([x.id])}>Approve</Button>
-                    <ConfirmButton size="sm" title="Regenerate this draft" confirmLabel="Regenerate"
-                      message="This draft is rejected and replaced by one new draft of the same type and difficulty, from the same source."
-                      onConfirm={() => regenerate.mutateAsync(x.id)}><RefreshCw className="h-3.5 w-3.5" /> Regenerate</ConfirmButton>
-                    <RejectButton qid={x.id} invalidate={inv} />
-                  </div>
-                )}
-              </div>
-            </li>
-          ))}
-        </ol>
-      )}
-    </Dialog>
-  );
-}
-
-function RejectButton({ qid, invalidate }: { qid: number; invalidate: any }) {
-  const [reason, setReason] = useState("");
-  const reject = useAction(() => modulesApi.rejectDraft(qid, reason.trim() || undefined), { success: "Draft rejected", invalidate });
-  return (
-    <ConfirmButton size="sm" variant="danger" title="Reject draft" confirmLabel="Reject"
-      message={<div className="space-y-2"><p>Rejected questions are never approved or used in an exam. This cannot be undone.</p>
-        <Input aria-label="Reason (optional)" placeholder="Reason (optional)" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} /></div>}
-      onConfirm={() => reject.mutateAsync(undefined)}><X className="h-3.5 w-3.5" /> Reject</ConfirmButton>
   );
 }

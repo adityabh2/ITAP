@@ -50,7 +50,7 @@ function SmtpTab() {
   const q = useQuery({ queryKey: ["email-settings"], queryFn: () => get("/email/settings") });
   const init = (s: any) => ({
     host: s?.host ?? "", port: String(s?.port ?? 587), username: s?.username ?? "", password: "",
-    sender_email: s?.sender_email ?? "", sender_name: s?.sender_name ?? "ITAP", encryption: s?.encryption ?? "starttls",
+    sender_email: s?.sender_email ?? "", sender_name: s?.sender_name ?? "TALVO", encryption: s?.encryption ?? "starttls",
     is_enabled: s ? !!s.is_enabled : true,
   });
   const [f, setF] = useState(() => init(null));
@@ -74,7 +74,7 @@ function SmtpTab() {
     if (Object.keys(e).length) return;
     save.mutate({
       host: f.host.trim(), port, username: f.username.trim() || null, password: f.password || null,
-      sender_email: f.sender_email.trim(), sender_name: f.sender_name.trim() || "ITAP", encryption: f.encryption, is_enabled: f.is_enabled,
+      sender_email: f.sender_email.trim(), sender_name: f.sender_name.trim() || "TALVO", encryption: f.encryption, is_enabled: f.is_enabled,
     }, { onSuccess: () => set({ password: "" }) });
   };
 

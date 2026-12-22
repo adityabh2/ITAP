@@ -1,4 +1,4 @@
-# ITAP — Role and Permission Matrix
+# TALVO — Role and Permission Matrix
 
 Source of truth: `backend/app/core/permissions.py` (`PERMISSIONS`, `ROLE_DEFS`, `ORG_WIDE_ROLES`, `require`,
 `scoped_user_ids`, `ensure_can_view_user`, `ensure_can_manage_user`) and `backend/app/core/security.py`
@@ -7,7 +7,7 @@ the role does not exist yet**; afterwards an administrator can change a role's p
 *Settings → General → Roles* (`PUT /api/roles/{id}/permissions`, `roles.manage`, audited as `role.permissions`).
 This document describes the **defaults**. Updated 2026-12-03 for the final merged code (Alembic head 0009): D-003
 (role matrix admin-only) and D-009 (Assessment Reviewer restricted to assigned cases) are in place and verified
-(§ 5, `docs/SECURITY_ACCEPTANCE_REPORT.md`).
+(§ 5).
 
 Role codes → display names: `super_admin` Super Administrator · `org_admin` Administrator · `department_head`
 Department Head · `team_lead` Manager · `exam_reviewer` Assessment Reviewer · `employee` Employee. Two additional
@@ -65,6 +65,22 @@ Notable consequences of the defaults:
 - **Employee** has no permissions: everything an employee does goes through self-service endpoints that check
   ownership (`user_id == current user`).
 - **Manager** (`team_lead`) cannot approve monthly ratings and has no reports permission.
+
+**Recruitment roles** (separate from the table above; Super Administrator holds everything):
+
+| Permission | Meaning | Recruiter | Hiring Manager |
+|---|---|---|---|
+| `recruitment.manage` | Jobs, candidates, recruitment assessments, sign-in details, stage changes | ✔ | |
+| `recruitment.review` | See candidates and results, add reviews | ✔ | ✔ (only jobs they are the hiring manager of) |
+
+**External candidates** hold no role with permissions. Their session is opened with the username and password issued for
+one application, carries that examination's number, and is refused for every other examination, attempt and page
+(`core/security.py`, `_candidate_instance`). It ends when new details are issued, when the application leaves the
+process, or 15 minutes after the examination closes. Tests: `backend/tests/test_candidate_credentials.py`.
+
+**Self-registration:** an account becomes active by itself only when the organisation allows automatic approval **and**
+the person confirmed their e-mail address. Without a mail server, or with verification switched off, an administrator
+approves. New installations start with automatic approval on; existing organisations keep their setting.
 
 ## 2. Scope rules (which people's records)
 
@@ -147,23 +163,22 @@ are in `docs/HUMAN_TESTING_GUIDE.md` (D1-13, D3-10, D4-03, D4-04, D4-05).
 
 ## 5. Test accounts and measured endpoint matrix (3 Dec 2026)
 
-Ten accounts on the demo data (roles set by role assignment on demo employees). All use the demo password, which is
-never written in the documentation. Demo addresses end in `@demo.itap.local`.
+A record of one measurement, on demo data that no longer ships with TALVO: these accounts do not exist in an
+installation.
 
 | # | Account | Role(s) | Department | Permissions (count) |
 |---|---|---|---|---|
 | 1 | `admin@itap.local` | Super Administrator (+ Employee) | — | 26 |
-| 2 | `amit.chauhan@demo.itap.local` | Administrator (`org_admin`) + Employee | Support | 14 |
-| 3 | `ananya.iyer@demo.itap.local` | Department Head + Employee | DevOps | 12 |
-| 4 | `anjali.mukherjee@demo.itap.local` | Department Head + Employee | Security | 12 |
-| 5 | `gaurav.patil@demo.itap.local` | Manager (`team_lead`) + Employee | QA | 8 |
-| 6 | `aditya.joshi@demo.itap.local` | Assessment Reviewer 1 (`exam_reviewer`) + Employee | DevOps | 3 |
-| 7 | `aishwarya.ramesh@demo.itap.local` | Assessment Reviewer 2 (`exam_reviewer`) + Employee | Platform | 3 |
-| 8 | `bhavna.choudhary@demo.itap.local` | Assessment Manager + Employee | Platform | 6 |
-| 9 | `deepak.thakur@demo.itap.local` | Performance Reviewer + Employee | Platform | 5 |
-| 10 | `abhishek.mishra@demo.itap.local` | Employee (user id 28) | QA | 0 |
+| 2 | (test account) | Administrator (`org_admin`) + Employee | Support | 14 |
+| 3 | (test account) | Department Head + Employee | DevOps | 12 |
+| 4 | (test account) | Department Head + Employee | Security | 12 |
+| 5 | (test account) | Manager (`team_lead`) + Employee | QA | 8 |
+| 6 | (test account) | Assessment Reviewer 1 (`exam_reviewer`) + Employee | DevOps | 3 |
+| 7 | (test account) | Assessment Reviewer 2 (`exam_reviewer`) + Employee | Platform | 3 |
+| 8 | (test account) | Assessment Manager + Employee | Platform | 6 |
+| 9 | (test account) | Performance Reviewer + Employee | Platform | 5 |
+| 10 | (test account) | Employee (user id 28) | QA | 0 |
 
-Other department heads in the demo data: QA `ishita.chatterjee`, Support `pooja.desai`, Platform `swati.deshpande`.
 Before the merge all ten accounts signed in with the intended roles (reviewers then had 4 permissions); after
 migration 0009 the counts above were measured by permission code.
 
@@ -185,7 +200,7 @@ After assigning one case to each reviewer: own case 200, the other reviewer's ca
 reassigning a case removes the old reviewer's access at once (same token 403). Snapshot evidence: only Super Admin and
 the assigned reviewer get 200; every other account (both heads, manager, administrator, assessment manager, the exam
 taker, unassigned reviewer) 403. The pre-merge six-role baseline and the full evidence are in
-`docs/SECURITY_ACCEPTANCE_REPORT.md` § 3 and `docs/TEST_RESULTS.md` § 6 and § 10.
+the reports of 3 Dec 2026, removed on 23 Dec 2026 and readable in Git history (`git show 97e0aea:<path>`).
 
 Home pages and navigation: all ten accounts load their landing page with 0 responses ≥ 400 and no permission toasts
 (reviewers land on `/admin/reviewer`, the employee on `/my`, all others on `/admin`); a sweep of 119 hub tabs over

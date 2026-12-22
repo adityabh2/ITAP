@@ -8,16 +8,16 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Users } from "lucide-react";
 import { useSearchParams } from "react-router-dom";
 import {
-  Badge, Button, Card, DataPagination, Dialog, EmptyState, ErrorBox, Field, Input, Loading, PageHeader, Select, TBody, Td, Textarea, Th, THead, Table,
+  Badge, Button, Card, ConfirmButton, DataPagination, Dialog, EmptyState, ErrorBox, Field, Input, Loading, PageHeader, Select, TBody, Td, Textarea, Th, THead, Table,
 } from "@/components/ui";
 import { get, post, qs } from "@/services/api-client";
 import { useAuth } from "@/contexts/AuthContext";
 import { useAction } from "@/hooks/useApi";
 import { Timeline } from "@/components/shared/Timeline";
 import { InlineError } from "@/components/shared/organization";
-import { toast } from "sonner";
 import { fmtDateTime, pct } from "@/utils";
-import { RECRUITMENT_KEYS as INV, STAGES, STAGE_LABELS, stageTone, type Application, type ApplicationDetail, type Job } from "./model";
+import { AccessBadge, CredentialList } from "./Credentials";
+import { RECRUITMENT_KEYS as INV, STAGES, STAGE_LABELS, stageTone, type Application, type ApplicationDetail, type Credential, type Job } from "./model";
 
 
 export default function Candidates() {
@@ -29,7 +29,9 @@ export default function Candidates() {
   const [q, setQ] = useState("");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
-  const [open, setOpen] = useState<number | null>(null);
+  // ?application=<id> opens one application directly (links from the pipeline).
+  const [open, setOpen] = useState<number | null>(Number(params.get("application")) || null);
+  const closeDetail = () => { setOpen(null); if (params.has("application")) setParams(jobId ? { job_id: jobId } : {}, { replace: true }); };
   const jobs = useQuery({ queryKey: ["recruitment", "jobs", ""], queryFn: () => get<Job[]>("/recruitment/jobs") });
   const list = useQuery({
     queryKey: ["recruitment", "applications", jobId, stage, q, page, pageSize], placeholderData: keepPreviousData,
@@ -39,15 +41,9 @@ export default function Candidates() {
   const move = useAction(({ id, to }: { id: number; to: string }) => post(`/recruitment/applications/${id}/stage`, { stage: to }), {
     success: "Candidate moved", invalidate: INV });
   const reset = () => setPage(1);
-  const [link, setLink] = useState<{ name: string; url: string; expires_at: string } | null>(null);
-  const makeLink = useAction(async (a: Application) => {
-    const r = await post<{ url: string; expires_at: string }>(`/recruitment/applications/${a.id}/access-link`);
-    return { ...r, name: a.candidate };
-  }, {
-    onSuccess: (r: any) => {
-      setLink({ name: r.name, url: r.url, expires_at: r.expires_at });
-      navigator.clipboard?.writeText(r.url).then(() => toast.success("Link copied")).catch(() => undefined);
-    } });
+  const [issued, setIssued] = useState<Credential | null>(null);
+  const reissue = useAction((id: number) => post<Credential>(`/recruitment/applications/${id}/credentials`), {
+    invalidate: INV, onSuccess: (r: Credential) => setIssued(r) });
   return (
     <div>
       <PageHeader title="Candidates" description="External applicants and where each application stands. Candidates are not employees and never appear in employee lists or counts." />
@@ -65,7 +61,7 @@ export default function Candidates() {
           <EmptyState icon={<Users />} title="No candidates" description={q || stage || jobId ? "Change the search or the filters." : "Open Job openings and add the people who applied."} />
         ) : (
           <Table>
-            <THead><Th>Candidate</Th><Th>Job opening</Th><Th>Stage</Th><Th>Applied</Th><Th /></THead>
+            <THead><Th>Candidate</Th><Th>Job opening</Th><Th>Stage</Th><Th>Sign-in details</Th><Th>Applied</Th><Th /></THead>
             <TBody>
               {list.data.items.map((a) => (
                 <tr key={a.id}>
@@ -73,6 +69,7 @@ export default function Candidates() {
                     <div className="font-medium text-slate-900 hover:text-accent-700">{a.candidate}</div><div className="text-xs text-slate-500">{a.email}{a.phone ? ` · ${a.phone}` : ""}</div></button></Td>
                   <Td>{a.job}</Td>
                   <Td><Badge tone={stageTone(a.stage)}>{STAGE_LABELS[a.stage] ?? a.stage}</Badge></Td>
+                  <Td><AccessBadge status={a.access_status} /></Td>
                   <Td className="whitespace-nowrap text-xs">{fmtDateTime(a.applied_at)}</Td>
                   <Td className="text-right">
                     <div className="flex items-center justify-end gap-1.5">
@@ -82,8 +79,10 @@ export default function Candidates() {
                           <option value="">Move to…</option>{a.next_stages.map((s) => <option key={s} value={s}>{STAGE_LABELS[s] ?? s}</option>)}
                         </Select>
                       )}
-                      {manage && a.has_assessment && !["submitted", "evaluated"].includes(a.assessment_status ?? "") && (
-                        <Button size="sm" variant="secondary" loading={makeLink.isPending && makeLink.variables?.id === a.id} onClick={() => makeLink.mutate(a)}>Copy link</Button>
+                      {manage && a.has_assessment && a.next_stages.length > 0 && !["submitted", "evaluated"].includes(a.assessment_status ?? "") && (
+                        <ConfirmButton title={`New sign-in details for ${a.candidate}`} confirmLabel="Give new details"
+                          message="A new username and password are created and e-mailed. The old ones stop working at once. An assessment already started continues where it was."
+                          onConfirm={() => reissue.mutateAsync(a.id).catch(() => undefined)}>New sign-in details</ConfirmButton>
                       )}
                       <Button size="sm" variant="ghost" onClick={() => setOpen(a.id)}>Open</Button>
                     </div>
@@ -97,13 +96,12 @@ export default function Candidates() {
           onPageSize={(n) => { setPageSize(n); setPage(1); }} noun="candidates" />}
       </Card>
       <InlineError error={move.error} />
-      <InlineError error={makeLink.error} />
-      <ApplicationDialog id={open} onClose={() => setOpen(null)} />
-      <Dialog open={!!link} onOpenChange={(o) => !o && setLink(null)} title={`Assessment link · ${link?.name ?? ""}`}
-        description="A personal link for this candidate only. Send it to them yourself; it works until the assessment closes."
-        footer={<Button onClick={() => setLink(null)}>Done</Button>}>
-        <Input readOnly value={link?.url ?? ""} onFocus={(e) => e.target.select()} aria-label="Assessment link" />
-        <p className="mt-2 text-xs text-slate-500">Works until {fmtDateTime(link?.expires_at)}. Anyone with this link can sit the assessment as this candidate, so send it only to them.</p>
+      <InlineError error={reissue.error} />
+      <ApplicationDialog id={open} onClose={closeDetail} />
+      <Dialog open={!!issued} onOpenChange={(o) => !o && setIssued(null)} title={`Sign-in details · ${issued?.candidate ?? ""}`} wide
+        description={issued?.emailed ? "These are being e-mailed to the candidate. The password is shown only now." : "E-mail delivery is not set up: send these yourself now. The password cannot be shown again."}
+        footer={<Button onClick={() => setIssued(null)}>Done</Button>}>
+        {issued && <CredentialList items={[issued]} />}
       </Dialog>
     </div>
   );
@@ -125,6 +123,7 @@ function ApplicationDialog({ id, onClose }: { id: number | null; onClose: () => 
             <Badge tone={stageTone(d.stage)}>{STAGE_LABELS[d.stage] ?? d.stage}</Badge>
             {d.experience && <span className="meta-chip">{d.experience}</span>}
             {d.phone && <span className="meta-chip">{d.phone}</span>}
+            {d.access_status && <span className="flex items-center gap-1.5 text-xs text-slate-500">Sign-in details <AccessBadge status={d.access_status} /></span>}
           </div>
           {d.result && (
             <div>

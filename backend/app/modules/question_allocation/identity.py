@@ -24,6 +24,7 @@ once per database session and reused until the question bank changes.
 import hashlib
 import math
 import re
+from weakref import WeakKeyDictionary
 from collections import Counter, defaultdict
 
 from sqlalchemy import func, select
@@ -191,6 +192,9 @@ class Catalog:
         return out
 
 
+_CATALOGS: WeakKeyDictionary = WeakKeyDictionary()  # {engine: (signature, Catalog)}
+
+
 def _signature(db: Session) -> tuple:
     q = db.execute(select(func.count(Question.id), func.max(Question.id), func.max(Question.updated_at),
                           func.sum(func.length(Question.title)))).one()
@@ -199,9 +203,12 @@ def _signature(db: Session) -> tuple:
 
 
 def catalog(db: Session) -> Catalog:
-    """The identity catalogue for this session, rebuilt only when the question bank changed."""
+    """The identity catalogue of this database, shared by every request of the process and rebuilt only when the
+    question bank changed. (It used to be rebuilt for every request, which made each exam start read the whole bank.)"""
     sig = _signature(db)
-    cached = db.info.get("question_identity_catalog")
+    bind = db.get_bind()
+    engine = getattr(bind, "engine", bind)
+    cached = _CATALOGS.get(engine)
     if cached and cached[0] == sig:
         return cached[1]
     options: dict[int, list[str]] = defaultdict(list)
@@ -213,5 +220,5 @@ def catalog(db: Session) -> Catalog:
                 select(Question.id, Question.root_id, Question.title, Question.scenario, Question.fingerprint)
                 .where(Question.status != "rejected"))]
     cat = Catalog(rows)
-    db.info["question_identity_catalog"] = (sig, cat)
+    _CATALOGS[engine] = (sig, cat)
     return cat

@@ -42,6 +42,17 @@ def pg(engine):
         s.rollback()
 
 
+def test_the_migrations_build_exactly_what_the_models_declare(engine):
+    """Installations are built by the migrations and most tests by the models, so the two must not drift apart."""
+    from alembic.autogenerate import compare_metadata
+    from alembic.migration import MigrationContext
+
+    from app import models  # noqa: F401 - registers every table
+    from app.database.base import Base
+    with engine.connect() as c:
+        assert compare_metadata(MigrationContext.configure(c), Base.metadata) == []
+
+
 def _audit_row(s) -> int:
     return s.execute(text(
         "INSERT INTO audit_logs (action, entity_type, entity_id, old_values, new_values, at) "

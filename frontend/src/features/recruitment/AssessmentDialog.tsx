@@ -1,25 +1,28 @@
 /** One assessment for every applicant of the job who has none yet. The job's required skills define the paper. */
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
 import { Badge, Button, Dialog, Field, Input, Select } from "@/components/ui";
 import { post } from "@/services/api-client";
 import { useAction } from "@/hooks/useApi";
 import { InlineError } from "@/components/shared/organization";
+import { newRequestKey } from "@/utils";
+import { CredentialList } from "./Credentials";
 import { RECRUITMENT_KEYS as INV, type CreatedAssessment, type Job } from "./model";
 
 export function AssessmentDialog({ job, onClose }: { job: Job | null; onClose: () => void }) {
   const required = job?.skills.filter((s) => s.importance === "required") ?? [];
-  const [f, setF] = useState({ name: "", question_count: "20", duration_minutes: "30", window_hours: "48", mode: "proctored", unique: true });
+  const [f, setF] = useState({ name: "", question_count: "20", duration_minutes: "30", window_hours: "48", mode: "proctored", unique: false });
   const [done, setDone] = useState<CreatedAssessment | null>(null);
+  const [key, setKey] = useState(newRequestKey);
   useEffect(() => {
+    setKey(newRequestKey());
     setDone(null);
-    setF({ name: job ? `${job.title} assessment` : "", question_count: String(Math.max(20, required.length)), duration_minutes: "30", window_hours: "48", mode: "proctored", unique: true });
+    setF({ name: job ? `${job.title} assessment` : "", question_count: String(Math.max(20, required.length)), duration_minutes: "30", window_hours: "48", mode: "proctored", unique: false });
   }, [job]);  // eslint-disable-line react-hooks/exhaustive-deps
   const save = useAction((body: Record<string, unknown>) => post<CreatedAssessment>(`/recruitment/jobs/${job?.id}/assessment`, body), {
     success: (r) => `Assessment created for ${r.candidates} ${r.candidates === 1 ? "candidate" : "candidates"}`,
     invalidate: [...INV, ["assessments"], ["instances"]], onSuccess: (r) => setDone(r) });
   const submit = () => save.mutate({ name: f.name.trim(), question_count: Number(f.question_count), duration_minutes: Number(f.duration_minutes),
-    window_hours: Number(f.window_hours), mode: f.mode, unique_papers: f.unique });
+    window_hours: Number(f.window_hours), mode: f.mode, unique_papers: f.unique, request_key: key });
   const set = (k: "name" | "question_count" | "duration_minutes" | "window_hours" | "mode") => (e: { target: { value: string } }) => setF((x) => ({ ...x, [k]: e.target.value }));
   return (
     <Dialog open={!!job} onOpenChange={(o) => !o && onClose()} title={`Recruitment assessment · ${job?.title ?? ""}`} wide
@@ -31,8 +34,12 @@ export function AssessmentDialog({ job, onClose }: { job: Job | null; onClose: (
           <p className="font-medium text-slate-900">{done.candidates} {done.candidates === 1 ? "candidate is" : "candidates are"} invited to one assessment of {done.questions} questions.</p>
           <div className="flex flex-wrap gap-1.5">{done.blueprint.map((b) => <Badge key={b.skill} tone="blue">{b.skill}: {b.count}</Badge>)}</div>
           {done.skipped.length > 0 && <p className="text-amber-700">Left out: {done.skipped.map((x) => `${x.candidate} (${x.reason})`).join(", ")}.</p>}
-          <p className="text-slate-600">Each candidate has a personal link. If e-mail delivery is not set up, open Candidates and use “Copy link” to send it yourself.</p>
-          <Button variant="secondary" asChild><Link to={`/admin/instances/${done.instance_id}`}>Open the assessment's monitoring page</Link></Button>
+          {done.credentials?.length ? (
+            <>
+              <p className="rounded-control border border-amber-200 bg-amber-50 px-3 py-2 text-amber-900">E-mail delivery is not set up, so nothing was sent. Pass these sign-in details on yourself now: the passwords cannot be shown again. If one is lost, give that candidate new details from Candidates.</p>
+              <CredentialList items={done.credentials} />
+            </>
+          ) : <p className="text-slate-600">Each candidate is being e-mailed their own username and password. Follow the delivery under Exams or Candidates.</p>}
         </div>
       ) : (
         <>
@@ -52,7 +59,7 @@ export function AssessmentDialog({ job, onClose }: { job: Job | null; onClose: (
           </div>
           <label className="mt-3 flex cursor-pointer items-center gap-2 text-sm text-slate-700">
             <input type="checkbox" className="h-4 w-4 accent-[var(--brand)]" checked={f.unique} onChange={(e) => setF((x) => ({ ...x, unique: e.target.checked }))} />
-            A different paper for each candidate (same skills and question count; no question shared)
+            Strict: never give the same question to two candidates (needs a larger question bank)
           </label>
           <InlineError error={save.error} />
         </>

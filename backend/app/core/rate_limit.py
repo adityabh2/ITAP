@@ -147,14 +147,6 @@ def clear_account(db: Session, email: str) -> bool:
                            .execution_options(synchronize_session="fetch")).rowcount)
 
 
-def account_locked_until(db: Session, email: str) -> datetime | None:
-    M = _model()
-    r = db.scalar(select(M).where(M.key == f"acct:{_norm(email)}"))
-    if r and r.locked_until and clock.aware(r.locked_until) > clock.now():
-        return clock.aware(r.locked_until)
-    return None
-
-
 class _CompatLimiter:
     """Kept for callers/tests that reset the old in-memory limiter; counters now live in the database."""
 

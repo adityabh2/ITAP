@@ -1,4 +1,4 @@
-"""The standard ITAP examination, read from `behavior.json` next to this file: the single source of truth for the
+"""The standard TALVO examination, read from `behavior.json` next to this file: the single source of truth for the
 default exam template and for the rules the exam engine always applies.
 
 * `template` + `defaults` become the system exam template "Standard Examination" (see templates.SYSTEM), which the
@@ -39,7 +39,7 @@ class Defaults(_Strict):
     level: Literal["foundation", "intermediate", "advanced", "expert"]
     max_attempts: int = Field(ge=1, le=10)
     navigation: Literal["free", "sequential", "locked"]
-    unique_papers: Literal[True]
+    unique_papers: bool
     shuffle_questions: bool
     shuffle_options: bool
     negative_marking: bool

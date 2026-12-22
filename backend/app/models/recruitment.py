@@ -75,3 +75,19 @@ class CandidateReview(IdMixin, TimestampMixin, Base):
     reviewer_id: Mapped[int | None] = fk("users.id", ondelete="SET NULL")
     recommendation: Mapped[str | None] = mapped_column(String(16))  # hire | hold | reject
     comment: Mapped[str | None] = mapped_column(Text)
+
+
+class CandidateCredential(IdMixin, Base):
+    """A username and temporary password for one application's examination. Only the hash is kept."""
+    __tablename__ = "candidate_credentials"
+    application_id: Mapped[int] = fk("candidate_applications.id", ondelete="CASCADE", nullable=False)
+    instance_id: Mapped[int] = fk("assessment_instances.id", ondelete="CASCADE", nullable=False)
+    user_id: Mapped[int] = fk("users.id", ondelete="CASCADE", nullable=False)
+    username: Mapped[str] = mapped_column(String(40), unique=True)
+    password_hash: Mapped[str] = mapped_column(String(200))
+    reissue: Mapped[bool] = mapped_column(Boolean, default=False)  # replaced earlier credentials
+    issued_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    email_job_id: Mapped[int | None] = fk("email_notification_jobs.id", ondelete="SET NULL")
+    created_by: Mapped[int | None] = fk("users.id", ondelete="SET NULL")

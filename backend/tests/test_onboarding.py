@@ -1,4 +1,4 @@
-"""First sign-in: an employee tells ITAP their department, designation and what they work on before the portal opens.
+"""First sign-in: an employee tells TALVO their department, designation and what they work on before the portal opens.
 
 The sign-in answer says whether that is still needed. Administrators are never held up. A department or designation
 an administrator already set cannot be changed by the employee here."""

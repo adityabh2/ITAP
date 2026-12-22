@@ -157,7 +157,7 @@ def test_history_excludes_seen_questions_across_sessions_and_copies(f, admin, db
     rev = next(iter(seen))
     body = f.api("GET", f"/questions/{rev}", admin, 200).json()
     f.api("PUT", f"/questions/{rev}", admin, 200, json={
-        "qtype": "single", "title": body["title"] + " today", "skill_id": sec.id, "difficulty": "medium",
+        "qtype": "single", "title": body["title"] + " today", "skill_id": sec.id, "difficulty": "medium", "allow_duplicate": True,
         "marks": 1, "negative_marks": 0, "options": [{"text": o["text"], "is_correct": o["is_correct"]}
                                                      for o in body["options"]]})
     clock.set_now(ist(2026, 12, 8, 9, 0))

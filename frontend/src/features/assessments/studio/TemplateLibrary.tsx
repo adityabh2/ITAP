@@ -13,7 +13,7 @@ import { TemplateGrid } from "./Templates";
 
 const TABS: { key: string; label: string; hint: string; icon: ReactNode; scope?: string; archived?: boolean }[] = [
   { key: "all", label: "All templates", hint: "Everything you can use", icon: <LibraryBig /> },
-  { key: "system", label: "System", hint: "Shipped with ITAP — editable, never deleted", icon: <ShieldCheck />, scope: "system" },
+  { key: "system", label: "System", hint: "Shipped with TALVO — editable, never deleted", icon: <ShieldCheck />, scope: "system" },
   { key: "organization", label: "Organization", hint: "Shared with every exam manager", icon: <Building2 />, scope: "organization" },
   { key: "mine", label: "My templates", hint: "Only you can see these", icon: <User />, scope: "personal" },
   { key: "archived", label: "Archived", hint: "Retired templates you can restore", icon: <Archive />, archived: true },

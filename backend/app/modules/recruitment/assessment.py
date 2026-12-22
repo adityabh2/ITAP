@@ -4,11 +4,10 @@
   for every candidate. Preferred skills and anything a candidate says about themselves never change the paper.
 * The question pool is checked before anything is created; a shortage is refused with the exact numbers.
 * Each candidate gets a restricted account (status "candidate", role "candidate", no employee profile, a password
-  nobody knows). They enter only through an access link and can reach only their own examination.
+  nobody knows). They sign in with the credentials issued for one examination and reach nothing else (credentials.py).
 * The examination itself is the shared engine: one assessment, one session, one assignment per candidate.
 * Results show on the application for recruiters. Nothing here shortlists, hires or rejects.
 """
-import secrets
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -17,27 +16,21 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from ...core import clock
-from ...core.security import CurrentUser, hash_password, hash_token, new_token
-from ...models import (AssessmentAssignment, AssessmentInstance, Candidate, CandidateApplication, EmailTemplate,
-                       EmployeeInvitation, JobOpening, JobSkillRequirement, Organization, Question, Role, Skill, User,
+from ...core.security import CurrentUser, hash_token, new_token
+from ...models import (AssessmentAssignment, AssessmentInstance, Candidate, CandidateApplication, EmployeeInvitation, JobOpening, JobSkillRequirement, Organization, Question, Role, Skill, User,
                        UserRole)
 from ...services.audit import audit
-from ...services.scheduler import message_context
+from ...services.idempotency import once
 from ..assessments import service as exams
 from ..assessments.schemas import AssessmentIn as ExamIn
 from ..assessments.schemas import ScheduleIn
-from ..notifications.service import frontend_link, queue_email
+from ..notifications.service import can_send_email, frontend_link
+from . import credentials
 from .common import get_application_or_404, get_job_or_404, record_move
 from .schemas import RecruitmentAssessmentIn
 
 OPEN_STAGES = ("applied", "invited", "assessment_pending")
 ACCESS = "candidate_access"
-INVITE_TEMPLATE = (
-    "Recruitment assessment invitation", "Your assessment: {{assessment}}",
-    "Hello {{name}},\n\nYou are invited to take {{assessment}}.\nOpens: {{opens_at}}\nCloses: {{closes_at}}\n"
-    "Duration: {{duration}} minutes\nMode: {{mode}}\n\nOpen your assessment with this personal link (do not share it):\n"
-    "{{link}}\n",
-    ["name", "assessment", "opens_at", "closes_at", "duration", "mode", "link"])
 
 
 def _split(total: int, skill_ids: list[int]) -> dict[int, int]:
@@ -49,13 +42,6 @@ def _issue_access(db: Session, user: User, expires: datetime, actor_id: int | No
     raw, h = new_token()
     db.add(EmployeeInvitation(user_id=user.id, token_hash=h, purpose=ACCESS, expires_at=expires, created_by=actor_id))
     return frontend_link(f"/candidate/access?token={raw}")
-
-
-def _ensure_template(db: Session) -> None:
-    if not db.scalar(select(EmailTemplate.id).where(EmailTemplate.code == "candidate_invitation")):
-        name, subject, text, variables = INVITE_TEMPLATE
-        db.add(EmailTemplate(code="candidate_invitation", name=name, subject=subject, body=text, variables=variables))
-        db.flush()
 
 
 def _required_skills(db: Session, job: JobOpening, question_count: int) -> dict[int, str]:
@@ -109,7 +95,7 @@ def _give_accounts(db: Session, job: JobOpening, candidates: list[Candidate]) ->
         if c.user_id and db.get(User, c.user_id):
             continue
         u = User(organization_id=job.organization_id, email=c.email, full_name=c.full_name, status="candidate",
-                 password_hash=hash_password(secrets.token_urlsafe(32)), email_verified=False)
+                 password_hash=None, email_verified=False)  # signs in with credentials only
         db.add(u)
         db.flush()
         db.add(UserRole(user_id=u.id, role_id=role.id))
@@ -149,21 +135,26 @@ def _undo(db: Session, exam_id: int, new_user_ids: list[int]) -> None:
 
 
 def _invite(db: Session, cu: CurrentUser, inst: AssessmentInstance, name: str,
-            chosen: list[tuple[CandidateApplication, Candidate]]) -> None:
-    _ensure_template(db)
-    expires = clock.aware(inst.closes_at) + timedelta(days=1)
+            chosen: list[tuple[CandidateApplication, Candidate]]) -> list[dict]:
+    """Link each application to the session and give each candidate their own credentials."""
+    issued = []
     for app, cand in chosen:
-        user = db.get(User, cand.user_id)
         app.instance_id, app.assessment_id = inst.id, inst.assessment_id
         if app.stage == "applied":
             app.stage = "invited"
             record_move(db, app, "applied", "invited", cu.id, f"Invited to “{name}”")
-        ctx, _ = message_context(db, inst, user)
-        queue_email(db, "candidate_invitation", user, {**ctx, "link": _issue_access(db, user, expires, cu.id)},
-                    dedupe_key=f"email:candidate:{inst.id}:{user.id}")
+        issued.append(credentials.issue(db, cu.id, app, cand, inst))
+    return issued
 
 
 def create(db: Session, cu: CurrentUser, job_id: int, body: RecruitmentAssessmentIn) -> dict:
+    # With no mail server the answer holds passwords, so it is not kept for a second copy of the request.
+    return once(db, cu.id, f"recruitment-assessment:{job_id}", body.request_key, lambda: _create(db, cu, job_id, body),
+                secret=None if can_send_email(db) else "This assessment was already created. Its sign-in details were shown "
+                "once; for a candidate who needs them, use New sign-in details under Candidates.")
+
+
+def _create(db: Session, cu: CurrentUser, job_id: int, body: RecruitmentAssessmentIn) -> dict:
     job, name = get_job_or_404(db, cu, job_id), body.name.strip()
     skills = _required_skills(db, job, body.question_count)
     chosen, skipped = _applicants(db, job, body.application_ids)
@@ -184,12 +175,14 @@ def create(db: Session, cu: CurrentUser, job_id: int, body: RecruitmentAssessmen
     except Exception:  # expected or not
         _undo(db, exam_id, made)
         raise
-    _invite(db, cu, inst, name, chosen)
+    issued = _invite(db, cu, inst, name, chosen)
     audit(db, cu.id, "recruitment.assessment.create", "job_opening", job.id,
           new={"assessment_id": exam_id, "instance_id": inst.id, "candidates": len(chosen)})
     db.commit()
     return {"assessment_id": exam_id, "instance_id": inst.id, "candidates": len(chosen), "questions": body.question_count,
-            "skipped": skipped, "blueprint": [{"skill": n, "count": per[s]} for s, n in skills.items()]}
+            "skipped": skipped, "blueprint": [{"skill": n, "count": per[s]} for s, n in skills.items()],
+            # Shown to the recruiter only when nothing could be e-mailed; there is no way to read them again later.
+            **({} if all(c["emailed"] for c in issued) else {"credentials": [c for c in issued if not c["emailed"]]})}
 
 
 def access_link(db: Session, cu: CurrentUser, app_id: int) -> dict:
@@ -209,12 +202,17 @@ def access_link(db: Session, cu: CurrentUser, app_id: int) -> dict:
     return {"url": url, "expires_at": expires.isoformat()}
 
 
-def enter(db: Session, token: str) -> User:
+def enter(db: Session, token: str) -> tuple[User, int]:
     """The candidate behind an access link. The link works until it expires, so the candidate can come back."""
     inv = db.scalar(select(EmployeeInvitation).where(EmployeeInvitation.token_hash == hash_token(token or ""),
                                                      EmployeeInvitation.purpose == ACCESS))
     user = db.get(User, inv.user_id) if inv else None
     if not inv or user is None or user.status != "candidate" or clock.aware(inv.expires_at) < clock.now():
+        raise HTTPException(400, "This assessment link is not valid or has expired. Ask the recruiter for a new one.")
+    instance_id = db.scalar(select(CandidateApplication.instance_id).join(Candidate, Candidate.id == CandidateApplication.candidate_id)
+                            .where(Candidate.user_id == user.id, CandidateApplication.instance_id.is_not(None))
+                            .order_by(CandidateApplication.id.desc()).limit(1))
+    if instance_id is None:
         raise HTTPException(400, "This assessment link is not valid or has expired. Ask the recruiter for a new one.")
     if inv.used_at is None:
         inv.used_at = clock.now()   # first opened; opening the link proves the address it was sent to
@@ -222,4 +220,4 @@ def enter(db: Session, token: str) -> User:
     user.last_login_at = clock.now()
     audit(db, user.id, "auth.candidate_access", "user", user.id)
     db.commit()
-    return user
+    return user, instance_id

@@ -134,9 +134,6 @@ def select_questions(db: Session, settings: dict) -> list[Question]:
     chosen: list[Question] = []
     used: set[int] = set()
     for rule in settings.get("blueprint") or []:
-        if rule.get("scope") == "own_topics":
-            raise HTTPException(409, "Own-topic blueprint rules only work with unique papers (paper_mode \"unique\"): "
-                                     "each person's questions come from their own topics")
         if rule.get("scope") == "own_modules":
             raise HTTPException(409, "Own-module blueprint rules only work with unique papers (paper_mode \"unique\"): "
                                      "each person's questions come from their own work modules")
@@ -167,7 +164,8 @@ def validate_question_pool(db: Session, settings: dict) -> int:
     if s.get("paper_mode") == "unique" and s.get("question_ids"):
         raise HTTPException(422, "Unique papers need a blueprint; fixed question lists cannot give everyone a different paper")
     rules = [r for r in s.get("blueprint") or [] if int(r.get("count") or 0) > 0]
-    if s.get("paper_mode") == "unique" and any(r.get("scope") in ("own_modules", "own_topics") for r in rules):
+    if any(r.get("scope") == "own_topics" for r in rules) or (
+            s.get("paper_mode") == "unique" and any(r.get("scope") == "own_modules" for r in rules)):
         # Per-person papers: the shared draw below cannot represent them; the per-person capacity check does.
         return sum(int(r["count"]) for r in rules)
     return len(select_questions(db, s))
@@ -592,7 +590,7 @@ def my_assessments(db: Session, cu: CurrentUser) -> dict:
     rows = [(asg, inst) for asg, inst in db.execute(
         select(AssessmentAssignment, AssessmentInstance)
         .join(AssessmentInstance, AssessmentInstance.id == AssessmentAssignment.instance_id)
-        .where(AssessmentAssignment.user_id == cu.id)
+        .where(*([AssessmentInstance.id == cu.instance_id] if cu.instance_id else []), AssessmentAssignment.user_id == cu.id)
         .order_by(AssessmentInstance.opens_at.desc()).limit(300)) if instance_published(inst, now)]
     # Everything the list needs is read once for all rows (not a few statements per examination).
     asg_ids = [asg.id for asg, _ in rows] or [-1]

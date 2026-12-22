@@ -7,7 +7,7 @@ skill, difficulty and question type) with all the usual allocation guarantees (z
 repeats, duplicate detection, a "Questions needed" refusal when the pool is short).
 
 Template rows (`exam_templates`):
-* system       - shipped with ITAP (SYSTEM below). Editable; "restore default" puts the shipped settings back. Never
+* system       - shipped with TALVO (SYSTEM below). Editable; "restore default" puts the shipped settings back. Never
                  deleted or archived.
 * organization - shared by every exam manager.
 * personal     - visible to and editable by its owner only ("My templates").
@@ -48,7 +48,7 @@ PROCTORED_SECURITY = {"require_camera": True, "require_microphone": True, "requi
                       "block_copy_paste": True, "block_right_click": True, "tab_switch": "end_third",
                       "snapshots": True, "manual_review": True, "grace_seconds": 30}
 BEHAVIOUR = {"negative_marking": False, "shuffle_questions": True, "shuffle_options": True, "navigation": "free",
-             "multi_select": "exact", "instructions": "", "unique_papers": True, "window_hours": 48}
+             "multi_select": "exact", "instructions": "", "unique_papers": False, "window_hours": 48}
 
 
 PROCTORED_DEFAULT_KEY = "exam_templates_proctored_default"  # system_settings marker: stored rows were moved once
@@ -223,6 +223,7 @@ def ensure_system(db: Session) -> None:
     _upgrade_system_levels(db)
     _upgrade_system_defaults(db)
     _upgrade_proctored_default(db)
+    _upgrade_sharing_default(db)
     if have >= set(SYSTEM_BY_KEY) and not legacy_row:
         return
     try:
@@ -237,7 +238,7 @@ def ensure_system(db: Session) -> None:
                                config=_fix(cfg), version=1)
             db.add(row)
             db.flush()
-            _version(db, row, None, "Shipped with ITAP" + (" (with earlier edits)" if old else ""))
+            _version(db, row, None, "Shipped with TALVO" + (" (with earlier edits)" if old else ""))
         for _k, c in (legacy.get("_custom") or {}).items():
             row = ExamTemplate(key=_new_key(db), scope="organization", name=c.get("name", "Template")[:120],
                                category="general", icon=c.get("icon", "clipboard"), description=c.get("description", ""),
@@ -281,6 +282,20 @@ def _upgrade_proctored_default(db: Session) -> None:
     for row in db.scalars(select(ExamTemplate).where(ExamTemplate.scope == "system")):
         row.config = {**(row.config or {}), "mode": "proctored", "security": dict(PROCTORED_SECURITY)}
     db.add(SystemSetting(key=PROCTORED_DEFAULT_KEY, value={"done": True}))
+    db.commit()
+
+
+SHARING_DEFAULT_KEY = "exam_templates_sharing_default"  # system_settings marker, as for the proctored default
+
+
+def _upgrade_sharing_default(db: Session) -> None:
+    """Once: stored built-in templates let people share questions (never one twice in a paper). "No question for two
+    people" stays available as a setting; a template set to it afterwards is left alone."""
+    if db.scalar(select(SystemSetting.id).where(SystemSetting.key == SHARING_DEFAULT_KEY)):
+        return
+    for row in db.scalars(select(ExamTemplate).where(ExamTemplate.scope == "system")):
+        row.config = {**(row.config or {}), "unique_papers": False}
+    db.add(SystemSetting(key=SHARING_DEFAULT_KEY, value={"done": True}))
     db.commit()
 
 

@@ -32,7 +32,7 @@ def test_quick_create_publishes_and_chooses_questions_by_skill(f, admin, db):
     o = _setup(f, admin, db)
     _bank(f, admin, o["linux"]["id"], 12)
     body = {"template": "quick_check", "name": "Linux pulse", "skill_ids": [o["linux"]["id"]],
-            "user_ids": [o["emp"].id], "window_hours": 24, "mode": "normal"}  # built-ins are proctored by default
+            "user_ids": [o["emp"].id], "window_hours": 24, "mode": "normal", "unique_papers": True}  # built-ins: proctored, shared questions
     out = f.api("POST", "/assessments/quick-create", admin, 201, json=body).json()
     assert out["questions"] == 10 and out["instance_id"]
     assert sum(r["count"] for r in out["blueprint"]) == 10

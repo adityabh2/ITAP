@@ -3,7 +3,7 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
 from ...api.dependencies import CurrentUser, get_current_user, get_db, require
-from . import applications, assessment, jobs, results
+from . import applications, assessment, credentials, jobs, results
 from .schemas import CandidatesIn, JobIn, RecruitmentAssessmentIn, ReviewIn, StageIn
 
 router = APIRouter(prefix="/recruitment", tags=["recruitment"])
@@ -57,9 +57,21 @@ def create_assessment(job_id: int, body: RecruitmentAssessmentIn, cu: CurrentUse
     return assessment.create(db, cu, job_id, body)
 
 
+@router.get("/assessments")
+def list_assessments(cu: CurrentUser = Depends(require(*VIEW)), db: Session = Depends(get_db)):
+    """Recruitment examinations with how far the candidates are and whether their sign-in details were sent."""
+    return results.assessments(db, cu)
+
+
 @router.get("/jobs/{job_id}/results")
 def job_results(job_id: int, cu: CurrentUser = Depends(require(*VIEW)), db: Session = Depends(get_db)):
     return results.job_results(db, cu, job_id)
+
+
+@router.post("/applications/{app_id}/credentials")
+def new_credentials(app_id: int, cu: CurrentUser = Depends(require(*MANAGE)), db: Session = Depends(get_db)):
+    """New username and password for this candidate. The earlier ones stop working; the attempt is kept. Shown once."""
+    return credentials.reissue(db, cu, app_id)
 
 
 @router.post("/applications/{app_id}/access-link")

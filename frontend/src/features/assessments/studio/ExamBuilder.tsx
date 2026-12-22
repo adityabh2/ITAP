@@ -20,7 +20,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useDepartments, useDesignations, useExamCandidates, useSkills } from "@/hooks/useApi";
 import { MultiPicker } from "@/components/shared/assessment";
 import { ASSESSMENT_KINDS } from "@/features/assessments/lifecycle";
-import { cn, getOrgTimezone, titleCase } from "@/utils";
+import { cn, getOrgTimezone, titleCase, newRequestKey } from "@/utils";
 import {
   cfgBody, difficultyOf, levelLabel, levelMix, mixCounts, qtypeLabel, suggestLevel, templatesKey, toCfg, useDesignationProfile, usePrecheck,
   useSeen, useTemplateList, usePool, usePoolQuestions, type Cfg, type FixKind, type Mix, type PrecheckBody, type Template,
@@ -83,6 +83,7 @@ function Stepper({ step, setStep, done }: { step: number; setStep: (s: number) =
         return (
           <li key={s.title}>
             <button type="button" onClick={() => setStep(i)} aria-current={active ? "step" : undefined}
+              aria-label={`Step ${i + 1}: ${s.title}${complete ? ", done" : ""}`}
               className={cn("group relative w-full overflow-hidden rounded-2xl border px-3 py-3 text-left transition-all duration-300 sm:px-4",
                 active ? "border-accent-500 bg-white shadow-raised" : "border-slate-200 bg-white/70 hover:bg-white")}>
               <div className="flex items-center gap-3">
@@ -158,6 +159,7 @@ function Builder({ templates, initial, offerResume, prefillModule = null }: {
   const [generated, setGenerated] = useState<GenItem[]>([]);
   const first = useRef(true);
   const topRef = useRef<HTMLDivElement>(null);
+  const requestKey = useRef(newRequestKey());  // a double click or a retry publishes one examination
   // The app scrolls inside a layout container, not the window: bring the builder's header back into view.
   const toTop = () => topRef.current?.scrollIntoView({ block: "start" });
   const tpl = templates.find((t) => t.key === d.template);
@@ -322,7 +324,7 @@ function Builder({ templates, initial, offerResume, prefillModule = null }: {
   function fix(kind: FixKind, value: number | null) {
     if (kind === "generate") setGenCounts(splitByMix(Math.min(50, value ?? 5), d.cfg.mix_shares));
     else if (kind === "allow_repeats") { setCfg({ allow_repeats: true }); toast.success("Repeats allowed for this exam: people may see questions they had before"); }
-    else if (kind === "shared_paper") { setCfg({ unique_papers: false }); toast.success("Everyone gets the same paper"); }
+    else if (kind === "shared_paper") { setCfg({ unique_papers: false }); toast.success("People may now share questions"); }
     else if (kind === "lower" && value) { setCfg({ questions: value }); toast.success(`Lowered to ${value} questions`); }
     else if (kind === "choose") { set({ question_mode: "manual" }); setCfg({ unique_papers: false }); setPickerOpen(true); }
   }
@@ -337,7 +339,7 @@ function Builder({ templates, initial, offerResume, prefillModule = null }: {
     try {
       const body: any = {
         ...cfgBody(d.cfg), template: d.template, name: d.name.trim(), skill_ids: personal ? [] : d.skill_ids,
-        ...cleanTargets(targets), ...(personal ? { personal_topics: true, unique_papers: true } : {}), kind: d.kind, publish_mode: mode,
+        ...cleanTargets(targets), ...(personal ? { personal_topics: true } : {}), kind: d.kind, publish_mode: mode, request_key: requestKey.current,
         recurrence: mode === "now" ? "once" : d.recurrence, reminders_minutes: d.reminders,
       };
       if (d.module_ids.length) body.module_ids = d.module_ids; // results then feed these modules' progress
@@ -454,7 +456,7 @@ function Builder({ templates, initial, offerResume, prefillModule = null }: {
                   <input type="checkbox" className="mt-0.5 h-4 w-4 accent-[var(--brand)]" checked={personal}
                     onChange={(e) => set({ personal_topics: e.target.checked })} />
                   <span className="text-sm"><span className="font-medium text-slate-900">Personal papers from each person's own topics</span>
-                    <span className="block text-xs text-slate-500">One examination for everyone. Each person's questions come from the skills their department and designation require and the topics in their My Expertise. Same number of questions, same marks and the same difficulty mix for all; no question is given to two people.</span></span>
+                    <span className="block text-xs text-slate-500">One examination for everyone. Each person's questions come from the skills their department and designation require and the topics in their My Expertise. Same number of questions, same marks and the same difficulty mix for all; nobody gets a question twice.</span></span>
                 </label>
                 {personal ? <p className="text-xs text-slate-500">Skills are taken from each person's profile, so there is nothing to choose here.</p> : null}
                 <div className={personal ? "hidden" : undefined}>
@@ -534,7 +536,7 @@ function Builder({ templates, initial, offerResume, prefillModule = null }: {
             <>
               <Panel title="Question summary" icon={<BookOpenCheck />}>
                 <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
-                  <Stat label="Questions" value={d.cfg.questions} sub={d.cfg.unique_papers ? "different paper each" : "same paper"} />
+                  <Stat label="Questions" value={d.cfg.questions} sub={manual ? "same for everyone" : d.cfg.unique_papers ? "none shared" : "own selection each"} />
                   <Stat label="Total marks" value={`≈${Math.round(d.cfg.questions * avgMarks)}`} sub={`pass at ${d.cfg.pass_percentage}%`} />
                   <Stat label="Duration" value={`${d.cfg.duration_minutes}m`} sub={`≈${Math.round((d.cfg.duration_minutes * 60) / Math.max(1, d.cfg.questions))}s per question`} />
                   <Stat label="Difficulty" value={difficultyOf(d.cfg.mix_shares)} sub={`${counts.easy} easy · ${counts.medium} med · ${counts.hard} hard`} />
@@ -560,7 +562,7 @@ function Builder({ templates, initial, offerResume, prefillModule = null }: {
                 : <span className={cn("rounded-full px-2.5 py-1 text-xs font-semibold", !check.data ? "bg-slate-100 text-slate-500" : check.data.ok ? "bg-teal-50 text-teal-700" : "bg-amber-50 text-amber-800")}>
                     {check.error ? "Check failed" : !check.data ? "Checking…" : check.data.ok ? "Enough questions" : `${check.data.needed} more needed`}</span>}>
                 <div className="mb-4 grid grid-cols-1 gap-2 sm:grid-cols-2" role="radiogroup" aria-label="How questions are chosen">
-                  {([["auto", "Pick automatically", "By skill, level and type — new questions for each person", <Shuffle key="a" />],
+                  {([["auto", "Pick automatically", "By skill, level and type — each person gets their own selection", <Shuffle key="a" />],
                     ["manual", "I'll choose the questions", "Hand-pick from the approved bank — everyone gets the same paper", <ListChecks key="m" />]] as const).map(([v, l, h, icon]) => (
                     <button key={v} type="button" role="radio" aria-checked={(d.question_mode ?? "auto") === v}
                       onClick={() => { set({ question_mode: v }); if (v === "manual") { setCfg({ unique_papers: false }); if (!chosen.length) setPickerOpen(true); } }}
@@ -662,7 +664,7 @@ function Builder({ templates, initial, offerResume, prefillModule = null }: {
                       )}
                     </div>
                     <p className="mt-3 text-xs text-slate-500">
-                      Each person gets their own selection when the exam opens: {d.cfg.unique_papers ? "no two people share a question, " : ""}{d.cfg.allow_repeats ? "repeats of earlier questions are allowed, " : "nobody sees a question they have answered before, "}near-duplicates are never paired, and correct answers are never sent to employees. Individual papers can be reviewed or a question replaced on the session's Allocation tab.
+                      Each person gets their own selection when the exam opens: {d.cfg.unique_papers ? "no two people share a question, " : "two people may share some questions, "}{d.cfg.allow_repeats ? "repeats of earlier questions are allowed, " : "nobody sees a question they have answered before, "}near-duplicates are never paired, and correct answers are never sent to employees. Individual papers can be reviewed or a question replaced on the session's Allocation tab.
                     </p>
                   </>
                 )}
@@ -775,7 +777,7 @@ function Builder({ templates, initial, offerResume, prefillModule = null }: {
                 )}
                 <ul className="mt-4 space-y-1 text-xs text-slate-500">
                   <li>The timer runs on the server and the exam is submitted automatically when time runs out; there is no extra time after the deadline.</li>
-                  <li>{d.cfg.unique_papers ? "Every employee gets their own question paper." : "Everyone gets the same question paper."}</li>
+                  <li>{manual ? "Everyone gets the questions you chose." : d.cfg.unique_papers ? "Every employee gets their own questions; none is given to two people." : "Every employee gets their own selection. Two people may share some questions; nobody gets one twice."}</li>
                   <li>{d.cfg.mode === "proctored" ? "Proctored: employees give consent and pass a camera and microphone check before starting." : "Normal mode: no camera or microphone is needed."}</li>
                 </ul>
               </Panel>

@@ -1,4 +1,4 @@
-"""Live end-to-end acceptance run (spec §32) against a running ITAP stack, in real time.
+"""Live end-to-end acceptance run (spec §32) against a running TALVO stack, in real time.
 
     python scripts/acceptance_e2e.py --api http://localhost:8001/api --db <DATABASE_URL> --admin-email ... (password from ADMIN_PASSWORD env)
 

@@ -20,3 +20,11 @@ class SystemState(Base):
     key: Mapped[str] = mapped_column(String(100), primary_key=True)
     value: Mapped[Any] = mapped_column(JSON)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class IdempotencyKey(IdMixin, Base):
+    """A create request that must happen once (services/idempotency.py). `response` is empty while it runs."""
+    __tablename__ = "idempotency_keys"
+    key: Mapped[str] = mapped_column(String(200), unique=True)
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    response: Mapped[dict | None] = mapped_column(JSON)

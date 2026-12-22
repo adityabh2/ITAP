@@ -12,10 +12,12 @@ from sqlalchemy import text
 
 from .api.router import api_router
 from .core import clock
+from .core.concurrency import RequestLimitMiddleware
 from .core.config import settings
 from .core.exceptions import register_exception_handlers
 from .core.logging import RequestContextMiddleware, configure_logging
 from .database import session as db_session
+from .database.connection import MAX_REQUESTS
 
 
 def api_docs_enabled() -> bool:
@@ -39,15 +41,16 @@ def create_app() -> FastAPI:
     configure_logging()
     docs = api_docs_enabled()
     app = FastAPI(
-        title="ITAP API",
-        description="ITAP — Internal Test & Assessment Portal. Assess Knowledge. Measure Skills. Track Performance.",
+        title="TALVO API",
+        description="TALVO — Talent Assessment & Development Platform. Prove skills. Hire right. Grow teams.",
         version="1.0.0",
         docs_url="/api/docs" if docs else None,
         openapi_url="/api/openapi.json" if docs else None,
         redoc_url="/api/redoc" if docs else None,
         lifespan=lifespan,
     )
-    # Added first = innermost: the request-id middleware sits inside CORS so error responses get CORS headers too.
+    app.add_middleware(RequestLimitMiddleware, limit=MAX_REQUESTS)  # innermost: waiting shows in the request log
+    # The request-id middleware sits inside CORS so error responses get CORS headers too.
     app.add_middleware(RequestContextMiddleware)
     app.add_middleware(
         CORSMiddleware,

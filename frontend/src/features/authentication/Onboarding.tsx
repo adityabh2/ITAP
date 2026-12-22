@@ -60,7 +60,7 @@ export default function Onboarding() {
 
   return (
     <AuthShell title="Tell us what you work on"
-      subtitle="Add your designation and the technologies or skills you work with. ITAP will use this information to prepare relevant assessments for you."
+      subtitle="Add your designation and the technologies or skills you work with. TALVO will use this information to prepare relevant assessments for you."
       footer={<button type="button" onClick={() => logout()} className="inline-flex items-center gap-1.5 font-medium text-accent-700 hover:underline"><LogOut className="h-3.5 w-3.5" /> Sign out{me ? ` (${me.user.email})` : ""}</button>}>
       {q.isLoading ? <Loading /> : q.error ? <ErrorBox error={q.error} onRetry={() => q.refetch()} /> : q.data && (
         <form onSubmit={submit} className="space-y-4" noValidate>

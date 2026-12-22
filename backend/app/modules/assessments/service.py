@@ -4,6 +4,7 @@ cancellation, rescheduling, result release and retakes.
 Transactions: endpoint functions commit. Publishing commits in steps (version, then instance re-pointing, then
 schedule generation) exactly as before the restructure, so a failure late in generation never loses the version.
 """
+from collections import Counter
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
@@ -15,7 +16,7 @@ from ...core import clock
 from ...core.permissions import scoped_user_ids
 from ...core.security import CurrentUser
 from ...models import (QUESTION_TYPES, Assessment, AssessmentAssignment, AssessmentInstance, AssessmentSchedule, AssessmentVersion,
-                       Attempt, Department, Designation, EmployeeProfile, EvaluationResult, Notification, Organization, User)
+                       Attempt, Department, Designation, EmployeeProfile, EvaluationResult, Notification, Organization, User, CandidateApplication)
 from sqlalchemy.exc import IntegrityError
 
 from ...services import scheduler
@@ -24,7 +25,7 @@ from ...utils import get_or_404, iso, row, rows
 from ...utils.pagination import PageParams, envelope, fetch
 from ..evaluation.service import notify_result
 from ..examinations.service import merged_settings, validate_question_pool
-from ..notifications.service import notify, queue_email
+from ..notifications.service import instance_emails, notify, queue_email
 from ..question_allocation import service as allocation
 from .schemas import AssessmentIn, PublishNowIn, RescheduleIn, RetakeIn, ScheduleIn
 
@@ -76,8 +77,8 @@ def validate_assessment(body: AssessmentIn) -> dict:
             raise HTTPException(422, f"Blueprint question types must be a list of: {', '.join(QUESTION_TYPES)}")
         if rule.get("scope") == "own_modules" and s["paper_mode"] != "unique":
             raise HTTPException(422, "Own-module rules need unique papers (paper_mode \"unique\")")
-        if rule.get("scope") == "own_topics" and s["paper_mode"] != "unique":
-            raise HTTPException(422, "Own-topic rules need unique papers (paper_mode \"unique\")")
+        if rule.get("scope") == "own_topics" and s.get("question_ids"):
+            raise HTTPException(422, "Choose either hand-picked questions or each person's own topics, not both")
     s["recording_enabled"] = False  # no continuous audio/video recording: events and event snapshots only
     sec = s["security"]
     if not isinstance(sec.get("auto_submit"), bool):
@@ -316,7 +317,9 @@ def validate_pool(db: Session, aid: int) -> dict:
 
 def _check_unique_capacity(db: Session, a: Assessment) -> None:
     """Unique papers: refuse to publish when the pool cannot give every targeted employee a disjoint paper."""
-    if merged_settings(a.settings)["paper_mode"] != "unique":
+    s = merged_settings(a.settings)
+    personal = any(r.get("scope") == "own_topics" for r in s.get("blueprint") or [])
+    if s["paper_mode"] != "unique" and not personal:
         return
     targets = scheduler.eligible_user_ids(db, a.targets or {})
     targets -= scheduler.answer_key_holders(db, targets)  # they are never assigned, so they need no paper
@@ -345,7 +348,10 @@ def audience_preview(db: Session, targets: dict) -> dict:
 
 
 def publish(db: Session, cu: CurrentUser, aid: int) -> dict:
-    a = get_or_404(db, Assessment, aid, "Assessment")
+    get_or_404(db, Assessment, aid, "Assessment")
+    # Two people publishing at the same moment take turns (PostgreSQL row lock); the second then finds it published
+    # and unchanged, and nothing is created twice.
+    a = db.get(Assessment, aid, with_for_update=True, populate_existing=True)
     if a.is_template:
         raise HTTPException(409, "Templates cannot be published; create an assessment from the template")
     if a.status == "archived":
@@ -704,6 +710,25 @@ def list_assignments(db: Session, cu: CurrentUser, iid: int, q: str | None, stat
     return envelope(out, total, p) if p.paged else out
 
 
+def export_rows(db: Session, cu: CurrentUser, iid: int) -> tuple[str, list[str], list[list]]:
+    """(session name, header, one line per attempt, or per person without one) for the CSV of the monitoring page."""
+    first = list_assignments(db, cu, iid, None, None, None, None, 1, ASSIGNMENT_LIST_CAP)
+    people = list(first["items"])
+    for page in range(2, first["total_pages"] + 1):
+        people += list_assignments(db, cu, iid, None, None, None, None, page, ASSIGNMENT_LIST_CAP)["items"]
+    mail = {j.user_id: j.status for j in instance_emails(db, iid, ("assign", "candidate"))}  # the latest one wins
+    inst = db.get(AssessmentInstance, iid)
+    head = ["Name", "Department", "Designation", "Status", "E-mail", "Attempt", "Started (UTC)", "Submitted (UTC)", "Score %", "Result"]
+    out = []
+    for p in people:
+        who = [p["full_name"], p["department"], p["designation"], p["status"], mail.get(p["user_id"], "not sent")]
+        for a in p["attempts"] or [None]:
+            out.append(who + ([None] * 5 if a is None else [
+                a["attempt_number"], a["started_at"], a["submitted_at"], a["percentage"],
+                None if a["passed"] is None else "Pass" if a["passed"] else "Fail"]))
+    return db.get(Assessment, inst.assessment_id).name, head, out
+
+
 def remind(db: Session, cu: CurrentUser, iid: int) -> dict:
     """Remind everyone who has not finished a published, still-running session: one in-app notice and one e-mail
     each. Pressing it again within the hour tells nobody twice. An e-mail that cannot be sent stays queued and is
@@ -734,6 +759,21 @@ def remind(db: Session, cu: CurrentUser, iid: int) -> dict:
     return {"reminded": sent, "already_reminded": already}
 
 
+def retry_emails(db: Session, cu: CurrentUser, iid: int) -> dict:
+    """Send this session's failed messages again. Assignments and attempts are not touched."""
+    get_or_404(db, AssessmentInstance, iid, "Instance")
+    if not cu.has("assessments.manage") and db.scalar(
+            select(CandidateApplication.id).where(CandidateApplication.instance_id == iid).limit(1)) is None:
+        raise HTTPException(403, "This is not a recruitment assessment")
+    failed = [j for j in instance_emails(db, iid) if j.status == "failed"]
+    for j in failed:
+        j.status, j.send_after, j.max_attempts = "queued", clock.now(), j.attempts + 3
+    if failed:
+        audit(db, cu.id, "instance.retry_emails", "assessment_instance", iid, new={"retried": len(failed)})
+    db.commit()
+    return {"retried": len(failed)}
+
+
 def instance_detail(db: Session, cu: CurrentUser, iid: int) -> dict:
     inst = get_or_404(db, AssessmentInstance, iid, "Instance")
     scope = ensure_instance_visible(db, cu, inst)
@@ -742,6 +782,7 @@ def instance_detail(db: Session, cu: CurrentUser, iid: int) -> dict:
         Attempt, Attempt.id == EvaluationResult.attempt_id).where(Attempt.instance_id == iid)
     if scope is not None:
         marks = marks.where(Attempt.user_id.in_(scope))
+    out["emails"] = dict(Counter(j.status for j in instance_emails(db, iid) if scope is None or j.user_id in scope))
     n, avg = db.execute(marks).one()
     out["evaluated"], out["average_percent"] = n or 0, round(float(avg), 1) if avg is not None else None
     people = []

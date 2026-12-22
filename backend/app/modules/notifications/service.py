@@ -8,7 +8,7 @@ import re
 from datetime import datetime, timedelta
 
 from fastapi import HTTPException
-from sqlalchemy import func, select
+from sqlalchemy import func, select, or_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -22,22 +22,22 @@ from ...utils.pagination import PageParams, envelope, fetch
 
 DEFAULT_TEMPLATES: dict[str, tuple[str, str, str, list[str]]] = {
     # code: (name, subject, body, variables)
-    "invitation": ("Account invitation", "You're invited to ITAP",
-                   "Hello {{name}},\n\nAn account has been created for you on ITAP. Set your password here (valid for 72 hours):\n{{link}}\n",
+    "invitation": ("Account invitation", "You're invited to TALVO",
+                   "Hello {{name}},\n\nAn account has been created for you on TALVO. Set your password here (valid for 72 hours):\n{{link}}\n",
                    ["name", "link"]),
-    "temp_password": ("Account with a temporary password", "Your ITAP account",
-                      "Hello {{name}},\n\nAn account has been created for you on ITAP.\n\nSign in here: {{link}}\n"
+    "temp_password": ("Account with a temporary password", "Your TALVO account",
+                      "Hello {{name}},\n\nAn account has been created for you on TALVO.\n\nSign in here: {{link}}\n"
                       "E-mail: {{email}}\nTemporary password: {{password}}\n\n"
                       "You will be asked to choose your own password the first time you sign in.\n",
                       ["name", "link", "email", "password"]),
-    "verify_email": ("Verify e-mail", "Verify your ITAP e-mail",
+    "verify_email": ("Verify e-mail", "Verify your TALVO e-mail",
                      "Hello {{name}},\n\nConfirm your e-mail address:\n{{link}}\n", ["name", "link"]),
-    "password_reset": ("Password reset", "Reset your ITAP password",
+    "password_reset": ("Password reset", "Reset your TALVO password",
                        "Hello {{name}},\n\nReset your password using this single-use link (valid for 2 hours):\n{{link}}\n",
                        ["name", "link"]),
-    "registration_received": ("Registration received", "Your ITAP registration is awaiting approval",
+    "registration_received": ("Registration received", "Your TALVO registration is awaiting approval",
                               "Hello {{name}},\n\nYour registration was received and is awaiting approval.\n", ["name"]),
-    "account_approved": ("Account approved", "Your ITAP account is active",
+    "account_approved": ("Account approved", "Your TALVO account is active",
                          "Hello {{name}},\n\nYour account has been approved. Sign in at {{link}}\n", ["name", "link"]),
     "assessment_assigned": ("Assessment assigned", "New assessment: {{assessment}}",
                             "Hello {{name}},\n\n{{assessment}} has been assigned to you.\nOpens: {{opens_at}}\nCloses: {{closes_at}}\nDuration: {{duration}} minutes\nMode: {{mode}}\n",
@@ -77,11 +77,22 @@ DEFAULT_TEMPLATES: dict[str, tuple[str, str, str, list[str]]] = {
     "rating_published": ("Monthly rating published", "Your {{month}} performance review is published",
                          "Hello {{name}},\n\nYour monthly review for {{month}} has been published. Rating: {{rating}}.\n",
                          ["name", "month", "rating"]),
+    "candidate_access": ("Recruitment assessment access", "Your TALVO Recruitment Assessment Access",
+                         "Hello {{name}},\n\nYou are invited to take an assessment for the position: {{job}}.\n\n"
+                         "Assessment: {{assessment}}\nOpens: {{opens_at}}\nCloses: {{closes_at}}\nTime allowed: {{duration}} minutes\n"
+                         "Mode: {{mode}}\n\nSign in here: {{link}}\nUsername: {{username}}\nPassword: {{password}}\n\n"
+                         "How it works:\n- Sign in with the username and password above. They are yours alone: do not share them.\n"
+                         "- Start at any time while the assessment is open. The timer starts when you start.\n"
+                         "- Your answers are saved as you go. If your connection drops, sign in again and carry on.\n"
+                         "- When the time is up, your saved answers are handed in automatically.\n",
+                         ["name", "job", "assessment", "opens_at", "closes_at", "duration", "mode", "link", "username", "password"]),
     "development_updated": ("Development plan updated", "Development plan update: {{title}}",
                             "Hello {{name}},\n\nYour development plan was updated: {{title}}.\n", ["name", "title"]),
 }
 
-OLD_NAMES = ("Merit", "SkillOrbit")  # earlier product names, still found in stored templates
+ONE_TIME_SECRETS = {"candidate_access"}  # messages whose encrypted password is removed as soon as they are sent
+
+OLD_NAMES = ("ITAP", "Merit", "SkillOrbit")  # earlier product names, still found in stored templates
 _VAR = re.compile(r"{{\s*(\w+)\s*}}")
 
 
@@ -108,11 +119,11 @@ def ensure_templates(db: Session) -> None:
         if t is None:
             db.add(EmailTemplate(code=code, name=name, subject=subject, body=body, variables=variables))
         elif (t.subject, t.body) != (subject, body) and any(
-                (t.subject, t.body) == (subject.replace("ITAP", old), body.replace("ITAP", old)) for old in OLD_NAMES):
-            # Product renamed (SkillOrbit -> Merit -> ITAP): refresh templates nobody has edited; customised ones are kept.
+                (t.subject, t.body) == (subject.replace("TALVO", old), body.replace("TALVO", old)) for old in OLD_NAMES):
+            # Product renamed (SkillOrbit -> Merit -> ITAP -> TALVO): refresh templates nobody has edited; customised ones are kept.
             t.subject, t.body = subject, body
     for s in db.scalars(select(EmailProviderSettings).where(EmailProviderSettings.sender_name.in_(OLD_NAMES))):
-        s.sender_name = "ITAP"
+        s.sender_name = "TALVO"
 
 
 def notify(db: Session, user_id: int, category: str, title: str, body: str | None = None,
@@ -179,6 +190,8 @@ def process_email_queue(db: Session, limit: int = 50) -> int:
             job.status = "sent"
             job.sent_at = clock.now()
             job.last_error = None
+            if job.template_code in ONE_TIME_SECRETS:  # the password has left: nothing readable or decryptable stays
+                job.context = {k: v for k, v in job.context.items() if not k.endswith("_enc")}
             db.add(EmailDeliveryLog(job_id=job.id, attempt_no=job.attempts, success=True, at=clock.now()))
         except Exception as exc:  # noqa: BLE001 - every failure is logged and retried
             job.last_error = str(exc)[:1000]
@@ -190,6 +203,16 @@ def process_email_queue(db: Session, limit: int = 50) -> int:
                 job.send_after = clock.now() + timedelta(minutes=2 ** job.attempts)
     db.commit()
     return len(jobs)
+
+
+# Messages about one session carry the key email:<kind>:<instance>:<user>…; other kinds hold other ids there.
+INSTANCE_MAILS = ("assign", "candidate", "remind", "nudge", "resched", "cancel")
+
+
+def instance_emails(db: Session, instance_id: int, kinds: tuple[str, ...] = INSTANCE_MAILS) -> list[EmailNotificationJob]:
+    """Every message about one session, oldest first."""
+    return list(db.scalars(select(EmailNotificationJob).where(or_(
+        *[EmailNotificationJob.dedupe_key.like(f"email:{k}:{instance_id}:%") for k in kinds])).order_by(EmailNotificationJob.id)))
 
 
 # --------------------------------------------------------------------------- the user's notification inbox

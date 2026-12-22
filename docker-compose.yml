@@ -1,4 +1,4 @@
-# ITAP — local application stack.
+# TALVO — local application stack.
 #   docker compose up -d --build      then open http://localhost:8080
 # Background jobs use a PostgreSQL-backed worker (no Redis needed).
 
@@ -23,7 +23,7 @@ x-backend-env: &backend-env
   SMTP_USERNAME: ${SMTP_USERNAME:-}
   SMTP_PASSWORD: ${SMTP_PASSWORD:-}
   SMTP_SENDER_EMAIL: ${SMTP_SENDER_EMAIL:-}
-  SMTP_SENDER_NAME: ${SMTP_SENDER_NAME:-ITAP}
+  SMTP_SENDER_NAME: ${SMTP_SENDER_NAME:-TALVO}
   SMTP_ENCRYPTION: ${SMTP_ENCRYPTION:-starttls}
   WORKER_INTERVAL_SECONDS: ${WORKER_INTERVAL_SECONDS:-5}
 

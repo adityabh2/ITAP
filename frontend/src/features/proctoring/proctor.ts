@@ -105,38 +105,8 @@ export async function withExamSession<T>(call: (headers: Record<string, string>)
   }
 }
 
-export async function requestDevices(): Promise<MediaStream> {
-  if (!navigator.mediaDevices?.getUserMedia) throw new Error("This browser cannot access a camera and microphone.");
-  return navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 640 }, height: { ideal: 480 } }, audio: true });
-}
-
 export function stopStream(stream: MediaStream | null) {
   stream?.getTracks().forEach((t) => t.stop());
-}
-
-/** Live microphone level 0..1 via an analyser; returns a stop function. */
-export function watchMicLevel(stream: MediaStream, onLevel: (v: number) => void): () => void {
-  const Ctx = window.AudioContext || (window as any).webkitAudioContext;
-  if (!Ctx) return () => {};
-  const ctx: AudioContext = new Ctx();
-  const src = ctx.createMediaStreamSource(stream);
-  const an = ctx.createAnalyser();
-  an.fftSize = 512;
-  src.connect(an);
-  const buf = new Uint8Array(an.fftSize);
-  let raf = 0;
-  const loop = () => {
-    an.getByteTimeDomainData(buf);
-    let sum = 0;
-    for (const b of buf) sum += ((b - 128) / 128) ** 2;
-    onLevel(Math.min(1, Math.sqrt(sum / buf.length) * 4));
-    raf = requestAnimationFrame(loop);
-  };
-  loop();
-  return () => {
-    cancelAnimationFrame(raf);
-    ctx.close().catch(() => {});
-  };
 }
 
 export async function sendEvent(attemptId: number, ev: ProctorEvent, keepalive = false): Promise<EventResult | null> {

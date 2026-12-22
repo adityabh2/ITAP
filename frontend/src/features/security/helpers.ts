@@ -25,7 +25,6 @@ export function integrityMeta(status: string | null | undefined) {
 
 // ---------------------------------------------------------------- Severity
 
-export const SEVERITIES: Severity[] = ["info", "low", "medium", "high"];
 /** info slate, low sky, medium amber, high rose. */
 export const SEVERITY_META: Record<Severity, { label: string; cls: string; dot: string; hex: string }> = {
   info: { label: "Info", cls: "bg-slate-100 text-slate-700 ring-slate-200", dot: "bg-slate-400", hex: "#94a3b8" },

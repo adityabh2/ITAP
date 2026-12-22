@@ -136,17 +136,19 @@ def register(db: Session, body: RegisterIn, ip: str | None) -> dict:
         queue_email(db, "verify_email", user, {"link": frontend_link(f"/verify-email?token={raw}")},
                     dedupe_key=f"email:verify:{user.id}:{h[:12]}")
     else:
-        after_verified(db, user, s)
+        after_verified(db, user, s, verified=False)
     audit(db, None, "auth.register", "user", user.id, new={"email": user.email, "status": user.status}, ip=ip)
     db.commit()
     return {"status": user.status}
 
 
-def after_verified(db: Session, user: User, s: OrganizationSettings) -> None:
-    user.email_verified = True
+def after_verified(db: Session, user: User, s: OrganizationSettings, verified: bool = True) -> None:
+    """Active at once when the organisation approves automatically AND the person proved the address is theirs.
+    Without that proof (no mail server, or verification switched off) an administrator decides."""
+    user.email_verified = verified
     req = db.scalar(select(RegistrationRequest).where(RegistrationRequest.user_id == user.id,
                                                       RegistrationRequest.status == "pending"))
-    if s.auto_approve_registrations and req:
+    if verified and s.auto_approve_registrations and req:
         approve_registration(db, req, None)
     else:
         user.status = "pending_approval"
@@ -171,7 +173,7 @@ def approve_registration(db: Session, req: RegistrationRequest, actor_id: int | 
     user.email_verified = True  # an approver vouches for the person, whether or not the verification e-mail arrived
     set_placement(db, user.id, department_id or req.requested_department_id, designation_id, manager_id, actor_id)
     queue_email(db, "account_approved", user, {"link": frontend_link("/login")}, dedupe_key=f"email:approved:{user.id}")
-    notify(db, user.id, "account", "Welcome to ITAP", "Your account has been approved.",
+    notify(db, user.id, "account", "Welcome to TALVO", "Your account has been approved.",
            dedupe_key=f"approved:{user.id}")
     audit(db, actor_id, "registration.approve", "user", user.id, new={"department_id": department_id})
 

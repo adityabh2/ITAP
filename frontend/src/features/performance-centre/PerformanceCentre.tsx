@@ -1,4 +1,4 @@
-/** Employee Performance & Examination Tracking Centre (ITAP brief §19): every employee, any week, score matrix. */
+/** Employee Performance & Examination Tracking Centre (TALVO brief §19): every employee, any week, score matrix. */
 import { useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
@@ -104,7 +104,7 @@ export default function PerformanceCentre() {
   // The export carries every row that matches the filters on screen, not just this page.
   const exportCsv = async () => {
     setExporting(true);
-    try { await download(`${path}${qs({ ...params, format: "csv" })}`, `itap-${view}.csv`); }
+    try { await download(`${path}${qs({ ...params, format: "csv" })}`, `talvo-${view}.csv`); }
     catch (e) { toast.error((e as Error).message); }
     finally { setExporting(false); }
   };

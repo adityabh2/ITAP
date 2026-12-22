@@ -1,17 +1,44 @@
 import { describe, expect, it } from "vitest";
-import { MANAGE, MY, REDIRECTS } from "./navigation";
+import { MANAGE, MY, REDIRECTS, workspaceAt, workspaceHome, workspaceNav, workspacesFor, type NavEntry } from "./navigation";
 
 const sidebar = (list: typeof MANAGE) => list.filter((e) => !e.hidden && !e.reviewerOnly).map((e) => e.label);
 
-describe("ITAP navigation", () => {
-  it("gives administrators the sections of the brief (with Recruitment), in order", () => {
-    expect(sidebar(MANAGE)).toEqual(["Dashboard", "Employees", "Departments", "Modules", "Examinations", "Question Bank", "Recruitment",
-      "Results & Performance", "Proctoring & Activity", "Notifications", "Settings"]);
+describe("TALVO navigation", () => {
+  const top = (list: NavEntry[]) => list.filter((e) => !e.under).map((e) => e.label);
+  it("gives the Employees workspace its five sections, with departments and the question bank kept under them", () => {
+    const { main, secondary } = workspaceNav("employees");
+    expect(top(main)).toEqual(["Home", "People", "Skills", "Exams", "Performance"]);
+    expect(main.filter((e) => e.under).map((e) => [e.label, e.under])).toEqual([["Departments", "/admin/people"], ["Question Bank", "/admin/exams"]]);
+    expect(secondary.map((e) => e.label)).toEqual(["Proctoring", "Notifications", "Settings"]);
+  });
+  it("gives the Recruitment workspace its five sections", () => {
+    expect(top(workspaceNav("recruitment").main)).toEqual(["Home", "Jobs", "Candidates", "Exams", "Pipeline"]);
+  });
+  it("loses no page: every administrator entry is in exactly one menu", () => {
+    const listed = [...workspaceNav("employees").main, ...workspaceNav("employees").secondary].map((e) => e.to);
+    expect([...listed, "/admin/recruitment"].sort()).toEqual(MANAGE.filter((e) => !e.reviewerOnly).map((e) => e.to).sort());
+    expect(workspaceNav("recruitment").main.length).toBe(MANAGE.find((e) => e.to === "/admin/recruitment")!.tabs!.length);
+  });
+  it("offers a workspace only to people who can use it", () => {
+    const can = (...held: string[]) => (...asked: string[]) => asked.some((p) => held.includes(p));
+    expect(workspacesFor(can("employees.manage", "recruitment.manage"))).toEqual(["employees", "recruitment"]);
+    expect(workspacesFor(can("recruitment.review"))).toEqual(["recruitment"]);
+    expect(workspacesFor(can("assessments.manage"))).toEqual(["employees"]);
+    expect(workspaceHome("employees", can("assessments.manage", "recruitment.manage"))).toBe("/admin/exams");
+  });
+  it("follows the address, and keeps the last workspace on pages both share", () => {
+    const both = ["employees", "recruitment"] as const;
+    expect(workspaceAt("/admin/recruitment/jobs/4", [...both], "employees")).toBe("recruitment");
+    expect(workspaceAt("/admin/people/employees", [...both], "recruitment")).toBe("employees");
+    expect(workspaceAt("/admin/system/settings", [...both], "recruitment")).toBe("recruitment");
+    expect(workspaceAt("/my/exams", [...both], "recruitment")).toBe("recruitment");
+    expect(workspaceAt("/my/exams", [...both], null)).toBe("employees");
+    expect(workspaceAt("/my", ["recruitment"], null)).toBe("recruitment");
   });
   it("gives employees their seven sections, in order", () => {
-    expect(sidebar(MY)).toEqual(["Dashboard", "My Modules", "My Examinations", "My Results", "My Performance", "Profile", "Help & Support"]);
+    expect(sidebar(MY)).toEqual(["Home", "My Modules", "My Examinations", "My Results", "My Performance", "Profile", "Help & Support"]);
   });
-  it("opens the performance centre first under Results & Performance", () => {
+  it("opens the performance centre first under Performance", () => {
     const results = MANAGE.find((e) => e.to === "/admin/results")!;
     expect(results.tabs![0].key).toBe("employees");
     expect(REDIRECTS["/admin/people/departments"]).toBe("/admin/departments");

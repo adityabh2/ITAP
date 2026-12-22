@@ -16,6 +16,7 @@ from ...core import clock
 from ...core.security import CurrentUser
 from ...models import AssessmentInstance, ExamTemplate, Organization, WorkModule
 from ...services.audit import audit
+from ...services.idempotency import once
 from ...utils import get_or_404
 from ..question_allocation import service as allocation
 from . import service
@@ -42,6 +43,7 @@ class QuickCreateIn(AudienceIn, ConfigFields):
     recurrence_until: datetime | None = None  # last date of a recurring series (local)
     reminders_minutes: list[int] | None = Field(None, max_length=5)  # [] = no reminders
     module_ids: list[int] | None = Field(None, max_length=20)  # results feed these modules' progress
+    request_key: str | None = Field(None, max_length=100)  # one per click: the same key never creates a second exam
 
     @model_validator(mode="after")
     def _times(self):
@@ -137,7 +139,7 @@ def personal_blueprint(cfg: dict, total: int) -> list[dict]:
 
 def _personal(db: Session, cfg: dict, people: list[int], draft: bool) -> Questions:
     blueprint = personal_blueprint(cfg, cfg["questions"])
-    cap = allocation.capacity_for_settings(db, {"blueprint": blueprint, "paper_mode": "unique",
+    cap = allocation.capacity_for_settings(db, {"blueprint": blueprint, "paper_mode": "unique" if cfg["unique_papers"] else "shared",
                                                 "allow_repeats": cfg["allow_repeats"],
                                                 "max_attempts": cfg.get("max_attempts") or 1}, len(people), people)
     if cap["ok"]:
@@ -239,6 +241,10 @@ def _people_or_refuse(db: Session, body: QuickCreateIn) -> tuple[list[int], int]
 
 
 def quick_create(db: Session, cu: CurrentUser, body: QuickCreateIn) -> dict:
+    return once(db, cu.id, "quick-create", body.request_key, lambda: _create(db, cu, body))
+
+
+def _create(db: Session, cu: CurrentUser, body: QuickCreateIn) -> dict:
     ensure_system(db)
     t = _template(db, cu, body.template, write=True)
     default_skills = list((t.config or {}).get("skill_ids") or [])
@@ -258,8 +264,6 @@ def quick_create(db: Session, cu: CurrentUser, body: QuickCreateIn) -> dict:
         cfg["questions"], cfg["unique_papers"] = len(set(body.question_ids)), False
     elif body.question_count:
         cfg["questions"] = body.question_count
-    if personal:
-        cfg["unique_papers"] = True  # a personal paper is by definition not shared
     people, holders = _people_or_refuse(db, body)
     tz = getattr(db.scalar(select(Organization)), "timezone", None) or "UTC"
     sched = None if draft else _schedule_body(body, cfg, tz)

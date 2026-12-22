@@ -343,11 +343,6 @@ def material_bytes(db: Session, cu: CurrentUser, mid: int, material_id: int) -> 
     return data, x.content_type or "application/octet-stream", x.filename or "material"
 
 
-def material_text(db: Session, m: WorkModule) -> list[tuple[str, str]]:
-    """[(title, extracted text)] of the module's documents that have text (for source-based generation)."""
-    return [(x.title, x.extracted_text) for x in _materials(db, m) if x.kind == "file" and x.extracted_text]
-
-
 # ---------------------------------------------------------------- assignments
 
 def assignment_out(db: Session, a: ModuleAssignment) -> dict:
@@ -497,12 +492,6 @@ def viewed_count(p: LearningProgress | None, db: Session, mid: int) -> int:
         return 0
     return db.scalar(select(func.count()).select_from(LearningMaterial).where(
         LearningMaterial.module_id == mid, LearningMaterial.id.in_(ids))) or 0
-
-
-def effective_percent(m: WorkModule, p: LearningProgress | None, materials: list[LearningMaterial]) -> int:
-    """Honest learning % (reading.summary): from sections actually read, never from opening or self-report."""
-    from .reading import learning_percent
-    return learning_percent(m, p, materials)
 
 
 def record_view(db: Session, uid: int, m: WorkModule, x: LearningMaterial) -> LearningProgress:

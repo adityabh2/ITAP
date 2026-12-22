@@ -1,7 +1,7 @@
 """Skill framework (proficiency levels, categories, skills and their department/designation requirements), each
 employee's skill profile (ratings, evidence, gaps) and the team competency matrix.
 
-Transactions: endpoint functions commit. `set_rating` (also used by performance reviews and the demo loader) only
+Transactions: endpoint functions commit. `set_rating` (also used by performance reviews) only
 adds to the caller's transaction.
 """
 from datetime import datetime, timedelta

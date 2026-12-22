@@ -1,11 +1,12 @@
 /** Route table. Pages are lazy-loaded; hubs come from the navigation model. */
 import { lazy, type ComponentType, type ReactNode } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
-import { MANAGE, MY, REDIRECTS, entryVisible, homePathFor, type NavEntry } from "@/app/navigation";
+import { MANAGE, MY, RECRUITMENT, REDIRECTS, entryVisible, homePathFor, type NavEntry } from "@/app/navigation";
 import { Loading } from "@/components/ui";
 import { useAuth } from "@/contexts/AuthContext";
 import Hub from "@/layouts/Hub";
 import { RoleLayout } from "@/layouts/RoleLayouts";
+import { wasCandidate } from "@/features/recruitment/candidateFlag";
 
 const p = (f: () => Promise<{ default: ComponentType<any> }>) => lazy(f);
 
@@ -18,6 +19,8 @@ const Activate = p(() => import("@/features/authentication/Activate"));
 const VerifyEmail = p(() => import("@/features/authentication/VerifyEmail"));
 const ForgotPassword = p(() => import("@/features/authentication/ForgotPassword"));
 const CandidateHome = p(() => import("@/features/recruitment/CandidatePortal"));
+const CandidateLogin = p(() => import("@/features/recruitment/CandidatePortal").then((m) => ({ default: m.CandidateLogin })));
+const JobDetail = p(() => import("@/features/recruitment/JobDetail"));
 const CandidateAccess = p(() => import("@/features/recruitment/CandidatePortal").then((m) => ({ default: m.CandidateAccess })));
 // Full-screen exam and detail screens opened from inside the hubs
 const ExamRunner = p(() => import("@/features/examinations/ExamRunner"));
@@ -42,6 +45,7 @@ function RequireAuth({ children }: { children: ReactNode }) {
   const { me, loading } = useAuth();
   const loc = useLocation();
   if (loading) return <Loading />;
+  if (!me && (loc.pathname === "/candidate" || wasCandidate())) return <Navigate to="/candidate/login" replace />;
   if (!me) return <Navigate to="/login" replace state={{ from: loc.pathname }} />;
   // An account still on the password it was created with chooses its own before anything else opens.
   // An external recruitment candidate has their own page and the examination; nothing else of the application.
@@ -69,6 +73,8 @@ function Guard({ entry, children }: { entry: NavEntry; children: ReactNode }) {
   if (!entryVisible(entry, can) && home !== entry.to) return <Navigate to={home} replace />;
   return <>{children}</>;
 }
+
+const GuardRecruitment = ({ children }: { children: ReactNode }) => <Guard entry={RECRUITMENT}>{children}</Guard>;
 
 /** Old single-page URL → its hub tab, keeping any query string. */
 function Legacy({ to }: { to: string }) {
@@ -103,6 +109,7 @@ export default function AppRoutes() {
       <Route path="/reset-password" element={<Activate mode="reset" />} />
       <Route path="/verify-email" element={<VerifyEmail />} />
       <Route path="/forgot-password" element={<ForgotPassword />} />
+      <Route path="/candidate/login" element={<CandidateLogin />} />
       <Route path="/candidate/access" element={<CandidateAccess />} />
       <Route path="/candidate" element={<RequireAuth><CandidateHome /></RequireAuth>} />
       {/* The exam runner is full-screen, outside the app chrome. */}
@@ -125,6 +132,7 @@ export default function AppRoutes() {
         <Route path="my/results/:attemptId" element={<ResultDetail />} />
         <Route path="my/performance/:id" element={<ReviewDetail />} />
         <Route path="admin/departments/:id" element={<DepartmentDetail />} />
+        <Route path="admin/recruitment/jobs/:id" element={<GuardRecruitment><JobDetail /></GuardRecruitment>} />
         <Route path="admin/employees/:id" element={<EmployeeDetail />} />
         <Route path="admin/work/:id" element={<WorkDetail />} />
         <Route path="admin/assessments/:id" element={<AssessmentDetail />} />

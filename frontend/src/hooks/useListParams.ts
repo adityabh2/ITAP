@@ -13,8 +13,6 @@ import { useDebouncedValue } from "@/hooks/useDebounce";
 import { DEFAULT_PAGE_SIZE, PAGE_SIZES } from "@/components/ui/pagination";
 import { PAST_END_EVENT } from "@/services/api-client";
 
-export const LIST_PAGE_SIZE = DEFAULT_PAGE_SIZE;
-
 export function useListParams(opts: { defaultPageSize?: number } = {}) {
   const [params, setParams] = useSearchParams();
   const get = useCallback((k: string, fallback = "") => params.get(k) ?? fallback, [params]);

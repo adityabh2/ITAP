@@ -1,5 +1,8 @@
 # ITAP — Proctoring Test Report
 
+> The other December reports and the demo accounts named here were removed on 23 Dec 2026 and readable in Git history (`git show 97e0aea:<path>`). This file
+> stays because it is the form for the camera and microphone tests that nobody has done yet.
+
 > **Historical snapshot.** This report describes the application at Alembic migration 0009. The current head is **0024** (assignment snapshot 0022, recruitment 0023, application/assessment link 0024). Nothing below was re-executed against the current source; current results are in `docs/TEST_RESULTS.md`.
 
 Procedure: `docs/HUMAN_TESTING_GUIDE.md`, Chapter 6 ("Camera, microphone and proctoring").

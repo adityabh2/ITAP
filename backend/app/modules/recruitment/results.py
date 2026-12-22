@@ -2,6 +2,8 @@
 
 Read from the shared examination records in a fixed number of statements, however many candidates there are. A
 candidate sees only their own status, never a score."""
+from collections import Counter
+
 from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -9,8 +11,9 @@ from sqlalchemy.orm import Session
 from ...core import clock
 from ...core.security import CurrentUser
 from ...models import (Assessment, AssessmentAssignment, AssessmentInstance, AssessmentVersion, Attempt, Candidate,
-                       CandidateApplication, EvaluationResult, JobOpening, Skill)
-from .common import get_job_or_404, record_move
+                       CandidateApplication, CandidateReview, EvaluationResult, JobOpening, Skill, User)
+from .common import NEXT, get_job_or_404, job_scope, record_move
+from .credentials import access_status
 
 
 def _progress(db: Session, apps: list[CandidateApplication]) -> dict[int, dict]:
@@ -84,11 +87,15 @@ def job_results(db: Session, cu: CurrentUser, job_id: int) -> dict:
     prog = sync_stages(db, apps)
     cands = {c.id: c for c in db.scalars(select(Candidate).where(Candidate.id.in_([a.candidate_id for a in apps])))} if apps else {}
     names = skill_names(db)
+    notes: dict[int, list[dict]] = {}
+    for r, who in db.execute(select(CandidateReview, User.full_name).outerjoin(User, User.id == CandidateReview.reviewer_id)
+                             .where(CandidateReview.application_id.in_([a.id for a in apps])).order_by(CandidateReview.id.desc())):
+        notes.setdefault(r.application_id, []).append({"reviewer": who, "recommendation": r.recommendation, "comment": r.comment})
     rows = []
     for a in apps:
         r = result_out((prog.get(a.id) or {}).get("result"), names)
         rows.append({"application_id": a.id, "candidate": cands[a.candidate_id].full_name, "email": cands[a.candidate_id].email,
-                     "stage": a.stage, "assessment_status": (prog.get(a.id) or {}).get("status"),
+                     "stage": a.stage, "next_stages": sorted(NEXT.get(a.stage, ())), "reviews": notes.get(a.id, []), "assessment_status": (prog.get(a.id) or {}).get("status"),
                      "attempt_id": (prog.get(a.id) or {}).get("attempt_id"),
                      "percentage": r["percentage"] if r else None, "score": r["score"] if r else None,
                      "max_score": r["max_score"] if r else None, "passed": r["passed"] if r else None,
@@ -102,7 +109,9 @@ def candidate_home(db: Session, cu: CurrentUser) -> dict:
     cand = db.scalar(select(Candidate).where(Candidate.user_id == cu.id))
     if cand is None:
         raise HTTPException(403, "This page is for recruitment candidates")
-    apps = list(db.scalars(select(CandidateApplication).where(CandidateApplication.candidate_id == cand.id)))
+    # Only the examination this session was opened for, even when the person applied for several jobs.
+    apps = list(db.scalars(select(CandidateApplication).where(CandidateApplication.candidate_id == cand.id,
+                                                              CandidateApplication.instance_id == cu.instance_id)))
     prog = sync_stages(db, apps)
     now = clock.now()
     out = []
@@ -128,3 +137,32 @@ def candidate_home(db: Session, cu: CurrentUser) -> dict:
                     "duration_minutes": (version.settings or {}).get("duration_minutes") if version else None,
                     "mode": version.mode if version else None})
     return {"name": cand.full_name, "email": cand.email, "applications": out, "server_now": now.isoformat()}
+
+
+def assessments(db: Session, cu: CurrentUser) -> list[dict]:
+    """Recruitment examinations of the jobs this person may see, newest first, with progress and mail status."""
+    apps = list(db.scalars(select(CandidateApplication).join(JobOpening, JobOpening.id == CandidateApplication.job_id).where(
+        *job_scope(cu), CandidateApplication.instance_id.is_not(None))))
+    if not apps:
+        return []
+    prog, access = sync_stages(db, apps), access_status(db, [a.id for a in apps])
+    groups: dict[int, list[CandidateApplication]] = {}
+    for a in apps:
+        groups.setdefault(a.instance_id, []).append(a)
+    jobs = dict(db.execute(select(JobOpening.id, JobOpening.title).where(JobOpening.id.in_({a.job_id for a in apps}))).all())
+    now, out = clock.now(), []
+    for inst, exam, version in db.execute(
+            select(AssessmentInstance, Assessment, AssessmentVersion).join(Assessment, Assessment.id == AssessmentInstance.assessment_id)
+            .join(AssessmentVersion, AssessmentVersion.id == AssessmentInstance.version_id)
+            .where(AssessmentInstance.id.in_(groups)).order_by(AssessmentInstance.opens_at.desc(), AssessmentInstance.id.desc())):
+        mine = groups[inst.id]
+        scores = [r.percentage for a in mine if (r := (prog.get(a.id) or {}).get("result")) is not None]
+        opens, closes = clock.aware(inst.opens_at), clock.aware(inst.closes_at)
+        out.append({"instance_id": inst.id, "name": exam.name, "job_id": mine[0].job_id, "job": jobs[mine[0].job_id],
+                    "opens_at": opens.isoformat(), "closes_at": closes.isoformat(), "mode": version.mode,
+                    "duration_minutes": (version.settings or {}).get("duration_minutes"),
+                    "state": "closed" if inst.status != "scheduled" or closes <= now else "upcoming" if opens > now else "open",
+                    "candidates": len(mine), "progress": dict(Counter((prog.get(a.id) or {}).get("status") or "pending" for a in mine)),
+                    "access": dict(Counter(access[a.id] for a in mine if a.id in access)),
+                    "average": round(sum(scores) / len(scores), 1) if scores else None})
+    return out

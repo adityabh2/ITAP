@@ -24,6 +24,7 @@ class ManualQuestionIn(BaseModel):
     explanation: str | None = Field(None, max_length=2000)
     options: list[OptionIn]
     approve: bool = False  # approve at once (otherwise it is saved as a draft)
+    allow_duplicate: bool = False  # keep it although a nearly identical question exists
 
     @field_validator("title")
     @classmethod
