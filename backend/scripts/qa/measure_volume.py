@@ -27,6 +27,7 @@ from app.database.connection import engine
 from app.database.session import SessionLocal
 from app.main import app
 from app.models import EmployeeProfile, Organization, Role, Skill, User, UserRole
+from app.modules.campaigns import service as campaigns
 from app.services.bootstrap import bootstrap
 
 SKILLS = ("Linux", "Docker", "Kubernetes", "AWS")
@@ -76,7 +77,16 @@ def main() -> None:
         for i in range(0, len(people), 500):
             call("import candidates (whole file)", "POST", f"/recruitment/jobs/{job['id']}/candidates", json={"candidates": people[i:i + 500]})
         out = call(f"create and publish for {a.candidates}", "POST", f"/recruitment/jobs/{job['id']}/assessment",
-                   json={"name": "Volume", "question_count": 20, "duration_minutes": 30, "window_hours": 24, "mode": "normal"})
+                   json={"name": "Volume", "question_count": 20, "duration_minutes": 30, "window_hours": 24, "mode": "normal",
+                         "unique_papers": False})  # 64 questions for everyone; measure_campaign times papers without repeats
+        if out.get("status") == "queued":  # a large one is carried out by the worker: do its job here
+            t = time.perf_counter()
+            while campaigns.run_due(db):
+                db.expire_all()
+            times["finished by the worker"] = [time.perf_counter() - t]
+            cid = out["campaign_id"]
+            out = {**out, **call("campaign progress", "GET", f"/campaigns/{cid}"), **call("sign-in details", "POST", f"/campaigns/{cid}/credentials")}
+            assert out["status"] == "done", out
         assert out["candidates"] == a.candidates == len({x["username"] for x in out["credentials"]})
         iid = out["instance_id"]
         clock.set_now(clock.now() + timedelta(minutes=2))  # it opens a minute after it is created
