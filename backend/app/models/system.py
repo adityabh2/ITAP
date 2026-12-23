@@ -28,3 +28,29 @@ class IdempotencyKey(IdMixin, Base):
     key: Mapped[str] = mapped_column(String(200), unique=True)
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
     response: Mapped[dict | None] = mapped_column(JSON)
+
+
+class Campaign(IdMixin, TimestampMixin, Base):
+    """An examination being made for many people. The counts say what really exists so far; a campaign left unfinished
+    by a restart is carried on by the worker (modules/campaigns)."""
+    __tablename__ = "campaigns"
+    kind: Mapped[str] = mapped_column(String(16))  # recruitment | internal
+    name: Mapped[str] = mapped_column(String(200))
+    params: Mapped[dict] = mapped_column(JSON)  # what was asked for, so the work can start again from here
+    status: Mapped[str] = mapped_column(String(16), index=True)  # queued | running | done | failed
+    total: Mapped[int] = mapped_column(Integer, default=0)
+    accounts: Mapped[int] = mapped_column(Integer, default=0)
+    assignments: Mapped[int] = mapped_column(Integer, default=0)
+    papers: Mapped[int] = mapped_column(Integer, default=0)
+    credentials: Mapped[int] = mapped_column(Integer, default=0)
+    job_id: Mapped[int | None] = fk("job_openings.id", ondelete="CASCADE")
+    assessment_id: Mapped[int | None] = mapped_column(Integer)
+    instance_id: Mapped[int | None] = mapped_column(Integer)
+    tries: Mapped[int] = mapped_column(Integer, default=0)
+    next_try_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    heartbeat_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    error: Mapped[str | None] = mapped_column(Text)
+    # Sign-in details nobody could be e-mailed, encrypted, until they are collected once or a day has passed.
+    secrets_enc: Mapped[str | None] = mapped_column(Text)
+    created_by: Mapped[int | None] = fk("users.id", ondelete="SET NULL")

@@ -57,6 +57,13 @@ def create_assessment(job_id: int, body: RecruitmentAssessmentIn, cu: CurrentUse
     return assessment.create(db, cu, job_id, body)
 
 
+@router.post("/jobs/{job_id}/assessment/preview")
+def preview_assessment(job_id: int, body: RecruitmentAssessmentIn, cu: CurrentUser = Depends(require(*MANAGE)),
+                       db: Session = Depends(get_db)):
+    """What creating this assessment would do: people, split, capacity, times and a sample paper. Saves and sends nothing."""
+    return assessment.preview(db, cu, job_id, body)
+
+
 @router.get("/assessments")
 def list_assessments(cu: CurrentUser = Depends(require(*VIEW)), db: Session = Depends(get_db)):
     """Recruitment examinations with how far the candidates are and whether their sign-in details were sent."""
