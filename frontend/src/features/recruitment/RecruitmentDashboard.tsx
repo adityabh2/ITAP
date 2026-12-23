@@ -3,42 +3,40 @@
  * records only; external candidates are never counted as employees.
  */
 import { useQuery } from "@tanstack/react-query";
-import { Briefcase, ClipboardCheck, Hourglass, Mail, PlayCircle, UserCheck, UserPlus, Users } from "lucide-react";
+import { Briefcase, CalendarClock, ClipboardCheck, Hourglass, Inbox, Mail, PlayCircle, UserCheck, UserPlus, Users } from "lucide-react";
 import { Link } from "react-router-dom";
 import { Badge, Card, CardHeader, EmptyState, ErrorBox, Loading, PageHeader, StatCard, StatGrid } from "@/components/ui";
 import { get } from "@/services/api-client";
-import { ACCESS_LABELS, STAGE_LABELS, accessTone, type Dashboard, type RecruitmentExam } from "./model";
+import { ACCESS_LABELS, STAGE_LABELS, accessTone, type Dashboard } from "./model";
 
 export default function RecruitmentDashboard() {
   const q = useQuery({ queryKey: ["recruitment", "dashboard"], queryFn: () => get<Dashboard>("/recruitment/dashboard"), refetchInterval: 60_000 });
-  const exams = useQuery({ queryKey: ["recruitment", "assessments"], queryFn: () => get<RecruitmentExam[]>("/recruitment/assessments"), refetchInterval: 60_000 });
-  const access: Record<string, number> = {};
-  for (const x of exams.data ?? []) for (const [k, n] of Object.entries(x.access)) access[k] = (access[k] ?? 0) + n;
   if (q.isLoading) return <Loading />;
   if (q.error) return <ErrorBox error={q.error} onRetry={() => q.refetch()} />;
   const d = q.data!;
-  const s = d.stages;
+  const s = d.stages, inv = d.invitations;
   const total = Math.max(1, d.applications);
   return (
     <div className="dash space-y-5">
       <PageHeader title="Recruitment" description="Job openings, external candidates and the hiring pipeline. Candidates are kept apart from employees." />
-      <StatGrid className="md:grid-cols-4 xl:grid-cols-8">
+      <StatGrid className="md:grid-cols-4 xl:grid-cols-5">
         <StatCard icon={<Briefcase />} label="Open positions" value={d.open_jobs} hint={`${d.jobs} job ${d.jobs === 1 ? "opening" : "openings"} in all`} />
         <StatCard icon={<Users />} label="Candidates" value={d.candidates} hint={`${d.applications} ${d.applications === 1 ? "application" : "applications"}`} />
+        <StatCard icon={<Inbox />} label="New applications" value={d.new_applications} hint="in the last 7 days" />
         <StatCard icon={<UserPlus />} label="Not invited yet" value={s.applied} />
         <StatCard icon={<Mail />} label="Invited, not started" value={s.invited + s.assessment_pending} />
         <StatCard icon={<PlayCircle />} label="In progress" value={s.in_progress} />
         <StatCard icon={<Hourglass />} label="Awaiting evaluation" value={s.submitted} tone={s.submitted ? "warn" : "default"} />
         <StatCard icon={<ClipboardCheck />} label="Awaiting your decision" value={s.evaluated} tone={s.evaluated ? "warn" : "default"} />
         <StatCard icon={<UserCheck />} label="Shortlisted" value={s.shortlisted + s.interview} hint={`${s.interview} at interview`} tone="good" />
+        <StatCard icon={<CalendarClock />} label="Interviews planned" value={d.interviews_scheduled} />
       </StatGrid>
       <Card>
         <CardHeader title="Sign-in details" description="How candidates' usernames and passwords were delivered. Sent means the mail server accepted the message."
-          actions={<Link to="/admin/recruitment/exams" className="text-xs font-semibold text-accent-700 hover:underline">Open exams</Link>} />
+          actions={<Link to="/admin/recruitment/invitations" className="text-xs font-semibold text-accent-700 hover:underline">Open invitations</Link>} />
         <div className="flex flex-wrap gap-2 p-5">
-          {exams.isLoading ? <span className="text-sm text-slate-500">Loading…</span> : exams.error ? <ErrorBox error={exams.error} onRetry={() => exams.refetch()} />
-            : !Object.keys(access).length ? <span className="text-sm text-slate-500">None given out yet. They are created with a job's assessment.</span>
-            : Object.entries(access).map(([k, n]) => <Badge key={k} tone={accessTone(k)}>{n} {(ACCESS_LABELS[k] ?? k).toLowerCase()}</Badge>)}
+          {!inv.generated ? <span className="text-sm text-slate-500">None given out yet. They are created with a job's assessment.</span>
+            : <><Badge tone="slate">{inv.generated} given out</Badge>{["sent", "queued", "failed", "not_set_up", "revoked"].filter((k) => inv[k]).map((k) => <Badge key={k} tone={accessTone(k)}>{inv[k]} {(ACCESS_LABELS[k] ?? k).toLowerCase()}</Badge>)}</>}
         </div>
       </Card>
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">

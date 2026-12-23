@@ -206,3 +206,25 @@ D-061, D-064, D-069, D-081, D-084, S-002, S-003 (ten rows; the summary counts at
 | T-012 | P3 | Database | Three indexes in the models were never created by a migration | FIXED: migration 0027, and a test compares migrations with models on PostgreSQL |
 | T-013 | P2 | Recruitment | After submitting, a candidate was pointed to "My results" and "View result", pages a candidate cannot open | FIXED (`candidateExit.test.tsx`, seen failing first) |
 | T-014 | P3 | Libraries | `npm audit` reports known faults in react-router 6 and zod 3; the fixes are new major versions. No use found here that takes an outside address or an oversized list | OPEN: upgrade separately |
+
+## Final master brief (2026-12-23)
+
+D-078 and T-008 are fixed. The builder parts of D-049 (template change, going back to automatic) are fixed.
+
+| ID | Sev | Area | Defect | Status |
+| --- | --- | --- | --- | --- |
+| M-001 | P2 | Recruitment | The weight of a skill was stored but did not change the number of questions | FIXED (tests) |
+| M-002 | P2 | Recruitment | Creating an assessment always took every candidate, with no preview | FIXED: choose people, preview creates nothing (tests, browser) |
+| M-003 | P2 | Papers | Preparing papers without repeats was too slow: 500 internal people did not finish | FIXED: see the measurements in `ACCEPTANCE_REPORT.md` |
+| M-004 | P2 | Examinations | A large campaign kept the page waiting and could not continue after an interruption | FIXED: background work with progress (`test_an_interruption_leaves_one_examination`) |
+| M-005 | P2 | Examinations | New examinations started as Proctored and shared questions by default; the brief asks for Normal and no repeats | CHANGED (`test_proctored_default.py`) |
+| M-006 | P2 | Papers | A person with only one topic could be left short because others with a choice were served first | FIXED (`test_someone_with_one_topic_is_served_before_someone_with_a_choice`) |
+| M-007 | P2 | Examinations | The live question check did not cover personal papers | FIXED (`test_the_live_check_covers_personal_papers`) |
+| M-008 | P3 | Recruitment | An import was checked only in the browser, so employees and people already on the job were found late | FIXED (test, browser) |
+| M-009 | P3 | Onboarding | A new organisation's "what do you work with" form suggested nothing, although the skills existed | FIXED (`test_the_picker_offers_the_skill_catalogue`) |
+| M-010 | P3 | Dashboards | Recruitment assessments were counted and listed with the employees' examinations | FIXED (test seen failing first) |
+| M-011 | P3 | Recruitment | Editing a job could drop its hiring manager and skill weights | FIXED (frontend test) |
+| M-012 | P3 | Builder | The page said a missing level is filled from the same skill, which is not so for personal papers | FIXED (wording) |
+| M-013 | P3 | Menus | Menus did not follow the brief | CHANGED (`navigation.test.ts`) |
+
+Still open: D-015, D-062, D-070, D-079, R-011, T-009, T-014.

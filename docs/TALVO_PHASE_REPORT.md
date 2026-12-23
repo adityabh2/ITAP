@@ -1,5 +1,7 @@
 # TALVO — Phase Report (22 Dec 2026)
 
+This is the state of the live version. The newer work is in `ACCEPTANCE_REPORT.md`.
+
 Status words: **Tested** = an automated test or a measurement ran and passed. **Not fully tested** = built, with the
 missing check named. **Not implemented** and **Blocked** say what is needed.
 

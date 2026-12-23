@@ -86,6 +86,12 @@ DEFAULT_TEMPLATES: dict[str, tuple[str, str, str, list[str]]] = {
                          "- Your answers are saved as you go. If your connection drops, sign in again and carry on.\n"
                          "- When the time is up, your saved answers are handed in automatically.\n",
                          ["name", "job", "assessment", "opens_at", "closes_at", "duration", "mode", "link", "username", "password"]),
+    "candidate_reminder": ("Recruitment assessment reminder", "Reminder: your TALVO assessment for {{job}}",
+                           "Hello {{name}},\n\nYou have not started your assessment for the position: {{job}}.\n\n"
+                           "Assessment: {{assessment}}\nOpens: {{opens_at}}\nCloses: {{closes_at}}\nTime allowed: {{duration}} minutes\n\n"
+                           "Sign in here: {{link}}\nUsername: {{username}}\n\nThe password is in the message you received earlier. If you cannot "
+                           "find it, reply to the recruiter and ask for new sign-in details.\n",
+                           ["name", "job", "assessment", "opens_at", "closes_at", "duration", "link", "username"]),
     "development_updated": ("Development plan updated", "Development plan update: {{title}}",
                             "Hello {{name}},\n\nYour development plan was updated: {{title}}.\n", ["name", "title"]),
 }

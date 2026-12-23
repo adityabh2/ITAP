@@ -52,7 +52,7 @@ function useFilterOptions(can: (p: string) => boolean) {
   const desigs = useQuery({ queryKey: ["opt-designations"], queryFn: () => get<any>("/designations"), ...opt });
   const people = useQuery({ queryKey: ["opt-employees"], queryFn: () => get<any[]>("/employees/options"), ...opt });
   const modules = useQuery({ queryKey: ["opt-modules"], queryFn: () => get<any>("/modules?page_size=200"), ...opt });
-  const assess = useQuery({ queryKey: ["opt-assessments"], queryFn: () => get<any>("/assessments?page_size=200"), ...opt,
+  const assess = useQuery({ queryKey: ["opt-assessments"], queryFn: () => get<any>("/assessments?page_size=200&internal=true"), ...opt,
     enabled: can("assessments.manage") || can("assessments.results") });
   const o = (rows: any[], label: (r: any) => string) => rows.map((r) => ({ value: String(r.id), label: label(r) }))
     .sort((a, b) => a.label.localeCompare(b.label));

@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from ..core import clock
 from ..models import EmployeeGoal, MonthlyPerformanceReview, PerformanceReviewCycle, User, WorkItem
+from ..modules.campaigns import service as campaigns
 from ..modules.evaluation.service import evaluate_pending
 from ..modules.module_exams.service import supply_job
 from ..modules.examinations.service import expire_due_attempts
@@ -55,6 +56,11 @@ def send_emails(db: Session) -> int:
 def generate_module_questions(db: Session) -> int:
     """Generate draft questions for approved modules that requested them."""
     return process_generation_requests(db)
+
+
+def build_campaigns(db: Session) -> int:
+    """Carry on making examinations for many people, a few seconds at a time."""
+    return campaigns.run_due(db)
 
 
 def run_schedules(db: Session) -> int:
@@ -128,6 +134,7 @@ FAST_JOBS = [
     ("send_emails", send_emails),
     ("generate_module_questions", generate_module_questions),
     ("process_materials", process_materials),
+    ("build_campaigns", build_campaigns),
 ]
 SLOW_JOBS = [
     ("run_schedules", run_schedules),

@@ -36,7 +36,7 @@ export function useAudiencePreview(t: Targets) {
 const MISSING: Record<string, string> = { department: "no department", designation: "no designation", topics: "no topics to be asked about" };
 
 export function AudienceBreakdown({ q, personal, onExclude, unticked = [], onInclude }: {
-  q: ReturnType<typeof useAudiencePreview>; personal: boolean; onExclude: (userId: number) => void;
+  q: ReturnType<typeof useAudiencePreview>; personal: boolean; onExclude: (...userIds: number[]) => void;
   /** People who match the choice but were unticked, so they will not get the examination. */
   unticked?: { id: number; name: string }[]; onInclude?: (userId: number) => void;
 }) {
@@ -109,6 +109,7 @@ export function AudienceBreakdown({ q, personal, onExclude, unticked = [], onInc
           <p className="mt-0.5 text-xs text-slate-600">{personal
             ? "Personal papers need topics for each person. Complete the profile (designation or My Expertise), or untick the person."
             : "These people still get the examination; their profile is missing details."}</p>
+          {blocking.length > 1 && <Button size="sm" variant="secondary" className="mt-2" onClick={() => onExclude(...blocking.map((x) => x.user_id))}>Untick all {blocking.length} without topics</Button>}
           <ul className="mt-2 divide-y divide-slate-200/70">
             {p.incomplete.slice(0, 30).map((x) => (
               <li key={x.user_id} className="flex items-center gap-2 py-1.5 text-sm">

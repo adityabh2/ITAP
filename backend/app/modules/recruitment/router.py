@@ -1,10 +1,12 @@
 """Recruitment workspace: job openings, candidates, applications and the pipeline. Services commit."""
+from datetime import date
+
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
 from ...api.dependencies import CurrentUser, get_current_user, get_db, require
-from . import applications, assessment, credentials, jobs, results
-from .schemas import CandidatesIn, JobIn, RecruitmentAssessmentIn, ReviewIn, StageIn
+from . import applications, assessment, credentials, jobs, results, scorecards
+from .schemas import CandidatesIn, CheckIn, InterviewIn, JobIn, RecruitmentAssessmentIn, RemindIn, ReviewIn, ScorecardIn, StageIn
 
 router = APIRouter(prefix="/recruitment", tags=["recruitment"])
 MANAGE = ("recruitment.manage",)
@@ -21,6 +23,12 @@ def skill_defaults(department_id: int | None = None, designation_id: int | None 
                    cu: CurrentUser = Depends(require(*MANAGE)), db: Session = Depends(get_db)):
     """Skills the chosen department and designation already require, as a starting point for a job opening."""
     return jobs.skill_defaults(db, cu, department_id, designation_id)
+
+
+@router.get("/hiring-managers")
+def hiring_managers(cu: CurrentUser = Depends(require(*MANAGE)), db: Session = Depends(get_db)):
+    """People who may be the hiring manager of a job: active, and allowed to review candidates."""
+    return jobs.hiring_managers(db, cu)
 
 
 @router.get("/jobs")
@@ -50,6 +58,19 @@ def add_candidates(job_id: int, body: CandidatesIn, cu: CurrentUser = Depends(re
     return applications.add_candidates(db, cu, job_id, body)
 
 
+@router.post("/jobs/{job_id}/candidates/check")
+def check_candidates(job_id: int, body: CheckIn, cu: CurrentUser = Depends(require(*MANAGE)), db: Session = Depends(get_db)):
+    """What adding these rows would do, compared with everyone already known. Saves nothing."""
+    return applications.check_candidates(db, cu, job_id, body)
+
+
+@router.get("/candidates")
+def find_candidates(q: str = Query("", max_length=200), not_on_job: int | None = None, cu: CurrentUser = Depends(require(*MANAGE)),
+                    db: Session = Depends(get_db)):
+    """People who applied before, to add to another job."""
+    return applications.find_candidates(db, cu, q, not_on_job)
+
+
 @router.post("/jobs/{job_id}/assessment", status_code=201)
 def create_assessment(job_id: int, body: RecruitmentAssessmentIn, cu: CurrentUser = Depends(require(*MANAGE)),
                       db: Session = Depends(get_db)):
@@ -57,10 +78,29 @@ def create_assessment(job_id: int, body: RecruitmentAssessmentIn, cu: CurrentUse
     return assessment.create(db, cu, job_id, body)
 
 
+@router.post("/jobs/{job_id}/assessment/preview")
+def preview_assessment(job_id: int, body: RecruitmentAssessmentIn, cu: CurrentUser = Depends(require(*MANAGE)),
+                       db: Session = Depends(get_db)):
+    """What creating this assessment would do: people, split, capacity, times and a sample paper. Saves and sends nothing."""
+    return assessment.preview(db, cu, job_id, body)
+
+
 @router.get("/assessments")
 def list_assessments(cu: CurrentUser = Depends(require(*VIEW)), db: Session = Depends(get_db)):
     """Recruitment examinations with how far the candidates are and whether their sign-in details were sent."""
     return results.assessments(db, cu)
+
+
+@router.post("/assessments/{instance_id}/remind")
+def remind(instance_id: int, body: RemindIn | None = None, cu: CurrentUser = Depends(require(*MANAGE)), db: Session = Depends(get_db)):
+    """E-mail everyone who has not started yet. At most one reminder per candidate per hour."""
+    return credentials.remind(db, cu, instance_id, body.application_ids if body else None)
+
+
+@router.get("/report")
+def report(start: date | None = None, end: date | None = None, cu: CurrentUser = Depends(require(*VIEW)), db: Session = Depends(get_db)):
+    """One line per job opening: how many applied in the period, how far they came and the average score."""
+    return results.report(db, cu, start, end)
 
 
 @router.get("/jobs/{job_id}/results")
@@ -82,9 +122,10 @@ def access_link(app_id: int, cu: CurrentUser = Depends(require(*MANAGE)), db: Se
 
 @router.get("/applications")
 def list_applications(job_id: int | None = None, stage: str | None = None, q: str | None = None,
+                      access: str | None = Query(None, pattern="^(any|sent|failed|queued|not_set_up|revoked)$"), instance_id: int | None = None,
                       page: int | None = Query(None, ge=1), page_size: int | None = Query(None, ge=1, le=200),
                       cu: CurrentUser = Depends(require(*VIEW)), db: Session = Depends(get_db)):
-    return applications.list_applications(db, cu, job_id, stage, q, page, page_size)
+    return applications.list_applications(db, cu, job_id, stage, q, page, page_size, access, instance_id)
 
 
 @router.get("/applications/{app_id}")
@@ -100,6 +141,23 @@ def move(app_id: int, body: StageIn, cu: CurrentUser = Depends(require(*MANAGE))
 @router.post("/applications/{app_id}/reviews", status_code=201)
 def add_review(app_id: int, body: ReviewIn, cu: CurrentUser = Depends(require(*VIEW)), db: Session = Depends(get_db)):
     return applications.add_review(db, cu, app_id, body)
+
+
+@router.put("/applications/{app_id}/scorecard")
+def rate(app_id: int, body: ScorecardIn, cu: CurrentUser = Depends(require(*VIEW)), db: Session = Depends(get_db)):
+    """The caller's own rating of each skill. Marks are never changed by it."""
+    scorecards.rate(db, cu, app_id, body)
+    return applications.get_application(db, cu, app_id)
+
+
+@router.post("/applications/{app_id}/interviews", status_code=201)
+def add_interview(app_id: int, body: InterviewIn, cu: CurrentUser = Depends(require(*VIEW)), db: Session = Depends(get_db)):
+    return scorecards.add_interview(db, cu, app_id, body)
+
+
+@router.put("/interviews/{interview_id}")
+def update_interview(interview_id: int, body: InterviewIn, cu: CurrentUser = Depends(require(*VIEW)), db: Session = Depends(get_db)):
+    return scorecards.update_interview(db, cu, interview_id, body)
 
 
 candidate_router = APIRouter(prefix="/candidate", tags=["recruitment"])

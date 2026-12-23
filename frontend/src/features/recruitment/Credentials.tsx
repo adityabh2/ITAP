@@ -4,7 +4,12 @@
  */
 import { Copy, Download } from "lucide-react";
 import { toast } from "sonner";
+import { useState } from "react";
 import { Badge, Button } from "@/components/ui";
+import { type Campaign } from "@/components/shared/CampaignProgress";
+import { InlineError } from "@/components/shared/organization";
+import { useAction } from "@/hooks/useApi";
+import { post } from "@/services/api-client";
 import { downloadCsv } from "@/components/dashboard/csv";
 import { fmtDateTime } from "@/utils";
 import { ACCESS_LABELS, accessTone, credentialText, type Credential } from "./model";
@@ -49,6 +54,22 @@ export function CredentialList({ items }: { items: Credential[] }) {
         )}
         <p className="text-xs text-slate-500">Sign in at {items[0]?.login_url}. Works until {fmtDateTime(items[0]?.closes_at)}. Send each person only their own details.</p>
       </div>
+    </div>
+  );
+}
+
+/** For a large assessment that could not be e-mailed: hand the sign-in details over once, after which they are gone. */
+export function CollectCredentials({ campaign: c }: { campaign: Campaign }) {
+  const [items, setItems] = useState<Credential[] | null>(null);
+  const take = useAction(() => post<{ credentials: Credential[] }>(`/campaigns/${c.id}/credentials`), {
+    invalidate: [["campaigns"], ["campaign", c.id]], onSuccess: (r: { credentials: Credential[] }) => setItems(r.credentials) });
+  if (items) return <CredentialList items={items} />;
+  if (c.status !== "done" || !c.details_waiting) return null;
+  return (
+    <div className="rounded-control border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+      <p>E-mail delivery is not set up, so nothing was sent. The sign-in details can be shown once; download them and pass them on. They are deleted after a day.</p>
+      <Button className="mt-2" size="sm" loading={take.isPending} onClick={() => take.mutate(undefined)}>Show the sign-in details</Button>
+      <InlineError error={take.error} />
     </div>
   );
 }

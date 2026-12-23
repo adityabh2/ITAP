@@ -6,10 +6,10 @@ import {
   BookOpenCheck, Camera, ChevronDown, Copy, Gauge, Maximize, MessageSquareWarning, Mic, MousePointerClick, ScanFace,
   ShieldCheck, SlidersHorizontal, Timer,
 } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { Field, Input, Select, Textarea } from "@/components/ui";
 import { cn } from "@/utils";
-import { difficultyOf, levelMix, levelOfMix, LEVELS, mixCounts, QTYPES, type Cfg, type Sec } from "./api";
+import { difficultyOf, levelMix, levelOfMix, LEVELS, mixCounts, proctoredSecurity, QTYPES, type Cfg, type Sec } from "./api";
 
 export function Switch({ checked, onChange, label, disabled }: { checked: boolean; onChange: (v: boolean) => void; label: string; disabled?: boolean }) {
   return (
@@ -39,14 +39,19 @@ export function SecurityFields({ cfg, set }: { cfg: Cfg; set: (p: Partial<Cfg>) 
   const sec = cfg.security;
   const s = (p: Partial<Sec>) => set({ security: { ...sec, ...p } });
   const normal = cfg.mode === "normal";
+  const before = useRef<Sec | null>(null);  // the browser rules to go back to when Proctored is chosen by mistake
+  const choose = (mode: Cfg["mode"]) => {
+    if (mode === cfg.mode) return;
+    if (mode === "proctored") { before.current = sec; set({ mode, security: proctoredSecurity(sec) }); }
+    else set({ mode, ...(before.current ? { security: before.current } : {}) });
+  };
   return (
     <div className="space-y-3">
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2" role="radiogroup" aria-label="Exam mode">
         {([["normal", "Normal", "No camera or microphone. Browser rules only.", <BookOpenCheck key="n" />],
           ["proctored", "Proctored", "Camera and microphone checked before and during the exam.", <ShieldCheck key="p" />]] as const).map(([v, l, h, icon]) => (
           <button key={v} type="button" role="radio" aria-checked={cfg.mode === v}
-            onClick={() => set(v === "proctored" && !sec.require_camera && !sec.require_microphone
-              ? { mode: v, security: { ...sec, require_camera: true, require_microphone: true, snapshots: true } } : { mode: v })}
+            onClick={() => choose(v)}
             className={cn("flex items-start gap-3 rounded-xl border p-3 text-left transition-all duration-200",
               cfg.mode === v ? "border-accent-500 bg-accent-50/70 ring-1 ring-accent-500" : "border-slate-200 hover:border-slate-300 hover:bg-slate-50")}>
             <span className={cn("grid h-8 w-8 shrink-0 place-items-center rounded-lg [&>svg]:h-4 [&>svg]:w-4", cfg.mode === v ? "bg-accent-600 text-white" : "bg-slate-100 text-slate-500")}>{icon}</span>
@@ -120,7 +125,7 @@ export function LevelPicker({ cfg, set }: { cfg: Cfg; set: (p: Partial<Cfg>) => 
 }
 
 /** Difficulty mix as three linked sliders plus a stacked preview bar. */
-export function DifficultyMix({ cfg, set }: { cfg: Cfg; set: (p: Partial<Cfg>) => void }) {
+export function DifficultyMix({ cfg, set, exact }: { cfg: Cfg; set: (p: Partial<Cfg>) => void; /** Papers never move away from this mix. */ exact?: boolean }) {
   const pct = { easy: Math.round(cfg.mix_shares.easy * 100), medium: Math.round(cfg.mix_shares.medium * 100), hard: Math.round(cfg.mix_shares.hard * 100) };
   const counts = mixCounts(cfg);
   const change = (k: "easy" | "medium" | "hard", v: number) => {
@@ -149,7 +154,7 @@ export function DifficultyMix({ cfg, set }: { cfg: Cfg; set: (p: Partial<Cfg>) =
           </label>
         ))}
       </div>
-      <p className="text-xs text-slate-500">Overall: <b className="text-slate-700">{difficultyOf(cfg.mix_shares)}</b>. If a level runs short, the gap is filled from the same skill.</p>
+      <p className="text-xs text-slate-500">Overall: <b className="text-slate-700">{difficultyOf(cfg.mix_shares)}</b>.{exact ? " Every paper has exactly this mix." : " If a level runs short, the gap is filled from the same skill."}</p>
     </div>
   );
 }

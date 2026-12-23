@@ -46,6 +46,41 @@ class ReviewIn(BaseModel):
     comment: str | None = Field(None, max_length=4000)
 
 
+class RatingIn(BaseModel):
+    skill_id: int
+    rating: int | None = Field(None, ge=1, le=5)  # None takes the rating back
+    comment: str | None = Field(None, max_length=2000)
+    evidence: str | None = Field(None, max_length=2000)
+
+
+class ScorecardIn(BaseModel):
+    ratings: list[RatingIn] = Field(max_length=100)
+
+
+class InterviewIn(BaseModel):
+    """Used for both creating and changing: on a change, only what is sent is changed."""
+    title: str | None = Field(None, max_length=120)
+    scheduled_at: datetime | None = None  # local time in the organisation's time zone
+    location: str | None = Field(None, max_length=300)
+    status: str | None = Field(None, pattern="^(scheduled|completed|cancelled|no_show)$")
+    outcome: str | None = Field(None, pattern="^(passed|on_hold|failed)$")
+    notes: str | None = Field(None, max_length=4000)
+
+
+class RowIn(BaseModel):
+    """A row of a file being checked: anything goes in, the answer says what is wrong with it."""
+    full_name: str = Field("", max_length=500)
+    email: str = Field("", max_length=500)
+
+
+class CheckIn(BaseModel):
+    candidates: list[RowIn] = Field(max_length=5000)
+
+
+class RemindIn(BaseModel):
+    application_ids: list[int] | None = Field(None, min_length=1, max_length=5000)  # default: everyone who has not started
+
+
 class RecruitmentAssessmentIn(BaseModel):
     name: str = Field(min_length=1, max_length=200)
     question_count: int = Field(20, ge=1, le=100)
@@ -54,9 +89,11 @@ class RecruitmentAssessmentIn(BaseModel):
     opens_at: datetime | None = None  # local time in the organisation's time zone; default: now
     mode: str = Field("normal", pattern="^(normal|proctored)$")
     pass_percentage: float = Field(60, ge=0, le=100)
-    unique_papers: bool = False  # True: no question is given to two candidates
+    unique_papers: bool | None = None  # no question is given to two candidates (default: the organisation's rule, on)
+    release_results: bool = False  # the candidate sees their own percentage once it is marked; never the answers
+    include_preferred: bool = False  # also test the skills the job only prefers
     request_key: str | None = Field(None, max_length=100)  # one per click: the same key never creates a second one
-    application_ids: list[int] | None = Field(None, max_length=1000)
+    application_ids: list[int] | None = Field(None, min_length=1, max_length=5000)  # default: everyone eligible
 
 
 class CandidateLoginIn(BaseModel):

@@ -53,6 +53,10 @@ export const Pages = {
   RecruitmentCandidates: p(() => import("@/features/recruitment/Candidates")),
   RecruitmentExams: p(() => import("@/features/recruitment/Exams")),
   RecruitmentPipeline: p(() => import("@/features/recruitment/Pipeline")),
+  RecruitmentInvitations: p(() => import("@/features/recruitment/Invitations")),
+  RecruitmentResults: p(() => import("@/features/recruitment/Results")),
+  RecruitmentReports: p(() => import("@/features/recruitment/Reports")),
+  MyExpertise: p(() => import("@/features/expertise/MyExpertise")),
   AutomationCenter: p(() => import("@/features/automation/AutomationCenter")),
   DepartmentComparison: p(() => import("@/features/departments/DepartmentComparison")),
   ReviewerDashboard: p(() => import("@/features/dashboard/ReviewerDashboard")),
@@ -96,8 +100,6 @@ export type NavEntry = {
   reviewerOnly?: boolean;
   /** Routable and searchable, but not shown in the sidebar. */
   hidden?: boolean;
-  /** Shown indented under this entry of the sidebar. */
-  under?: string;
   /** Shown in the secondary group at the bottom of the sidebar, in both workspaces. */
   secondary?: boolean;
   /** Its tabs are the sidebar of their own workspace, so the page shows no tab strip. */
@@ -106,7 +108,7 @@ export type NavEntry = {
 
 export const MANAGE: NavEntry[] = [
   {
-    to: "/admin", label: "Home", icon: Home, end: true, perms: ["reports.view", "employees.view"], page: Pages.Overview,
+    to: "/admin", label: "Dashboard", icon: LayoutDashboard, end: true, perms: ["reports.view", "employees.view"], page: Pages.Overview,
     description: "What needs attention, upcoming exams and how the organisation is doing.", keywords: "overview dashboard kpi",
   },
   {
@@ -114,21 +116,24 @@ export const MANAGE: NavEntry[] = [
     page: Pages.ReviewerDashboard, description: "Everything waiting for your review or approval.", keywords: "reviewer dashboard approvals disputes incidents",
   },
   {
-    to: "/admin/people", label: "People", icon: Users, description: "Add, invite and manage employees, designations and the organisation.",
+    to: "/admin/people", label: "Employees", icon: Users, description: "Add, invite and manage employees and the organisation.",
     tabs: [
       { key: "setup", label: "Quick setup", icon: ListChecks, perms: ["org.manage", "settings.manage"], page: Pages.Setup, legacy: "/admin/setup", keywords: "wizard onboarding getting started setup" },
       { key: "employees", label: "Employees", icon: Users, perms: ["employees.view", "employees.manage"], page: Pages.Employees, legacy: "/admin/employees", keywords: "staff invite import add employee" },
       { key: "structure", label: "Structure", icon: Network, perms: ["employees.view"], page: Pages.Structure, keywords: "org chart hierarchy" },
-      { key: "designations", label: "Designations", icon: IdCard, perms: ["designations.manage"], page: Pages.Designations, legacy: "/admin/designations", keywords: "roles titles" },
       { key: "organization", label: "Organization", icon: Building2, perms: ["org.manage", "settings.manage"], page: Pages.Organization, legacy: "/admin/organization", keywords: "company timezone" },
     ],
   },
   {
-    to: "/admin/departments", label: "Departments", icon: Layers, under: "/admin/people", perms: ["departments.manage", "employees.view"], page: Pages.Departments,
-    description: "Create and manage departments, their people and performance.", keywords: "departments teams head",
+    to: "/admin/departments", label: "Departments", icon: Layers, perms: ["departments.manage", "employees.view"], page: Pages.Departments,
+    description: "Create and manage departments, their people, required skills and performance.", keywords: "departments teams head required skills",
   },
   {
-    to: "/admin/learning", label: "Skills", icon: Target, description: "The skill catalogue, and the learning modules that teach the skills. Employees can propose their own; administrators approve and assign.",
+    to: "/admin/designations", label: "Designations", icon: IdCard, perms: ["designations.manage"], page: Pages.Designations,
+    description: "Job titles inside each department and the skills they add.", keywords: "roles titles designations",
+  },
+  {
+    to: "/admin/learning", label: "Skills & Modules", icon: Target, description: "The skill catalogue, and the learning modules that teach the skills. Employees can propose their own; administrators approve and assign.",
     keywords: "modules materials topics learning assign",
     tabs: [
       { key: "skills", label: "Skills", icon: Target, perms: ["skills.manage", "skills.rate"], page: Pages.Skills, legacy: "/admin/growth/skills", keywords: "competencies levels skill matrix" },
@@ -136,7 +141,7 @@ export const MANAGE: NavEntry[] = [
     ],
   },
   {
-    to: "/admin/exams", label: "Exams", icon: ClipboardList, description: "Create, schedule and follow examinations.",
+    to: "/admin/exams", label: "Internal Exams", icon: ClipboardList, description: "Create, schedule and follow examinations.",
     keywords: "exams examinations assessments schedule publish",
     action: { label: "Create exam", to: "/admin/assess/create", perms: ["assessments.manage"] },
     tabs: [
@@ -146,7 +151,7 @@ export const MANAGE: NavEntry[] = [
     ],
   },
   {
-    to: "/admin/bank", label: "Question Bank", icon: BookOpenCheck, under: "/admin/exams", description: "Questions for examinations: review, approve, import and check for duplicates.",
+    to: "/admin/bank", label: "Question Bank", icon: BookOpenCheck, description: "Questions for examinations: review, approve, import and check for duplicates.",
     keywords: "questions bank approve import duplicates",
     tabs: [
       { key: "questions", label: "Questions", icon: BookOpenCheck, perms: ["questions.manage"], page: Pages.Questions, legacy: "/admin/questions", keywords: "question bank import duplicates quality" },
@@ -154,24 +159,12 @@ export const MANAGE: NavEntry[] = [
     ],
   },
   {
-    to: "/admin/recruitment", label: "Recruitment", icon: Briefcase, workspace: "recruitment", description: "Job openings, external candidates and the hiring pipeline.",
-    keywords: "recruitment hiring jobs vacancies candidates applicants pipeline shortlist interview",
-    tabs: [
-      { key: "overview", label: "Home", icon: Home, perms: ["recruitment.manage", "recruitment.review"], page: Pages.RecruitmentDashboard, keywords: "recruitment dashboard pipeline" },
-      { key: "jobs", label: "Jobs", icon: Briefcase, perms: ["recruitment.manage", "recruitment.review"], page: Pages.RecruitmentJobs, keywords: "vacancy job opening required skills" },
-      { key: "candidates", label: "Candidates", icon: Users, perms: ["recruitment.manage", "recruitment.review"], page: Pages.RecruitmentCandidates, keywords: "applicants candidates shortlist reject interview hire" },
-      { key: "exams", label: "Exams", icon: ClipboardList, perms: ["recruitment.manage", "recruitment.review"], page: Pages.RecruitmentExams, keywords: "recruitment assessment invitations credentials" },
-      { key: "pipeline", label: "Pipeline", icon: KanbanSquare, perms: ["recruitment.manage", "recruitment.review"], page: Pages.RecruitmentPipeline, keywords: "board stages kanban" },
-    ],
-  },
-  {
-    to: "/admin/results", label: "Performance", icon: Award, description: "Examination results, performance, reports and reviews.",
+    to: "/admin/results", label: "Results & Performance", icon: Award, description: "Examination results, performance and reviews.",
     keywords: "results performance reports marks percentage",
     tabs: [
       { key: "employees", label: "Employees", icon: Users, perms: ["reports.view", "assessments.results"], page: Pages.PerformanceCentre, keywords: "performance centre weekly monthly matrix history scores every employee" },
       { key: "review", label: "Results", icon: FileSearch, perms: ["exams.review"], page: Pages.ReviewQueue, keywords: "results review queue evaluation" },
       { key: "monthly", label: "Monthly performance", icon: TrendingUp, perms: ["performance.review", "performance.approve", "performance.cycles"], page: Pages.Performance, keywords: "monthly review rating cycle" },
-      { key: "reports", label: "Reports", icon: BarChart3, perms: ["reports.view"], page: Pages.Reports, keywords: "export csv excel pdf analytics" },
       { key: "department-intelligence", label: "Departments", icon: Layers, perms: ["reports.view"], page: Pages.DepartmentComparison, keywords: "compare departments performance skills" },
       { key: "development", label: "Development", icon: GraduationCap, perms: ["development.manage"], page: Pages.Development, legacy: "/admin/development", keywords: "training plans" },
       { key: "goals", label: "Goals", icon: Target, perms: ["goals.manage"], page: Pages.Goals, legacy: "/admin/goals", keywords: "targets okr" },
@@ -179,7 +172,7 @@ export const MANAGE: NavEntry[] = [
     ],
   },
   {
-    to: "/admin/security", label: "Proctoring", icon: ShieldCheck, secondary: true,
+    to: "/admin/security", label: "Proctoring", icon: ShieldCheck,
     description: "Exam integrity: live monitoring, incidents, reviews, evidence and integrity policies.",
     keywords: "security integrity proctoring cheating monitoring",
     tabs: [
@@ -192,6 +185,24 @@ export const MANAGE: NavEntry[] = [
       { key: "audit", label: "Audit", icon: ScrollText, perms: ["audit.view"], page: Pages.SecurityAudit, keywords: "security audit trail evidence access" },
       { key: "reports", label: "Reports", icon: BarChart3, perms: ["integrity.view"], page: Pages.SecurityReports, keywords: "integrity reports departments employees" },
     ],
+  },
+  {
+    to: "/admin/recruitment", label: "Recruitment", icon: Briefcase, workspace: "recruitment", description: "Job openings, external candidates and the hiring pipeline.",
+    keywords: "recruitment hiring jobs vacancies candidates applicants pipeline shortlist interview",
+    tabs: [
+      { key: "overview", label: "Dashboard", icon: LayoutDashboard, perms: ["recruitment.manage", "recruitment.review"], page: Pages.RecruitmentDashboard, keywords: "recruitment dashboard pipeline" },
+      { key: "jobs", label: "Jobs", icon: Briefcase, perms: ["recruitment.manage", "recruitment.review"], page: Pages.RecruitmentJobs, keywords: "vacancy job opening required skills" },
+      { key: "candidates", label: "Candidates", icon: Users, perms: ["recruitment.manage", "recruitment.review"], page: Pages.RecruitmentCandidates, keywords: "applicants candidates shortlist reject interview hire" },
+      { key: "exams", label: "Assessments", icon: ClipboardList, perms: ["recruitment.manage", "recruitment.review"], page: Pages.RecruitmentExams, keywords: "recruitment assessment invitations credentials" },
+      { key: "invitations", label: "Invitations", icon: Mail, perms: ["recruitment.manage", "recruitment.review"], page: Pages.RecruitmentInvitations, keywords: "e-mail sign-in details credentials resend remind failed" },
+      { key: "results", label: "Results", icon: Award, perms: ["recruitment.manage", "recruitment.review"], page: Pages.RecruitmentResults, keywords: "scores compare candidates ratings" },
+      { key: "pipeline", label: "Pipeline", icon: KanbanSquare, perms: ["recruitment.manage", "recruitment.review"], page: Pages.RecruitmentPipeline, keywords: "board stages kanban" },
+      { key: "reports", label: "Reports", icon: BarChart3, perms: ["recruitment.manage", "recruitment.review"], page: Pages.RecruitmentReports, keywords: "hiring report export csv" },
+    ],
+  },
+  {
+    to: "/admin/reports", label: "Reports", icon: BarChart3, perms: ["reports.view"], page: Pages.Reports,
+    description: "Figures across skills, examinations and performance, with exports.", keywords: "export csv excel pdf analytics reports",
   },
   {
     to: "/admin/notifications", label: "Notifications", icon: Bell, secondary: true, description: "Your notifications, and how e-mail notifications are delivered.",
@@ -212,17 +223,18 @@ export const MANAGE: NavEntry[] = [
 ];
 
 export const MY: NavEntry[] = [
-  { to: "/my", label: "Home", icon: Home, end: true, page: Pages.MyDashboard, description: "What to do now and how you are doing.", keywords: "dashboard overview home" },
-  { to: "/my/learning", label: "My Modules", icon: Boxes, page: Pages.MyModules, description: "Modules assigned to you and your progress.", keywords: "modules topics materials learning" },
-  { to: "/my/exams", label: "My Examinations", icon: ClipboardCheck, page: Pages.MyAssessments, description: "Upcoming and open examinations.", keywords: "exam start upcoming assessments" },
+  { to: "/my", label: "Dashboard", icon: Home, end: true, page: Pages.MyDashboard, description: "What to do now and how you are doing.", keywords: "dashboard overview home" },
+  { to: "/my/expertise", label: "My Expertise", icon: Sparkles, page: Pages.MyExpertise, description: "The tools and topics you work with.", keywords: "expertise topics technologies skills" },
+  { to: "/my/learning", label: "Modules", icon: Boxes, page: Pages.MyModules, description: "Modules assigned to you and your progress.", keywords: "modules topics materials learning" },
+  { to: "/my/exams", label: "Exams", icon: ClipboardCheck, page: Pages.MyAssessments, description: "Upcoming and open examinations.", keywords: "exam start upcoming assessments" },
   {
-    to: "/my/progress", label: "My Results", icon: Award, description: "Your published examination results.",
+    to: "/my/progress", label: "Results", icon: Award, description: "Your published examination results.",
     tabs: [
       { key: "results", label: "Exam results", icon: Award, page: Pages.MyResults, keywords: "score" },
     ],
   },
   {
-    to: "/my/insights", label: "My Performance", icon: TrendingUp, description: "Your performance over time, skills and development.",
+    to: "/my/insights", label: "Performance", icon: TrendingUp, description: "Your performance over time, skills and development.",
     keywords: "performance trend monthly skills",
     tabs: [
       { key: "performance", label: "Performance", icon: TrendingUp, page: Pages.MyPerformance, keywords: "rating review" },
@@ -232,10 +244,9 @@ export const MY: NavEntry[] = [
       { key: "work", label: "Work", icon: Briefcase, page: Pages.MyWork, keywords: "tasks" },
     ],
   },
+  { to: "/notifications", label: "Notifications", icon: Bell, page: Pages.Notifications, description: "Everything TALVO has told you.", keywords: "alerts inbox" },
   { to: "/my/profile", label: "Profile", icon: User, page: Pages.MyProfile, description: "Your details and password.", keywords: "account password profile" },
   { to: "/my/help", label: "Help & Support", icon: LifeBuoy, page: Pages.Help, description: "How examinations work and who to contact.", keywords: "help support faq contact rules" },
-  // Not in the menu (the bell in the top bar opens it), but routable and searchable.
-  { to: "/notifications", label: "Notifications", icon: Bell, hidden: true, page: Pages.Notifications, description: "Everything TALVO has told you.", keywords: "alerts inbox" },
 ];
 
 /** Old URLs from earlier layouts → where that screen lives now. */
@@ -255,17 +266,18 @@ export const REDIRECTS: Record<string, string> = {
   "/admin/performance/development": "/admin/results/development", "/admin/performance/goals": "/admin/results/goals",
   "/admin/performance/work": "/admin/results/work",
   "/admin/people/department-intelligence": "/admin/results/department-intelligence",
-  // TALVO navigation (Dec 2026): Modules & Exams split into Modules, Question Bank and Examinations; Reports moved
-  // under Results & Performance; e-mail under Notifications; the audit log under Settings.
+  // TALVO navigation (Dec 2026): Modules & Exams split into Modules, Question Bank and Examinations; Reports have their
+  // own entry; e-mail under Notifications; the audit log under Settings.
   "/admin/assess": "/admin/exams", "/admin/assess/modules": "/admin/learning/modules", "/admin/assess/skills": "/admin/learning/skills",
   "/admin/assess/questions": "/admin/bank/questions", "/admin/assess/generator": "/admin/bank/generator",
   "/admin/assess/assessments": "/admin/exams/assessments", "/admin/assess/calendar": "/admin/exams/calendar",
   "/admin/assess/allocation": "/admin/exams/allocation", "/admin/growth/modules": "/admin/learning/modules",
   "/admin/growth/skills": "/admin/learning/skills", "/admin/questions": "/admin/bank/questions",
   "/admin/assessments": "/admin/exams/assessments", "/admin/calendar": "/admin/exams/calendar",
-  "/admin/insights": "/admin/results/reports", "/admin/insights/reports": "/admin/results/reports",
+  "/admin/insights": "/admin/reports", "/admin/insights/reports": "/admin/reports", "/admin/results/reports": "/admin/reports",
+  "/admin/people/designations": "/admin/designations",
   "/admin/insights/department-intelligence": "/admin/results/department-intelligence", "/admin/insights/audit": "/admin/system/audit",
-  "/admin/reports": "/admin/results/reports", "/admin/audit": "/admin/system/audit",
+  "/admin/audit": "/admin/system/audit",
   "/admin/system/email": "/admin/notifications/email", "/admin/email": "/admin/notifications/email",
   "/my/progress/skills": "/my/insights/skills", "/my/progress/performance": "/my/insights/performance",
   "/my/progress/development": "/my/insights/development", "/my/progress/goals": "/my/insights/goals",
@@ -348,7 +360,8 @@ export function workspaceAt(path: string, available: Workspace[], last: Workspac
 
 export function workspaceNav(ws: Workspace): { main: NavEntry[]; secondary: NavEntry[] } {
   const list = MANAGE.filter((e) => !e.reviewerOnly && !e.workspace);
-  return { main: ws === "recruitment" ? RECRUITMENT_ITEMS : list.filter((e) => !e.secondary), secondary: list.filter((e) => e.secondary) };
+  const all = MANAGE.filter((e) => !e.reviewerOnly);
+  return { main: ws === "recruitment" ? RECRUITMENT_ITEMS : all.filter((e) => !e.secondary), secondary: list.filter((e) => e.secondary) };
 }
 
 export const workspaceHome = (ws: Workspace, can: Can) =>

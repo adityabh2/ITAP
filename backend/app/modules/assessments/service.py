@@ -212,13 +212,22 @@ def ensure_instance_visible(db: Session, cu: CurrentUser, inst: AssessmentInstan
     return scope
 
 
+def recruitment_ids():
+    """Assessments that external candidates were invited to (a subquery)."""
+    return (select(AssessmentInstance.assessment_id)
+            .where(AssessmentInstance.id.in_(select(CandidateApplication.instance_id).where(CandidateApplication.instance_id.is_not(None)))))
+
+
 def list_assessments(db: Session, status: str | None, templates: bool | None, q: str | None = None,
                      kind: str | None = None, department_id: int | None = None, mode: str | None = None,
                      sort: str | None = None, page: int | None = None, page_size: int | None = None,
-                     cu: CurrentUser | None = None) -> list[dict] | dict:
+                     cu: CurrentUser | None = None, internal: bool = False) -> list[dict] | dict:
     """Without `page`: the newest ASSESSMENT_LIST_CAP definitions. With `page`: the standard page envelope.
-    A scoped caller (Department Head, Manager) only sees assessments relevant to their people."""
+    A scoped caller (Department Head, Manager) only sees assessments relevant to their people. `internal` leaves out
+    recruitment assessments."""
     stmt = select(Assessment)
+    if internal:
+        stmt = stmt.where(Assessment.id.notin_(recruitment_ids()))
     if cu is not None:
         ids = visible_assessment_ids(db, cu, results_scope(db, cu))
         if ids is not None:

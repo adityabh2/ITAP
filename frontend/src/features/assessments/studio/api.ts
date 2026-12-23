@@ -117,6 +117,12 @@ export function toCfg(t: Template): Cfg {
   });
 }
 
+/** Proctored switches every check on, warns twice and ends the examination on the third time; each can be changed after. */
+export function proctoredSecurity(s: Cfg["security"]): Cfg["security"] {
+  return { ...s, require_camera: true, require_microphone: true, snapshots: true, require_fullscreen: true, block_copy_paste: true,
+    block_right_click: true, manual_review: true, tab_switch: "end_third" };
+}
+
 /** Config → API body fields (shared by template saves and exam creation). */
 export function cfgBody(c: Cfg) {
   const { mix_shares, ...rest } = c;
@@ -150,12 +156,14 @@ export function useDesignationProfile(designationIds: number[], skillIds: number
 export type FixKind = "generate" | "allow_repeats" | "shared_paper" | "lower" | "choose";
 export type Precheck = {
   ok: boolean; message: string; needed: number; eligible: number; excluded_seen: number; people: string[]; people_count: number;
+  /** Personal papers only: what each topic lacks, and the people nobody can be asked anything about. */
+  shortage?: { skill_id: number; skill: string; missing: number; mix: Mix }[]; without_topics?: string[];
   rows: { label: string; missing: number }[]; advice: string[]; fixes: { kind: FixKind; value: number | null; label: string }[];
 };
-export type PrecheckBody = Partial<ReturnType<typeof cfgBody>> & Audience & { template: string; skill_ids: number[] };
+export type PrecheckBody = Partial<ReturnType<typeof cfgBody>> & Audience & { template: string; skill_ids: number[]; personal_topics?: boolean };
 export function usePrecheck(body: PrecheckBody | null) {
   return useQuery({
-    queryKey: ["exam-precheck", body], enabled: !!body && body.skill_ids.length > 0, staleTime: 10_000,
+    queryKey: ["exam-precheck", body], enabled: !!body && (body.skill_ids.length > 0 || !!body.personal_topics), staleTime: 10_000,
     queryFn: () => post<Precheck>("/assessment-templates/precheck", body),
   });
 }

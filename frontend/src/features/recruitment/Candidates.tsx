@@ -16,8 +16,10 @@ import { useAction } from "@/hooks/useApi";
 import { Timeline } from "@/components/shared/Timeline";
 import { InlineError } from "@/components/shared/organization";
 import { fmtDateTime, pct } from "@/utils";
-import { AccessBadge, CredentialList } from "./Credentials";
-import { RECRUITMENT_KEYS as INV, STAGES, STAGE_LABELS, stageTone, type Application, type ApplicationDetail, type Credential, type Job } from "./model";
+import { AccessBadge } from "./Credentials";
+import { IssuedDialog } from "./Invitations";
+import { Interviews, Scorecard } from "./Scorecard";
+import { RECRUITMENT_KEYS as INV, STAGES, canReissue, STAGE_LABELS, stageTone, type Application, type ApplicationDetail, type Credential, type Job } from "./model";
 
 
 export default function Candidates() {
@@ -79,7 +81,7 @@ export default function Candidates() {
                           <option value="">Move to…</option>{a.next_stages.map((s) => <option key={s} value={s}>{STAGE_LABELS[s] ?? s}</option>)}
                         </Select>
                       )}
-                      {manage && a.has_assessment && a.next_stages.length > 0 && !["submitted", "evaluated"].includes(a.assessment_status ?? "") && (
+                      {manage && canReissue(a) && (
                         <ConfirmButton title={`New sign-in details for ${a.candidate}`} confirmLabel="Give new details"
                           message="A new username and password are created and e-mailed. The old ones stop working at once. An assessment already started continues where it was."
                           onConfirm={() => reissue.mutateAsync(a.id).catch(() => undefined)}>New sign-in details</ConfirmButton>
@@ -98,11 +100,7 @@ export default function Candidates() {
       <InlineError error={move.error} />
       <InlineError error={reissue.error} />
       <ApplicationDialog id={open} onClose={closeDetail} />
-      <Dialog open={!!issued} onOpenChange={(o) => !o && setIssued(null)} title={`Sign-in details · ${issued?.candidate ?? ""}`} wide
-        description={issued?.emailed ? "These are being e-mailed to the candidate. The password is shown only now." : "E-mail delivery is not set up: send these yourself now. The password cannot be shown again."}
-        footer={<Button onClick={() => setIssued(null)}>Done</Button>}>
-        {issued && <CredentialList items={[issued]} />}
-      </Dialog>
+      <IssuedDialog issued={issued} onClose={() => setIssued(null)} />
     </div>
   );
 }
@@ -139,6 +137,8 @@ function ApplicationDialog({ id, onClose }: { id: number | null; onClose: () => 
               </div>
             </div>
           )}
+          <Scorecard d={d} />
+          <Interviews d={d} />
           <div>
             <div className="label">Pipeline history</div>
             <div className="rounded-xl border border-slate-200">

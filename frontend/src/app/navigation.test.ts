@@ -4,19 +4,19 @@ import { MANAGE, MY, REDIRECTS, workspaceAt, workspaceHome, workspaceNav, worksp
 const sidebar = (list: typeof MANAGE) => list.filter((e) => !e.hidden && !e.reviewerOnly).map((e) => e.label);
 
 describe("TALVO navigation", () => {
-  const top = (list: NavEntry[]) => list.filter((e) => !e.under).map((e) => e.label);
-  it("gives the Employees workspace its five sections, with departments and the question bank kept under them", () => {
+  const top = (list: NavEntry[]) => list.map((e) => e.label);
+  it("gives the administrator every section of the brief, in order", () => {
     const { main, secondary } = workspaceNav("employees");
-    expect(top(main)).toEqual(["Home", "People", "Skills", "Exams", "Performance"]);
-    expect(main.filter((e) => e.under).map((e) => [e.label, e.under])).toEqual([["Departments", "/admin/people"], ["Question Bank", "/admin/exams"]]);
-    expect(secondary.map((e) => e.label)).toEqual(["Proctoring", "Notifications", "Settings"]);
+    expect(top(main)).toEqual(["Dashboard", "Employees", "Departments", "Designations", "Skills & Modules", "Internal Exams", "Question Bank",
+      "Results & Performance", "Proctoring", "Recruitment", "Reports"]);
+    expect(secondary.map((e) => e.label)).toEqual(["Notifications", "Settings"]);
   });
-  it("gives the Recruitment workspace its five sections", () => {
-    expect(top(workspaceNav("recruitment").main)).toEqual(["Home", "Jobs", "Candidates", "Exams", "Pipeline"]);
+  it("gives the Recruitment workspace its eight sections", () => {
+    expect(top(workspaceNav("recruitment").main)).toEqual(["Dashboard", "Jobs", "Candidates", "Assessments", "Invitations", "Results", "Pipeline", "Reports"]);
   });
   it("loses no page: every administrator entry is in exactly one menu", () => {
     const listed = [...workspaceNav("employees").main, ...workspaceNav("employees").secondary].map((e) => e.to);
-    expect([...listed, "/admin/recruitment"].sort()).toEqual(MANAGE.filter((e) => !e.reviewerOnly).map((e) => e.to).sort());
+    expect([...listed].sort()).toEqual(MANAGE.filter((e) => !e.reviewerOnly).map((e) => e.to).sort());
     expect(workspaceNav("recruitment").main.length).toBe(MANAGE.find((e) => e.to === "/admin/recruitment")!.tabs!.length);
   });
   it("offers a workspace only to people who can use it", () => {
@@ -35,8 +35,8 @@ describe("TALVO navigation", () => {
     expect(workspaceAt("/my/exams", [...both], null)).toBe("employees");
     expect(workspaceAt("/my", ["recruitment"], null)).toBe("recruitment");
   });
-  it("gives employees their seven sections, in order", () => {
-    expect(sidebar(MY)).toEqual(["Home", "My Modules", "My Examinations", "My Results", "My Performance", "Profile", "Help & Support"]);
+  it("gives employees their sections, in order", () => {
+    expect(sidebar(MY)).toEqual(["Dashboard", "My Expertise", "Modules", "Exams", "Results", "Performance", "Notifications", "Profile", "Help & Support"]);
   });
   it("opens the performance centre first under Performance", () => {
     const results = MANAGE.find((e) => e.to === "/admin/results")!;
@@ -46,7 +46,7 @@ describe("TALVO navigation", () => {
   it("keeps every screen that existed before reachable", () => {
     const keys = MANAGE.flatMap((e) => (e.tabs ?? []).map((t) => `${e.to}/${t.key}`));
     for (const k of ["/admin/learning/modules", "/admin/learning/skills", "/admin/bank/questions", "/admin/bank/generator",
-      "/admin/exams/assessments", "/admin/exams/calendar", "/admin/exams/allocation", "/admin/results/reports",
+      "/admin/exams/assessments", "/admin/exams/calendar", "/admin/exams/allocation",
       "/admin/results/department-intelligence", "/admin/notifications/email", "/admin/system/audit", "/admin/system/automation"]) {
       expect(keys).toContain(k);
     }
@@ -59,7 +59,12 @@ describe("TALVO navigation", () => {
     expect(REDIRECTS["/admin/assess/assessments"]).toBe("/admin/exams/assessments");
     expect(REDIRECTS["/admin/assess/questions"]).toBe("/admin/bank/questions");
     expect(REDIRECTS["/admin/assess"]).toBe("/admin/exams");
-    expect(REDIRECTS["/admin/insights/reports"]).toBe("/admin/results/reports");
+    expect(REDIRECTS["/admin/insights/reports"]).toBe("/admin/reports");
+    expect(REDIRECTS["/admin/results/reports"]).toBe("/admin/reports");
+    expect(REDIRECTS["/admin/people/designations"]).toBe("/admin/designations");
+    // ...and none may hide a page that exists.
+    const pages = [...MANAGE, ...MY].flatMap((e) => [e.to, ...(e.tabs ?? []).map((t) => `${e.to}/${t.key}`)]);
+    for (const from of Object.keys(REDIRECTS)) expect(pages, from).not.toContain(from);
     expect(REDIRECTS["/admin/system/email"]).toBe("/admin/notifications/email");
     expect(REDIRECTS["/my/progress/performance"]).toBe("/my/insights/performance");
     // No redirect may point at another redirect or at itself.

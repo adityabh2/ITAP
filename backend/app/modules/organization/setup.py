@@ -16,6 +16,7 @@ from ...models import (Assessment, Department, Designation, DesignationDepartmen
                        Organization, Role, Skill, User, UserRole)
 from ...services.audit import audit
 from ...utils import iso
+from ..assessments.service import recruitment_ids
 
 DEFAULT_ORG_NAME = "My Organization"  # services.bootstrap creates the organisation with this name
 # Roles that need no reporting manager (top of the organisation).
@@ -60,7 +61,8 @@ def setup_status(db: Session, cu: CurrentUser) -> dict:
     inactive_heads = [{"id": d.id, "name": d.name} for d in active_depts if d.head_user_id
                       and any(u.id == d.head_user_id and u.status == "inactive" for u, _ in people)]
     skills = db.scalar(select(func.count()).select_from(Skill).where(Skill.is_active.is_(True)))
-    assessments = db.scalar(select(func.count()).select_from(Assessment).where(Assessment.status.notin_(("archived", "deleted"))))
+    assessments = db.scalar(select(func.count()).select_from(Assessment).where(Assessment.status.notin_(("archived", "deleted")),
+                                                                      Assessment.id.notin_(recruitment_ids())))
     leaders = sum(1 for u, _ in current if roles.get(u.id, set()) & LEADERSHIP_ROLES and u.id != cu.id)
 
     steps = {

@@ -25,14 +25,14 @@ from collections import Counter, defaultdict
 from datetime import timedelta
 
 from fastapi import HTTPException
-from sqlalchemy import or_, select
+from sqlalchemy import insert, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from ...core import clock
 from ...core.security import CurrentUser
 from ...models import (Assessment, AssessmentAssignment, AssessmentInstance, AssessmentVersion, Attempt,
-                       AttemptQuestion, Department, EmployeeProfile, Notification, Permission, Question,
+                       AttemptQuestion, Department, EmployeeProfile, Notification, OrganizationSettings, Permission, Question,
                        QuestionAllocation,
                        QuestionCategory, Role, RolePermission, Skill, User, UserRole)
 from ...services.audit import audit
@@ -56,6 +56,12 @@ OWN_TOPICS = "own_topics"  # each person's questions come from their department,
 
 
 # --------------------------------------------------------------------------- per-person history
+
+def unique_by_default(db: Session) -> bool:
+    """The organisation's rule for new examinations: no question is given to two people (on unless switched off)."""
+    value = db.scalar(select(OrganizationSettings.unique_papers_default).limit(1))
+    return True if value is None else bool(value)
+
 
 def history_on(settings: dict | None) -> bool:
     """History exclusion is on unless the assessment opts out (``allow_repeats: true``); ``never_repeat`` forces it."""
@@ -180,12 +186,20 @@ def _matches(q: Question, rule: dict, uid: int | None = None, owners: dict | Non
     for every rule (history exclusion on) it must not be a question `uid` already received."""
     if isinstance(owners, ModuleAccess) and owners.already_had(uid, q):
         return False
+    return _is_theirs(q, rule, uid, owners) and _fits(q, rule)
+
+
+def _is_theirs(q: Question, rule: dict, uid: int | None, owners: dict | None) -> bool:
+    """The part of a rule that depends on the person."""
     if _is_modules(rule):
-        if uid is None or q.module_id is None or uid not in (owners or {}).get(q.module_id, ()):
-            return False
+        return uid is not None and q.module_id is not None and uid in (owners or {}).get(q.module_id, ())
     if _is_topics(rule):
-        if uid is None or q.skill_id is None or q.skill_id not in getattr(owners, "topics", {}).get(uid, ()):
-            return False
+        return uid is not None and q.skill_id is not None and q.skill_id in getattr(owners, "topics", {}).get(uid, ())
+    return True
+
+
+def _fits(q: Question, rule: dict) -> bool:
+    """The part of a rule that is the same for everybody."""
     if rule.get("category_id") and q.category_id != int(rule["category_id"]):
         return False
     if rule.get("skill_id") and q.skill_id != int(rule["skill_id"]):
@@ -321,24 +335,59 @@ def _eligible(db: Session, settings: dict, instance_id: int | None, lookback: bo
     return out
 
 
+def eligible_questions(db: Session) -> list[Question]:
+    """Approved questions a new examination can use, copies and rewordings of one question counted once."""
+    return _eligible(db, {}, None)
+
+
 # --------------------------------------------------------------------------- planning
 
-def _plan(rules: list[dict], pool: list[Question], papers: int, randomise: bool) -> list[tuple[list[Question], int]]:
+class _Pool:
+    """A question pool sorted out once per rule, so planning for hundreds of people does not compare every question
+    with every rule for each of them. `by_rule[i]` holds rule i's questions, the ones fewest later rules want first."""
+
+    def __init__(self, rules: list[dict], pool: list[Question]):
+        self.rules = rules
+        self.fits = [{q.id for q in pool if _fits(q, r)} for r in rules]
+        self.by_rule = [sorted((q for q in pool if q.id in ids), key=lambda q, i=i: (self.wanted_later(q, i), q.id))
+                        for i, ids in enumerate(self.fits)]
+        self.by_id = {q.id: q for q in pool}
+        self.contested = [any(self.fits[i] & later for later in self.fits[i + 1:]) for i in range(len(rules))]
+        self._ids = [[q.id for q in qs] for qs in self.by_rule]
+        self._own: list[dict] = [defaultdict(list) for _ in rules]  # ids per topic (or module) of an own-topic (own-module) rule
+        for i, rule in enumerate(rules):
+            for q in self.by_rule[i] if _is_own(rule) else ():
+                self._own[i][q.skill_id if _is_topics(rule) else q.module_id].append(q.id)
+
+    def wanted_later(self, q: Question, i: int) -> int:
+        return sum(q.id in ids for ids in self.fits[i + 1:])
+
+    def theirs(self, i: int, uid: int | None, owners: dict) -> list[int]:
+        """Ids of rule i's questions that may go to this person (their own history not yet considered)."""
+        if _is_topics(self.rules[i]):
+            return [q for s in getattr(owners, "topics", {}).get(uid, ()) for q in self._own[i].get(s, ())]
+        if _is_modules(self.rules[i]):
+            return [q for m, qs in self._own[i].items() if m is not None and uid in owners.get(m, ()) for q in qs]
+        return self._ids[i]
+
+
+def _plan(rules: list[dict], pool: "list[Question] | _Pool", papers: int, randomise: bool) -> list[tuple[list[Question], int]]:
     """Rules in order; each takes papers*count questions from what earlier rules left, preferring questions that
     no later rule could use. Returns [(taken, available)] per rule."""
+    ready = pool if isinstance(pool, _Pool) else _Pool(rules, pool)
     taken: set[int] = set()
     out = []
     for i, rule in enumerate(rules):
-        later = rules[i + 1:]
-        cand = [q for q in pool if q.id not in taken and _matches(q, rule)]
-        cand.sort(key=lambda q: (sum(1 for r in later if _matches(q, r)), _rng.random() if randomise else q.id))
+        cand = [q for q in ready.by_rule[i] if q.id not in taken]
+        if randomise:
+            cand.sort(key=lambda q, i=i: (ready.wanted_later(q, i), _rng.random()))
         pick = cand[:papers * _count(rule)]
         taken |= {q.id for q in pick}
         out.append((pick, len(cand)))
     return out
 
 
-def _feasible(rules: list[dict], pool: list[Question], papers: int) -> bool:
+def _feasible(rules: list[dict], pool: "list[Question] | _Pool", papers: int) -> bool:
     if not rules:
         return papers == 0
     return all(avail >= papers * _count(r) for r, (_, avail) in zip(rules, _plan(rules, pool, papers, False)))
@@ -346,8 +395,9 @@ def _feasible(rules: list[dict], pool: list[Question], papers: int) -> bool:
 
 def _build_papers(rules: list[dict], pool: list[Question], papers: int) -> list[list[Question]] | None:
     """`papers` disjoint papers in blueprint order, or None if the pool can't supply them."""
+    ready = _Pool(rules, pool)
     for randomise in (True, False):
-        plan = _plan(rules, pool, papers, randomise)
+        plan = _plan(rules, ready, papers, randomise)
         if all(len(pick) == papers * _count(r) for r, (pick, _) in zip(rules, plan)):
             out: list[list[Question]] = [[] for _ in range(papers)]
             for rule, (pick, _) in zip(rules, plan):
@@ -367,7 +417,8 @@ def _capacity(db: Session, settings: dict, employees: int, allocated_papers: int
     papers_needed = max(0, employees * attempts - allocated_papers)
     pool = _eligible(db, settings, instance_id)
     pool = [q for q in pool if any(_matches(q, r) for r in rules)]
-    plan = _plan(rules, pool, papers_needed, False)
+    ready = _Pool(rules, pool)
+    plan = _plan(rules, ready, papers_needed, False)
     rows = [{"label": _label(db, r), "need": papers_needed * _count(r), "have": avail}
             for r, (_, avail) in zip(rules, plan)]
     ok = bool(rules) and all(x["have"] >= x["need"] for x in rows)
@@ -376,7 +427,7 @@ def _capacity(db: Session, settings: dict, employees: int, allocated_papers: int
         lo, hi = 0, (allocated_papers + len(pool) // per_paper) // attempts + 1
         while lo < hi:  # largest headcount whose remaining papers are feasible
             mid = (lo + hi + 1) // 2
-            if _feasible(rules, pool, max(0, mid * attempts - allocated_papers)):
+            if _feasible(rules, ready, max(0, mid * attempts - allocated_papers)):
                 lo = mid
             else:
                 hi = mid - 1
@@ -394,7 +445,7 @@ def _capacity(db: Session, settings: dict, employees: int, allocated_papers: int
         for x in rows:
             if x["have"] < x["need"]:
                 suggestions.append(f"Add {x['need'] - x['have']} more {x['label']} questions")
-        if attempts > 1 and _feasible(rules, pool, max(0, employees - allocated_papers)):
+        if attempts > 1 and _feasible(rules, ready, max(0, employees - allocated_papers)):
             suggestions.append("Turn off disjoint retakes or lower max attempts to 1 "
                                f"(currently {attempts} papers are reserved per employee)")
         days = int(settings.get("lookback_days") or 0)
@@ -430,28 +481,43 @@ def _plan_personal(rules: list[dict], pool: list[Question], slots: list[int], ow
     stats: list[dict] = []
     # With per-person history every rule is planned per person (each person's own exclusions).
     per_person = isinstance(owners, ModuleAccess) and owners.any_history(slots)
+    ready = pool if isinstance(pool, _Pool) else _Pool(rules, pool)
+    # Without chance, a question few people can be asked about goes first, so a topic many depend on is kept for them.
+    asked = Counter(s for u in set(slots) for s in getattr(owners, "topics", {}).get(u, ())) if not randomise else {}
+    luck = {n: _rng.random() if randomise else (asked.get(q.skill_id, 0), n) for n, q in ready.by_id.items()}
+    papers_of: dict[int, list[int]] = defaultdict(list)
+    for k, uid in enumerate(slots):
+        papers_of[uid].append(k)
     for i, rule in enumerate(rules):
-        later = rules[i + 1:]
+        later = [(r, ids) for r, ids in zip(rules[i + 1:], ready.fits[i + 1:])]
         c = _count(rule)
 
-        def key(q: Question, uid: int | None, later=later) -> tuple:
+        def key(qid: int, uid: int | None, later=later) -> tuple:
+            q = ready.by_id[qid]
             who = uid if uid is not None else next(iter(owners.get(q.module_id) or ()), None) if q.module_id else None
-            return (sum(1 for r in later if _matches(q, r, who, owners)), _rng.random() if randomise else q.id)
+            wanted = sum(1 for r, ids in later if qid in ids and _is_theirs(q, r, who, owners))
+            if wanted and uid is None and isinstance(owners, ModuleAccess) and owners.already_had(who, q):
+                wanted = 0
+            return (wanted, luck[qid])
 
-        if _is_own(rule) or per_person:
-            groups = [(uid, [k for k, s in enumerate(slots) if s == uid]) for uid in dict.fromkeys(slots)]
-        else:
-            groups = [(None, list(range(len(slots))))]
-        for uid, idx in groups:
-            cand = sorted((q for q in pool if q.id not in taken and _matches(q, rule, uid, owners)),
-                          key=lambda q, uid=uid: key(q, uid))
-            pick = cand[:len(idx) * c]
-            taken |= {q.id for q in pick}
+        groups = papers_of.items() if _is_own(rule) or per_person else [(None, list(range(len(slots))))]
+        free = {}
+        for uid, _ in groups:
+            had = owners.seen.get(uid) if per_person else None
+            free[uid] = [q for q in ready.theirs(i, uid, owners) if q not in taken and not (had and owners.cat.cluster(q) in had)]
+        found: dict[int | None, dict] = {}
+        # Whoever has the fewest questions to choose from is served first; the figures keep the order of the slots.
+        for uid, idx in sorted(groups, key=lambda g: len(free[g[0]])):
+            cand = [q for q in free[uid] if q not in taken]
+            cand.sort(key=(lambda q, uid=uid: key(q, uid)) if ready.contested[i] else luck.__getitem__)
+            pick = [ready.by_id[q] for q in cand[:len(idx) * c]]
+            taken.update(cand[:len(idx) * c])
             if randomise:
                 _rng.shuffle(pick)
             for j, k in enumerate(idx):
                 papers[k] += pick[j * c:(j + 1) * c]
-            stats.append({"rule": i, "user_id": uid, "need": len(idx) * c, "have": len(cand)})
+            found[uid] = {"rule": i, "user_id": uid, "need": len(idx) * c, "have": len(cand)}
+        stats += [found[uid] for uid, _ in groups]
     return papers, stats
 
 
@@ -462,8 +528,9 @@ def _feasible_personal(rules: list[dict], pool: list[Question], slots: list[int]
 def _build_personal(rules: list[dict], pool: list[Question], users: list[int],
                     owners: dict) -> list[list[Question]] | None:
     """One disjoint paper per user (aligned with `users`), or None if the pool can't supply them."""
+    ready = _Pool(rules, pool)
     for randomise in (True, False):
-        papers, stats = _plan_personal(rules, pool, users, owners, randomise)
+        papers, stats = _plan_personal(rules, ready, users, owners, randomise)
         if all(x["have"] >= x["need"] for x in stats):
             return papers
     return None
@@ -477,6 +544,10 @@ def _papers_for(db: Session, rules: list[dict], pool: list[Question], users: lis
     return _build_papers(rules, pool, len(users))
 
 
+def _level(rule: dict) -> dict:
+    return {"difficulty": rule["difficulty"]} if rule.get("difficulty") else {}
+
+
 def _capacity_personal(db: Session, settings: dict, employees: int, slots: list[int], allocated_papers: int,
                        instance_id: int | None) -> dict:
     """Capacity when papers depend on the person: one row per (own-module rule, person) plus one per shared rule."""
@@ -486,26 +557,36 @@ def _capacity_personal(db: Session, settings: dict, employees: int, slots: list[
     per_paper = sum(_count(r) for r in rules)
     attempts = int(settings.get("max_attempts") or 1) if settings.get("retakes_disjoint", True) else 1
 
+    studying: dict[int, set[int]] = defaultdict(set)
+    for u in people:
+        for sid in owners.topics.get(u, ()):
+            studying[sid].add(u)
+
     def relevant(pool: list[Question]) -> list[Question]:
         out = []
         for q in pool:
             uids = (set(owners.get(q.module_id) or ()) & people) if q.module_id else set()
             if q.skill_id is not None and owners.topics:
-                uids |= {u for u in people if q.skill_id in owners.topics.get(u, ())}
-            if any(_matches(q, r, u, owners) for r in rules for u in (uids or {None})):
+                uids |= studying.get(q.skill_id, set())
+            fitting = [r for r in rules if _fits(q, r)]
+            if any(_is_theirs(q, r, u, owners) and not owners.already_had(u, q) for r in fitting for u in (uids or {None})):
                 out.append(q)
         return out
 
     pool = relevant(_eligible(db, settings, instance_id))
+    had = set().union(*(owners.seen.get(u, ()) for u in people))
     _, stats = _plan_personal(rules, pool, slots, owners, False)
-    excluded = {"history": sum(1 for q in pool if any(owners.already_had(u, q) for u in people)),
+    excluded = {"history": sum(1 for q in pool if owners.cat.cluster(q.id) in had) if had else 0,
                 "lookback": _lookback_excluded(db, settings, instance_id, len(pool), relevant)}
-    names = {uid: db.get(User, uid).full_name for uid in people}
+    names = _user_names(db, people)
+    labels = [_label(db, r) for r in rules]
+    own = [_label(db, r, "\0") for r in rules]
     rows = []
     for x in stats:
-        row = {"label": _label(db, rules[x["rule"]], names.get(x["user_id"])), "need": x["need"], "have": x["have"]}
+        row = {"label": own[x["rule"]].replace("\0", names[x["user_id"]]) if x["user_id"] in names else labels[x["rule"]], "need": x["need"], "have": x["have"]}
         if x["user_id"] is not None:
             row["user_id"] = x["user_id"]
+            row |= _level(rules[x["rule"]])
         rows.append(row)
     ok = bool(rules) and all(x["have"] >= x["need"] for x in rows)
     short_people = {x["user_id"] for x in stats if x["user_id"] is not None and x["have"] < x["need"]}
@@ -590,7 +671,8 @@ def _capacity_each(db: Session, settings: dict, user_ids: list[int]) -> dict:
         gap = [x for x in stats if x["have"] < x["need"]]
         if gap:
             short.append(uid)
-            rows += [{"label": _label(db, rules[x["rule"]], names[uid]), "need": x["need"], "have": x["have"], "user_id": uid} for x in gap]
+            rows += [{"label": _label(db, rules[x["rule"]], names[uid]), "need": x["need"], "have": x["have"], "user_id": uid,
+                      **_level(rules[x["rule"]])} for x in gap]
             if not owners.topics.get(uid):
                 bare.append(names[uid])
     per_paper = sum(_count(r) for r in rules)
@@ -673,10 +755,21 @@ def _require_unique(settings: dict) -> None:
 
 def _insert(db: Session, instance_id: int, user_id: int, attempt_no: int, questions: list[Question],
             actor_id: int | None) -> None:
+    _insert_all(db, instance_id, {user_id: questions}, attempt_no, actor_id)
+
+
+def _insert_all(db: Session, instance_id: int, papers: dict[int, list[Question]], attempt_no: int, actor_id: int | None) -> None:
     now = clock.now()
-    for pos, q in enumerate(questions):
-        db.add(QuestionAllocation(instance_id=instance_id, user_id=user_id, attempt_no=attempt_no, question_id=q.id,
-                                  position=pos, status=RESERVED, allocated_at=now, allocated_by_id=actor_id))
+    rows = [{"instance_id": instance_id, "user_id": uid, "attempt_no": attempt_no, "question_id": q.id, "position": pos,
+             "status": RESERVED, "allocated_at": now, "allocated_by_id": actor_id}
+            for uid, qs in papers.items() for pos, q in enumerate(qs)]
+    if not rows:
+        return
+    try:
+        db.execute(insert(QuestionAllocation), rows)
+    except IntegrityError:  # the unique constraint caught a concurrent allocation
+        db.rollback()
+        raise HTTPException(409, "Question allocation changed concurrently; please retry")
 
 
 def _flush(db: Session) -> None:
@@ -723,9 +816,7 @@ def _allocate_missing(db: Session, instance: AssessmentInstance, actor_id: int |
     if papers is None:  # capacity said yes, so this means the pool changed underneath us
         cap = capacity(db, instance)
         raise HTTPException(409, {"message": shortage_message(cap), "capacity": cap})
-    for uid, qs in zip(missing, papers):
-        _insert(db, instance.id, uid, 1, qs, actor_id)
-    _flush(db)
+    _insert_all(db, instance.id, dict(zip(missing, papers)), 1, actor_id)
     _recheck_history(db, settings, instance.id, dict(zip(missing, papers)))
     audit(db, actor_id, "allocation.allocate", "assessment_instance", instance.id,
           new={"papers": len(missing), "questions": sum(len(p) for p in papers), "user_ids": missing})

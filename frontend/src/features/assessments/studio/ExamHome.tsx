@@ -14,6 +14,7 @@ import { ModeBadge } from "@/components/shared/assessment";
 import { LifecycleBadge } from "@/features/assessments/lifecycle";
 import { cn, fmtDateTime } from "@/utils";
 import { useTemplateList } from "./api";
+import { STEPS } from "./steps";
 import { TemplateGrid, TemplateIcon } from "./Templates";
 import { MetaChip, Timeline, type TimelineTone } from "@/components/shared/Timeline";
 import { readLocalDraft, clearLocalDraft } from "./draft";
@@ -39,8 +40,8 @@ export default function ExamHome({ onShowAll }: { onShowAll: () => void }) {
   const local = readLocalDraft();
   const all = useTemplateList();
   const recentTemplates = (all.data ?? []).filter((t) => t.last_used_at).sort((a, b) => (b.last_used_at ?? "").localeCompare(a.last_used_at ?? "")).slice(0, 3);
-  const drafts = useQuery({ queryKey: ["assessments", "home-drafts"], queryFn: () => get<{ items: any[]; total: number }>("/assessments?status=draft&page=1&page_size=5&sort=-updated") });
-  const recent = useQuery({ queryKey: ["assessments", "home-recent"], queryFn: () => get<{ items: any[]; total: number }>("/assessments?page=1&page_size=6&sort=-updated") });
+  const drafts = useQuery({ queryKey: ["assessments", "home-drafts"], queryFn: () => get<{ items: any[]; total: number }>("/assessments?internal=true&status=draft&page=1&page_size=5&sort=-updated") });
+  const recent = useQuery({ queryKey: ["assessments", "home-recent"], queryFn: () => get<{ items: any[]; total: number }>("/assessments?internal=true&page=1&page_size=6&sort=-updated") });
 
   async function duplicate(a: any) {
     try {
@@ -86,7 +87,7 @@ export default function ExamHome({ onShowAll }: { onShowAll: () => void }) {
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
               {local ? (
                 <QuickCard icon={<FilePen />} accent="bg-amber-50 text-amber-700" title="Continue draft"
-                  hint={`${local.name || "Untitled exam"} · step ${local.step + 1} of 3`} to="/admin/assess/create?resume=1" />
+                  hint={`${local.name || "Untitled exam"} · step ${local.step + 1} of ${STEPS.length}`} to="/admin/assess/create?resume=1" />
               ) : drafts.data?.items?.[0] ? (
                 <QuickCard icon={<FilePen />} accent="bg-amber-50 text-amber-700" title="Continue draft" hint={drafts.data.items[0].name}
                   to={`/admin/assessments/${drafts.data.items[0].id}`} />

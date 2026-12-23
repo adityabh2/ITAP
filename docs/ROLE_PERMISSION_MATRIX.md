@@ -71,7 +71,7 @@ Notable consequences of the defaults:
 | Permission | Meaning | Recruiter | Hiring Manager |
 |---|---|---|---|
 | `recruitment.manage` | Jobs, candidates, recruitment assessments, sign-in details, stage changes | ✔ | |
-| `recruitment.review` | See candidates and results, add reviews | ✔ | ✔ (only jobs they are the hiring manager of) |
+| `recruitment.review` | See candidates and results, add reviews, scorecards and interviews | ✔ | ✔ (only jobs they are the hiring manager of) |
 
 **External candidates** hold no role with permissions. Their session is opened with the username and password issued for
 one application, carries that examination's number, and is refused for every other examination, attempt and page
@@ -217,7 +217,7 @@ The table above was measured at migration 0009 and has not been regenerated. Wha
 | Role (code) | Permissions | Scope |
 | --- | --- | --- |
 | Recruiter (`recruiter`) | `recruitment.manage`, `recruitment.review` | All job openings, candidates and applications. No employee data. |
-| Hiring Manager (`hiring_manager`) | `recruitment.review` | Only the job openings they are the hiring manager of; may add review comments there. |
+| Hiring Manager (`hiring_manager`) | `recruitment.review` | Only the job openings they are the hiring manager of; may add reviews, scorecards and interviews there. |
 | External Candidate (`candidate`) | none | Their own recruitment examination only. The server refuses every other endpoint. Given automatically; not assigned by hand. |
 
 **Permissions added:** `employees.delete`, `integrity.view`, `integrity.manage`, `recruitment.manage`,

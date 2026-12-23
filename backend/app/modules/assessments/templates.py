@@ -30,6 +30,7 @@ from ...core.security import CurrentUser
 from ...models import (QUESTION_TYPES, Assessment, ExamTemplate,
                        ExamTemplateVersion, Question, Skill, SystemSetting, WorkModule)
 from ...services.audit import audit
+from ..question_allocation import service as allocation
 from .behavior import STANDARD
 from .levels import LEVELS, level_mix
 
@@ -48,24 +49,22 @@ PROCTORED_SECURITY = {"require_camera": True, "require_microphone": True, "requi
                       "block_copy_paste": True, "block_right_click": True, "tab_switch": "end_third",
                       "snapshots": True, "manual_review": True, "grace_seconds": 30}
 BEHAVIOUR = {"negative_marking": False, "shuffle_questions": True, "shuffle_options": True, "navigation": "free",
-             "multi_select": "exact", "instructions": "", "unique_papers": False, "window_hours": 48}
+             "multi_select": "exact", "instructions": "", "unique_papers": True, "window_hours": 48}
 
 
-PROCTORED_DEFAULT_KEY = "exam_templates_proctored_default"  # system_settings marker: stored rows were moved once
+NORMAL_DEFAULT_KEY = "exam_templates_normal_default"  # system_settings marker: stored rows were moved once
 
 
-def _sys(key, name, category, icon, description, questions, minutes, pass_pct, mode, level, best_for, **extra) -> dict:
-    # Every built-in template ships proctored with every check on (camera, microphone, full screen, copy and
-    # right-click blocked, snapshots, manual review) and "warn twice, then end the exam" for leaving it. An
-    # administrator can still switch a template or a single examination to normal.
-    mode = "proctored"
-    extra.pop("security", None)
+def _sys(key, name, category, icon, description, questions, minutes, pass_pct, level, best_for, **extra) -> dict:
+    # Every built-in template ships in normal mode. An administrator chooses proctored, which switches every check on.
+    extra.pop("mode", None)
+    security = {**NORMAL_SECURITY, **extra.pop("security", {})}
     cfg = {"kind": extra.pop("kind", "skill"), "questions": questions, "duration_minutes": minutes,
-           "pass_percentage": pass_pct, "mode": mode, "mix": level_mix(level), "level": level, "best_for": best_for,
+           "pass_percentage": pass_pct, "mode": "normal", "mix": level_mix(level), "level": level, "best_for": best_for,
            "allow_repeats": False, "qtypes": extra.pop("qtypes", []),
            "max_attempts": extra.pop("max_attempts", 1), "result_policy": extra.pop("result_policy", "immediate"),
            "show_correct_answers": extra.pop("show_correct_answers", True), "skill_ids": [],
-           "security": dict(PROCTORED_SECURITY),
+           "security": security,
            **BEHAVIOUR, **extra}
     return {"key": key, "name": name, "category": category, "icon": icon, "description": description, "config": cfg}
 
@@ -74,7 +73,7 @@ def _standard() -> dict:
     """The standard examination, from behavior.json (see behavior.py)."""
     t, d = STANDARD.template, STANDARD.defaults.model_dump()
     return _sys(t.key, t.name, t.category, t.icon, t.description, d.pop("questions"), d.pop("duration_minutes"),
-                d.pop("pass_percentage"), d.pop("mode"), d.pop("level"), t.best_for, kind="custom", **d)
+                d.pop("pass_percentage"), d.pop("level"), t.best_for, kind="custom", **d)
 
 
 STANDARD_KEY = STANDARD.template.key
@@ -82,34 +81,34 @@ SYSTEM: list[dict] = [
     _standard(),
     _sys("weekly_knowledge", "Weekly Knowledge Test", "knowledge", "zap",
          "A short weekly pulse on the basics. Quick to sit, results straight away.",
-         10, 15, 60, "normal", "foundation", "A quick weekly check for everyone in a team", kind="weekly"),
+         10, 15, 60, "foundation", "A quick weekly check for everyone in a team", kind="weekly"),
     _sys("monthly_skill", "Monthly Skill Assessment", "skills", "target",
          "A balanced monthly check of the skills that matter for the role.",
-         20, 30, 60, "normal", "intermediate", "Monthly progress on the skills a role needs", kind="monthly"),
+         20, 30, 60, "intermediate", "Monthly progress on the skills a role needs", kind="monthly"),
     _sys("technical", "Technical Assessment", "technical", "cpu",
-         "Harder, proctored questions for technical certification. Results after any flags are reviewed.",
-         25, 40, 70, "proctored", "advanced", "Certifying engineers and specialists", result_policy="after_close",
+         "Harder questions for technical certification. Results come after the examination closes.",
+         25, 40, 70, "advanced", "Certifying engineers and specialists", result_policy="after_close",
          show_correct_answers=False, negative_marking=True),
     _sys("module_completion", "Module Completion Test", "modules", "book",
          "Confirms a learning or work module has been understood before it is signed off.",
-         20, 30, 70, "normal", "intermediate", "Signing off a learning or work module", kind="training", max_attempts=2),
+         20, 30, 70, "intermediate", "Signing off a learning or work module", kind="training", max_attempts=2),
     _sys("onboarding", "Employee Onboarding Test", "onboarding", "graduation",
          "Friendly first test for new joiners: easier questions, two attempts and the answers shown afterwards.",
-         10, 20, 50, "normal", "foundation", "New joiners in their first weeks", max_attempts=2,
+         10, 20, 50, "foundation", "New joiners in their first weeks", max_attempts=2,
          security={"block_copy_paste": False, "block_right_click": False}),
     _sys("department_knowledge", "Department Knowledge Test", "knowledge", "building",
          "Processes, tools and know-how every member of a department should have.",
-         15, 20, 60, "normal", "intermediate", "Everyone in one department"),
+         15, 20, 60, "intermediate", "Everyone in one department"),
     _sys("scenario", "Scenario-Based Assessment", "skills", "route",
          "Real-world scenarios and situations that test judgement, not recall.",
-         12, 30, 60, "normal", "advanced", "Experienced staff and team leads", qtypes=["scenario", "situation"]),
+         12, 30, 60, "advanced", "Experienced staff and team leads", qtypes=["scenario", "situation"]),
     _sys("security_compliance", "Security & Compliance Test", "compliance", "shield",
-         "Proctored policy and compliance test with a high pass mark and results after review.",
-         20, 30, 80, "proctored", "intermediate", "Yearly policy and compliance sign-off", result_policy="after_close",
+         "Policy and compliance test with a high pass mark. Results come after the examination closes.",
+         20, 30, 80, "intermediate", "Yearly policy and compliance sign-off", result_policy="after_close",
          show_correct_answers=False),
     _sys("custom", "Custom Assessment", "general", "sliders",
          "Start from sensible defaults and shape everything yourself.",
-         20, 30, 60, "normal", "intermediate", "Anything the other templates do not cover"),
+         20, 30, 60, "intermediate", "Anything the other templates do not cover"),
 ]
 SYSTEM_BY_KEY = {t["key"]: t for t in SYSTEM}
 # The difficulty mixes shipped before templates had a level: a system row still on its old mix moves to its level's mix.
@@ -222,8 +221,7 @@ def ensure_system(db: Session) -> None:
     legacy = dict(legacy_row.value or {}) if legacy_row else {}
     _upgrade_system_levels(db)
     _upgrade_system_defaults(db)
-    _upgrade_proctored_default(db)
-    _upgrade_sharing_default(db)
+    _upgrade_normal_default(db)
     if have >= set(SYSTEM_BY_KEY) and not legacy_row:
         return
     try:
@@ -233,6 +231,7 @@ def ensure_system(db: Session) -> None:
             old = next((v for k, v in legacy.items() if LEGACY_ALIASES.get(k) == t["key"]), None) or {}
             cfg = {**t["config"], **{k: v for k, v in old.items() if k in t["config"] and k != "security"}}
             cfg["security"] = {**t["config"]["security"], **(old.get("security") or {})}
+            cfg["unique_papers"] = old.get("unique_papers", allocation.unique_by_default(db))
             row = ExamTemplate(key=t["key"], scope="system", name=old.get("name") or t["name"], category=t["category"],
                                icon=t["icon"], description=old.get("description") or t["description"],
                                config=_fix(cfg), version=1)
@@ -274,29 +273,32 @@ def _upgrade_system_defaults(db: Session) -> None:
         db.commit()
 
 
-def _upgrade_proctored_default(db: Session) -> None:
-    """Once: built-in templates stored with the earlier defaults become proctored with every check on. A marker row
-    records that it ran, so a template an administrator later sets back to normal is left alone."""
-    if db.scalar(select(SystemSetting.id).where(SystemSetting.key == PROCTORED_DEFAULT_KEY)):
+_OLD_DESCRIPTIONS = {
+    "technical": "Harder, proctored questions for technical certification. Results after any flags are reviewed.",
+    "security_compliance": "Proctored policy and compliance test with a high pass mark and results after review."}
+
+
+def _upgrade_normal_default(db: Session) -> None:
+    """Once: built-in templates still on the settings shipped before (proctored with every check, shared questions)
+    become normal with unique papers. Security somebody changed is kept, and a later choice is never touched."""
+    if db.scalar(select(SystemSetting.id).where(SystemSetting.key == NORMAL_DEFAULT_KEY)):
         return
     for row in db.scalars(select(ExamTemplate).where(ExamTemplate.scope == "system")):
-        row.config = {**(row.config or {}), "mode": "proctored", "security": dict(PROCTORED_SECURITY)}
-    db.add(SystemSetting(key=PROCTORED_DEFAULT_KEY, value={"done": True}))
+        cfg = {**(row.config or {}), "unique_papers": allocation.unique_by_default(db)}
+        if cfg.get("mode") == "proctored" and cfg.get("security") == PROCTORED_SECURITY:
+            shipped = SYSTEM_BY_KEY.get(row.key)
+            cfg.update(mode="normal", security=dict(shipped["config"]["security"] if shipped else NORMAL_SECURITY))
+        row.config = cfg
+        if row.description == _OLD_DESCRIPTIONS.get(row.key):
+            row.description = SYSTEM_BY_KEY[row.key]["description"]
+    db.add(SystemSetting(key=NORMAL_DEFAULT_KEY, value={"done": True}))
     db.commit()
 
 
-SHARING_DEFAULT_KEY = "exam_templates_sharing_default"  # system_settings marker, as for the proctored default
-
-
-def _upgrade_sharing_default(db: Session) -> None:
-    """Once: stored built-in templates let people share questions (never one twice in a paper). "No question for two
-    people" stays available as a setting; a template set to it afterwards is left alone."""
-    if db.scalar(select(SystemSetting.id).where(SystemSetting.key == SHARING_DEFAULT_KEY)):
-        return
+def apply_unique_default(db: Session, unique: bool) -> None:
+    """The organisation changed its rule: every built-in template follows. The caller commits."""
     for row in db.scalars(select(ExamTemplate).where(ExamTemplate.scope == "system")):
-        row.config = {**(row.config or {}), "unique_papers": False}
-    db.add(SystemSetting(key=SHARING_DEFAULT_KEY, value={"done": True}))
-    db.commit()
+        row.config = {**(row.config or {}), "unique_papers": unique}
 
 
 def _upgrade_system_levels(db: Session) -> None:

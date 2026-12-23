@@ -55,6 +55,8 @@ class CandidateApplication(IdMixin, TimestampMixin, Base):
     # The recruitment assessment this application was invited to (migration 0024); empty until then.
     assessment_id: Mapped[int | None] = mapped_column(Integer)
     instance_id: Mapped[int | None] = mapped_column(Integer, index=True)
+    # The campaign that took this application (migration 0028). Set before anything is made, so no second one can.
+    campaign_id: Mapped[int | None] = fk("campaigns.id", ondelete="SET NULL")
 
 
 class CandidateStageHistory(IdMixin, Base):
@@ -91,3 +93,28 @@ class CandidateCredential(IdMixin, Base):
     last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     email_job_id: Mapped[int | None] = fk("email_notification_jobs.id", ondelete="SET NULL")
     created_by: Mapped[int | None] = fk("users.id", ondelete="SET NULL")
+
+
+class CandidateInterview(IdMixin, TimestampMixin, Base):
+    """One interview round. Its outcome is a person's judgement and never moves the application by itself."""
+    __tablename__ = "candidate_interviews"
+    application_id: Mapped[int] = fk("candidate_applications.id", ondelete="CASCADE", nullable=False)
+    title: Mapped[str] = mapped_column(String(120), default="Interview")
+    scheduled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    location: Mapped[str | None] = mapped_column(String(300))  # a room, or the address of a video call
+    status: Mapped[str] = mapped_column(String(16), default="scheduled")  # scheduled | completed | cancelled | no_show
+    outcome: Mapped[str | None] = mapped_column(String(16))  # passed | on_hold | failed
+    notes: Mapped[str | None] = mapped_column(Text)
+    created_by: Mapped[int | None] = fk("users.id", ondelete="SET NULL")
+
+
+class CandidateSkillRating(IdMixin, TimestampMixin, Base):
+    """One reviewer's rating of one skill the job asks for. Kept apart from examination marks."""
+    __tablename__ = "candidate_skill_ratings"
+    __table_args__ = (UniqueConstraint("application_id", "skill_id", "reviewer_id"),)
+    application_id: Mapped[int] = fk("candidate_applications.id", ondelete="CASCADE", nullable=False)
+    skill_id: Mapped[int] = fk("skills.id", ondelete="CASCADE", nullable=False)
+    reviewer_id: Mapped[int | None] = fk("users.id", ondelete="SET NULL")
+    rating: Mapped[int] = mapped_column(Integer)  # 1 to 5
+    comment: Mapped[str | None] = mapped_column(Text)
+    evidence: Mapped[str | None] = mapped_column(Text)
