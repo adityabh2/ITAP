@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from ...core.security import CurrentUser, current_user_for
 from ...models import (CandidateApplication, Department, DepartmentCompetency, Designation, DesignationCompetency,
-                       JobOpening, JobSkillRequirement, Skill, User)
+                       JobOpening, JobSkillRequirement, Permission, RolePermission, Skill, User, UserRole)
 from ...services.audit import audit
 from .common import ensure_in_org, get_job_or_404, job_scope, org_of
 from .schemas import JobIn
@@ -79,6 +79,15 @@ def _set_fields(db: Session, cu: CurrentUser, job: JobOpening, body: JobIn) -> N
     db.query(JobSkillRequirement).filter(JobSkillRequirement.job_id == job.id).delete()
     for s in body.skills:
         db.add(JobSkillRequirement(job_id=job.id, skill_id=s.skill_id, importance=s.importance, weight=s.weight))
+
+
+def hiring_managers(db: Session, cu: CurrentUser) -> list[dict]:
+    rows = db.execute(select(User.id, User.full_name, User.email).where(
+        User.organization_id == org_of(cu), User.status == "active", User.id.in_(
+            select(UserRole.user_id).join(RolePermission, RolePermission.role_id == UserRole.role_id)
+            .join(Permission, Permission.id == RolePermission.permission_id).where(Permission.code == "recruitment.review")))
+        .order_by(User.full_name, User.id))
+    return [{"id": i, "full_name": n, "email": e} for i, n, e in rows]
 
 
 def create_job(db: Session, cu: CurrentUser, body: JobIn) -> dict:

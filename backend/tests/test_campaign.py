@@ -299,14 +299,15 @@ def test_an_unexpected_failure_while_publishing_leaves_no_half_made_exam(f, admi
 
 # ---------------------------------------------------------------- sharing questions between people
 
-def test_by_default_people_may_share_questions_but_never_get_one_twice(f, admin, db, company):
+def test_when_sharing_is_chosen_people_may_share_questions_but_never_get_one_twice(f, admin, db, company):
     c = company
     for i in range(5):  # six support engineers and 12 Windows questions: strict papers would need 18
         f.user(f"more{i}@test.local", department_id=c["depts"]["Support"].id, designation_id=c["desigs"]["Support Engineer"].id)
     body = {"template": "quick_check", "name": "Windows check", "question_count": 3, "window_hours": 24, "mode": "normal",
             "department_ids": [c["depts"]["Support"].id], "personal_topics": True}
-    strict = f.api("POST", "/assessments/quick-create", admin, 409, json={**body, "unique_papers": True}).json()
+    strict = f.api("POST", "/assessments/quick-create", admin, 409, json=body).json()  # the default
     assert "18" in strict["detail"]
+    body["unique_papers"] = False
     out = f.api("POST", "/assessments/quick-create", admin, 201, json=body).json()
     assert out["people"] == 6
     s = f.api("GET", f"/assessments/{out['assessment_id']}", admin, 200).json()["settings"]
@@ -327,7 +328,7 @@ def test_by_default_people_may_share_questions_but_never_get_one_twice(f, admin,
 def test_the_same_request_sent_twice_creates_one_examination(f, admin, db, company):
     from app.models import Assessment
     body = {"template": "quick_check", "name": "Once", "question_count": 3, "window_hours": 24, "all_employees": True,
-            "personal_topics": True, "request_key": "builder-7f3a"}
+            "personal_topics": True, "unique_papers": False, "request_key": "builder-7f3a"}
     first = f.api("POST", "/assessments/quick-create", admin, 201, json=body).json()
     assert f.api("POST", "/assessments/quick-create", admin, 201, json=body).json() == first
     assert db.scalar(select(func.count()).select_from(Assessment)) == 1
@@ -358,3 +359,17 @@ def test_the_monitoring_page_counts_mails_and_exports_everyone(f, admin, db, com
     assert "E-mail" in lines[2] and len(lines) == 5
     assert sorted(x.split(",")[4] for x in lines[3:]) == ["failed", "queued"]
     f.api("GET", f"/instances/{iid}/export", c["eng"], 403)
+
+
+def test_someone_with_one_topic_is_served_before_someone_with_a_choice(f, admin, db, company):
+    """The engineer may be asked about AWS or Linux, the newcomer about AWS only. The four easy AWS questions are the
+    newcomer's; the engineer gets Linux. Served in the order of the list, the engineer would have used them up."""
+    c = company
+    new = f.user("new@test.local", department_id=c["depts"]["QA"].id, designation_id=c["desigs"]["DevOps Engineer"].id)
+
+    def check(n):
+        return f.api("POST", "/assessment-templates/precheck", admin, 200, json={
+            "template": "custom", "personal_topics": True, "user_ids": [c["eng"].id, new.id], "questions": n, "unique_papers": True,
+            "level": "intermediate", "mix": {"easy": 1, "medium": 0, "hard": 0}}).json()
+    assert check(4)["ok"], check(4)["message"]
+    assert check(5)["shortage"][0]["skill"] == "AWS"

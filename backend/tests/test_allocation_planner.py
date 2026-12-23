@@ -13,21 +13,25 @@ class Cat:
 def _plain(rules, pool, slots, owners):
     taken, papers, stats = set(), [[] for _ in slots], []
     per_person = owners.any_history(slots)
+    asked = {k: sum(k in owners.topics.get(u, ()) for u in set(slots)) for k in (None, 1, 2, 3)}
     for i, rule in enumerate(rules):
         n = rule["count"]
 
         def key(q, uid, i=i):
             who = uid if uid is not None else next(iter(owners.get(q.module_id) or ()), None) if q.module_id else None
-            return (sum(s._matches(q, r, who, owners) for r in rules[i + 1:]), q.id)
+            return (sum(s._matches(q, r, who, owners) for r in rules[i + 1:]), asked[q.skill_id], q.id)
         groups = [(u, [k for k, x in enumerate(slots) if x == u]) for u in dict.fromkeys(slots)] if s._is_own(rule) or per_person \
             else [(None, list(range(len(slots))))]
-        for uid, idx in groups:
+        free = {u: sum(q.id not in taken and s._matches(q, rule, u, owners) for q in pool) for u, _ in groups}
+        found = {}
+        for uid, idx in sorted(groups, key=lambda g: free[g[0]]):  # whoever has the fewest to choose from goes first
             cand = sorted((q for q in pool if q.id not in taken and s._matches(q, rule, uid, owners)), key=lambda q: key(q, uid))
             pick = cand[:len(idx) * n]
             taken |= {q.id for q in pick}
             for j, k in enumerate(idx):
                 papers[k] += pick[j * n:(j + 1) * n]
-            stats.append({"rule": i, "user_id": uid, "need": len(idx) * n, "have": len(cand)})
+            found[uid] = {"rule": i, "user_id": uid, "need": len(idx) * n, "have": len(cand)}
+        stats += [found[u] for u, _ in groups]
     return [[q.id for q in p] for p in papers], stats
 
 

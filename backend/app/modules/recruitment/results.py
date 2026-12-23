@@ -3,17 +3,20 @@
 Read from the shared examination records in a fixed number of statements, however many candidates there are. A
 candidate sees only their own status, never a score."""
 from collections import Counter
+from datetime import date, datetime, time, timedelta
+from zoneinfo import ZoneInfo
 
 from fastapi import HTTPException
-from sqlalchemy import select
+from sqlalchemy import and_, case, func, select
 from sqlalchemy.orm import Session
 
 from ...core import clock
 from ...core.security import CurrentUser
 from ...models import (Assessment, AssessmentAssignment, AssessmentInstance, AssessmentVersion, Attempt, Candidate,
-                       CandidateApplication, CandidateReview, EvaluationResult, JobOpening, Skill, User)
-from .common import NEXT, get_job_or_404, job_scope, record_move
+                       CandidateApplication, CandidateInterview, CandidateReview, EvaluationResult, JobOpening, Organization, Skill, User)
+from .common import NEXT, get_job_or_404, job_scope, org_of, record_move
 from .credentials import access_status
+from .scorecards import average_ratings
 
 
 def _progress(db: Session, apps: list[CandidateApplication]) -> dict[int, dict]:
@@ -91,17 +94,58 @@ def job_results(db: Session, cu: CurrentUser, job_id: int) -> dict:
     for r, who in db.execute(select(CandidateReview, User.full_name).outerjoin(User, User.id == CandidateReview.reviewer_id)
                              .where(CandidateReview.application_id.in_([a.id for a in apps])).order_by(CandidateReview.id.desc())):
         notes.setdefault(r.application_id, []).append({"reviewer": who, "recommendation": r.recommendation, "comment": r.comment})
+    ratings = average_ratings(db, [a.id for a in apps])
+    held = {}
+    for i in db.scalars(select(CandidateInterview).where(CandidateInterview.application_id.in_([a.id for a in apps])).order_by(CandidateInterview.id)):
+        held[i.application_id] = {"title": i.title, "status": i.status, "outcome": i.outcome}  # the latest one
     rows = []
     for a in apps:
         r = result_out((prog.get(a.id) or {}).get("result"), names)
         rows.append({"application_id": a.id, "candidate": cands[a.candidate_id].full_name, "email": cands[a.candidate_id].email,
-                     "stage": a.stage, "next_stages": sorted(NEXT.get(a.stage, ())), "reviews": notes.get(a.id, []), "assessment_status": (prog.get(a.id) or {}).get("status"),
+                     "stage": a.stage, "next_stages": sorted(NEXT.get(a.stage, ())), "reviews": notes.get(a.id, []), "ratings": ratings.get(a.id, {}), "interview": held.get(a.id), "assessment_status": (prog.get(a.id) or {}).get("status"),
                      "attempt_id": (prog.get(a.id) or {}).get("attempt_id"),
                      "percentage": r["percentage"] if r else None, "score": r["score"] if r else None,
                      "max_score": r["max_score"] if r else None, "passed": r["passed"] if r else None,
                      "skills": r["skills"] if r else []})
     rows.sort(key=lambda x: (x["percentage"] is None, -(x["percentage"] or 0), x["candidate"].casefold()))
     return {"job": job.title, "candidates": rows}
+
+
+def _released(version, app: CandidateApplication, prog: dict, db: Session) -> dict | None:
+    """The candidate's own percentage, only when the recruiter chose to show it and no review is waiting."""
+    res = prog.get("result")
+    if res is None or not ((version.settings or {}).get("studio") or {}).get("release_results"):
+        return None
+    if db.get(Attempt, prog["attempt_id"]).integrity_status == "needs_review":
+        return None
+    return {"percentage": res.percentage, "score": res.score, "max_score": res.max_score}
+
+
+def report(db: Session, cu: CurrentUser, start: date | None, end: date | None) -> list[dict]:
+    """Per job: applications received in the period and what became of them. Counted by the database."""
+    conds = [CandidateApplication.job_id == JobOpening.id]
+    tz = ZoneInfo(getattr(db.get(Organization, org_of(cu)), "timezone", None) or "UTC")
+    if start:
+        conds.append(CandidateApplication.created_at >= datetime.combine(start, time(), tz))
+    if end:
+        conds.append(CandidateApplication.created_at < datetime.combine(end + timedelta(days=1), time(), tz))
+    last = (select(Attempt.instance_id, Attempt.user_id, func.max(Attempt.id).label("attempt_id"))
+            .where(Attempt.status.in_(("submitted", "evaluated"))).group_by(Attempt.instance_id, Attempt.user_id).subquery())
+    stage = CandidateApplication.stage
+    n = lambda *s: func.count(case((stage.in_(s), 1)))  # noqa: E731
+    rows = db.execute(
+        select(JobOpening.id, JobOpening.title, JobOpening.status, JobOpening.openings, func.count(CandidateApplication.id),
+               func.count(CandidateApplication.instance_id), func.count(last.c.attempt_id), func.avg(EvaluationResult.percentage),
+               n("shortlisted", "interview", "hired"), n("interview"), n("hired"), n("rejected"))
+        .outerjoin(CandidateApplication, and_(*conds))
+        .outerjoin(Candidate, Candidate.id == CandidateApplication.candidate_id)
+        .outerjoin(last, and_(last.c.instance_id == CandidateApplication.instance_id, last.c.user_id == Candidate.user_id))
+        .outerjoin(EvaluationResult, EvaluationResult.attempt_id == last.c.attempt_id)
+        .where(*job_scope(cu)).group_by(JobOpening.id, JobOpening.title, JobOpening.status, JobOpening.openings)
+        .order_by(JobOpening.title, JobOpening.id))
+    return [{"job_id": i, "job": t, "status": s, "openings": o, "applications": a, "invited": inv, "completed": c,
+             "average": round(float(avg), 1) if avg is not None else None, "shortlisted": sh, "interview": iv, "hired": h, "rejected": r}
+            for i, t, s, o, a, inv, c, avg, sh, iv, h, r in rows]
 
 
 def candidate_home(db: Session, cu: CurrentUser) -> dict:
@@ -135,7 +179,8 @@ def candidate_home(db: Session, cu: CurrentUser) -> dict:
                     "instance_id": inst.id if inst else None, "status": status,
                     "opens_at": inst.opens_at.isoformat() if inst else None, "closes_at": inst.closes_at.isoformat() if inst else None,
                     "duration_minutes": (version.settings or {}).get("duration_minutes") if version else None,
-                    "mode": version.mode if version else None})
+                    "mode": version.mode if version else None,
+                    "result": _released(version, a, prog.get(a.id) or {}, db)})
     return {"name": cand.full_name, "email": cand.email, "applications": out, "server_now": now.isoformat()}
 
 

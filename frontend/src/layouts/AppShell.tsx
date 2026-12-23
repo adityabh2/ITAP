@@ -28,7 +28,7 @@ function isActive(e: NavEntry, path: string) {
   return e.end ? path === e.to : path === e.to || path.startsWith(`${e.to}/`);
 }
 
-function NavItem({ e, can, compact, path, nested }: { e: NavEntry; can: (...p: string[]) => boolean; compact?: boolean; path: string; nested?: boolean }) {
+function NavItem({ e, can, compact, path }: { e: NavEntry; can: (...p: string[]) => boolean; compact?: boolean; path: string }) {
   const tabs = e.tabs ? visibleTabs(e, can) : [];
   const to = tabs.length ? `${e.to}/${tabs[0].key}` : e.to;
   const active = isActive(e, path);
@@ -37,14 +37,17 @@ function NavItem({ e, can, compact, path, nested }: { e: NavEntry; can: (...p: s
       <NavLink to={active && tabs.length ? path : to} aria-label={compact ? e.label : undefined}
         end={!!e.end} data-active={active ? "true" : undefined} aria-current={active ? "page" : undefined}
         className={cn("relative flex h-9 items-center gap-3 overflow-hidden rounded-md text-[13.5px] font-medium transition-colors duration-150",
-          nested ? "pl-[42px] pr-3" : "px-[15px]",
+          "px-[15px]",
           active ? "text-white" : "text-slate-400 hover:bg-white/[.04] hover:text-slate-100")}>
-        {!nested && <e.icon aria-hidden className={cn("h-[17px] w-[17px] shrink-0 transition-colors duration-150", active ? "text-accent-300" : "text-slate-500")} />}
+        <e.icon aria-hidden className={cn("h-[17px] w-[17px] shrink-0 transition-colors duration-150", active ? "text-accent-300" : "text-slate-500")} />
         <span className={cn("truncate whitespace-nowrap transition-opacity duration-200", compact ? "opacity-0" : "opacity-100")}>{e.label}</span>
       </NavLink>
     </Tooltip>
   );
 }
+
+/** In an administrator's menu, their own pages say so: "My Exams" beside "Internal Exams". */
+export const ownLabel = (e: NavEntry) => (/^(My|Help)\b/.test(e.label) ? e.label : `My ${e.label}`);
 
 /** Sidebar navigation: one list, then the admin's own pages under a divider. The active highlight is one element
  * that slides to the current entry. */
@@ -74,9 +77,6 @@ function NavSection({ main, more, me, can, compact }: { main: NavEntry[]; more: 
     if (ind && !ready) { const r = requestAnimationFrame(() => setReady(true)); return () => cancelAnimationFrame(r); }
   }, [ind, ready]);
 
-  // An entry kept under another one shows while that part of the menu is in use, so the menu stays short.
-  const shown = main.filter((e) => !e.under || !main.some((m) => m.to === e.under) || isActive(e, loc.pathname)
-    || main.some((m) => (m.to === e.under || m.under === e.under) && isActive(m, loc.pathname)));
   if (!main.length && !more.length && !me.length) return null;
   return (
     <div ref={box} className="relative px-3">
@@ -87,7 +87,7 @@ function NavSection({ main, more, me, can, compact }: { main: NavEntry[]; more: 
         </span>
       )}
       <div className="space-y-0.5">
-        {shown.map((e) => <NavItem key={e.to} e={e} can={can} compact={compact} path={loc.pathname} nested={!compact && !!e.under && main.some((m) => m.to === e.under)} />)}
+        {main.map((e) => <NavItem key={e.to} e={e} can={can} compact={compact} path={loc.pathname} />)}
       </div>
       {more.length > 0 && (
         <div role="group" aria-label="More" className="mt-3 space-y-0.5 border-t border-white/[.07] pt-3">
@@ -98,7 +98,7 @@ function NavSection({ main, more, me, can, compact }: { main: NavEntry[]; more: 
         <div className="mt-3 border-t border-white/[.07] pt-3">
           {/* The administrator's own pages, listed directly (no "Me" group to open first). */}
           <div role="group" aria-label="Your own pages" className="space-y-0.5">
-            {me.map((e) => <NavItem key={e.to} e={e.to === "/my" ? { ...e, label: "My Home" } : e} can={can} compact={compact} path={loc.pathname} />)}
+            {me.map((e) => <NavItem key={e.to} e={{ ...e, label: ownLabel(e) }} can={can} compact={compact} path={loc.pathname} />)}
           </div>
         </div>
       )}
@@ -173,7 +173,7 @@ export default function AppShell({ groups, switcher, mySpace, children }: { grou
   }, [open]);
 
   const more = groups.filter((g) => g.title).flatMap((g) => g.items).filter((e) => !e.hidden && entryVisible(e, can));
-  const model = buildNav(groups.filter((g) => !g.title).flatMap((g) => g.items), MY, loc.pathname, (e) => entryVisible(e, can), !!mySpace);
+  const model = buildNav(groups.filter((g) => !g.title).flatMap((g) => g.items), MY.filter((e) => !mySpace || e.to !== "/notifications"), loc.pathname, (e) => entryVisible(e, can), !!mySpace);
   const unread = notif.data?.unread ?? 0;
 
   const renderSidebar = (compact: boolean) => (

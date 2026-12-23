@@ -1,4 +1,4 @@
-"""The starter skill catalogue: ten categories with common skills, added once per installation.
+"""The starter skill catalogue: eleven categories with common skills, added once per installation.
 
 A skill that already exists (in any letter case) is reused and never duplicated; it only gets a category when it had
 none. A skill named in several categories below is created once, in the first. Administrators can rename, move,
@@ -9,9 +9,13 @@ from sqlalchemy.orm import Session
 from ..models import Skill, SkillCategory, SystemSetting
 
 MARKER = "starter_skill_catalogue"
+MARKER_CONTAINERS = "starter_skill_catalogue_containers"  # what was added to the list later, once for everyone
+CONTAINERS = ("Docker images, Docker containers, Dockerfile, Docker Compose, Docker volumes, Docker networking, Kubernetes Pods, "
+              "Kubernetes Deployments, Kubernetes Services, Helm")
 STARTER: dict[str, str] = {
-    "DevOps and Cloud": "AWS, EC2, S3, IAM, VPC, Route 53, Docker, Kubernetes, Linux, Git, GitHub Actions, Jenkins, CI/CD, Terraform, Ansible, Monitoring",
+    "DevOps and Cloud": "AWS, EC2, S3, IAM, VPC, Route 53, Docker, Kubernetes, Linux, Git, GitHub Actions, Jenkins, CI/CD, Terraform, Ansible, Monitoring, CloudWatch",
     "Linux Administration": "Ubuntu, Linux file systems, Users and permissions, SSH, Systemd, Bash, Cron jobs, Networking, Troubleshooting, Security hardening",
+    "Docker and Kubernetes": CONTAINERS,
     "Networking": "TCP/IP, IPv4, IPv6, Subnetting, VLAN, Routing, Switching, DNS, DHCP, Firewall, VPN, Wi-Fi, Network troubleshooting",
     "CCTV and Surveillance": "IP camera configuration, Camera installation, ONVIF, RTSP, RTP, NVR, DVR, PoE, Video encoding, H.264, H.265, PTZ, CCTV troubleshooting",
     "VMS and Video Streaming": "VMS architecture, Camera registration, Live streaming, Playback, Recording schedules, Stream monitoring, Video latency, Packet loss, API integration, Device health",
@@ -25,12 +29,14 @@ STARTER: dict[str, str] = {
 
 def seed_starter_skills(db: Session) -> dict:
     """{categories, skills} created; both 0 when it already ran. Commits."""
-    if db.scalar(select(SystemSetting.id).where(SystemSetting.key == MARKER)):
+    done = set(db.scalars(select(SystemSetting.key).where(SystemSetting.key.in_((MARKER, MARKER_CONTAINERS)))))
+    if MARKER_CONTAINERS in done:
         return {"categories": 0, "skills": 0}
+    todo = {"DevOps and Cloud": "CloudWatch", "Docker and Kubernetes": CONTAINERS} if MARKER in done else STARTER
     categories = {c.name.casefold(): c for c in db.scalars(select(SkillCategory))}
     skills = {s.name.casefold(): s for s in db.scalars(select(Skill))}
     made = {"categories": 0, "skills": 0}
-    for name, listed in STARTER.items():
+    for name, listed in todo.items():
         cat = categories.get(name.casefold())
         if cat is None:
             cat = categories[name.casefold()] = SkillCategory(name=name)
@@ -45,6 +51,6 @@ def seed_starter_skills(db: Session) -> dict:
                 made["skills"] += 1
             elif found.category_id is None:
                 found.category_id = cat.id
-    db.add(SystemSetting(key=MARKER, value=made))
+    db.add_all(SystemSetting(key=k, value=made) for k in (MARKER, MARKER_CONTAINERS) if k not in done)
     db.commit()
     return made

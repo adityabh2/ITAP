@@ -1,7 +1,6 @@
-"""New examinations are proctored unless the administrator chooses otherwise: every built-in template ships with
-proctored mode, every check switched on, and "warn twice, then end the exam automatically" for leaving the exam.
-Templates already stored with the earlier defaults are moved once; a template an administrator then sets back to
-normal stays normal."""
+"""New examinations are normal and give nobody the same question unless the administrator chooses otherwise. Choosing
+proctored switches every check on, with "warn twice, then end the exam". Stored built-in templates that still hold the
+earlier shipped settings are moved once; a template an administrator changed is left alone."""
 from sqlalchemy import select
 
 from app.models import ExamTemplate, SystemSetting
@@ -11,37 +10,47 @@ ALL_ON = ("require_camera", "require_microphone", "require_fullscreen", "block_c
           "snapshots", "manual_review")
 
 
-def test_every_built_in_template_is_proctored_with_every_check_on(f, admin):
-    rows = f.api("GET", "/assessment-templates", admin, 200).json()
-    built_in = [t for t in rows if t["builtin"]]
-    assert len(built_in) == len(templates.SYSTEM)
-    for t in built_in:
-        assert t["mode"] == "proctored", t["key"]
-        assert all(t["security"][k] is True for k in ALL_ON), (t["key"], t["security"])
-        assert t["security"]["tab_switch"] == "end_third", t["key"]   # warn, final warning, then the exam ends
+def _list(f, admin):
+    return {t["key"]: t for t in f.api("GET", "/assessment-templates", admin, 200).json() if t["builtin"]}
 
 
-def test_an_exam_made_from_a_template_warns_twice_then_ends(f, admin, db):
-    sec = exam_creation.security_settings(templates.SYSTEM_BY_KEY["weekly_knowledge"]["config"]["security"])
-    assert sec["auto_submit"] is True
-    assert sec["policy"]["tab_switch"] == ["warn", "final_warn", "submit"]
-    assert sec["require_camera"] and sec["require_microphone"] and sec["require_fullscreen"] and sec["snapshots_enabled"]
+def test_every_built_in_template_is_normal_with_unique_papers(f, admin):
+    rows = _list(f, admin)
+    assert len(rows) == len(templates.SYSTEM)
+    for t in rows.values():
+        assert t["mode"] == "normal" and t["unique_papers"] is True, t["key"]
+        assert not (t["security"]["require_camera"] or t["security"]["require_microphone"] or t["security"]["snapshots"]), t["key"]
 
 
-def test_stored_templates_on_the_earlier_defaults_move_once_and_later_choices_are_kept(f, admin, db):
-    f.api("GET", "/assessment-templates", admin, 200)  # seeds the built-in rows
-    row = db.scalar(select(ExamTemplate).where(ExamTemplate.key == "weekly_knowledge"))
-    row.config = {**row.config, "mode": "normal", "security": dict(templates.NORMAL_SECURITY)}   # as shipped before
-    marker = db.scalar(select(SystemSetting).where(SystemSetting.key == templates.PROCTORED_DEFAULT_KEY))
-    if marker:
-        db.delete(marker)
+def test_choosing_proctored_switches_every_check_on_and_warns_twice_then_ends(f, admin, db):
+    _list(f, admin)
+    cfg = templates._apply(db, dict(templates.SYSTEM_BY_KEY["weekly_knowledge"]["config"]), templates.ConfigFields(mode="proctored"))
+    assert all(cfg["security"][k] is True for k in ALL_ON) and cfg["security"]["tab_switch"] == "end_third"
+    sec = exam_creation.security_settings(cfg["security"])
+    assert sec["auto_submit"] is True and sec["policy"]["tab_switch"] == ["warn", "final_warn", "submit"]
+
+
+def test_stored_templates_move_once_and_choices_are_kept(f, admin, db):
+    _list(f, admin)
+    old = {"mode": "proctored", "security": dict(templates.PROCTORED_SECURITY), "unique_papers": False}
+    for key, extra in (("weekly_knowledge", {}), ("technical", {"security": {**templates.PROCTORED_SECURITY, "grace_seconds": 90}})):
+        row = db.scalar(select(ExamTemplate).where(ExamTemplate.key == key))
+        row.config = {**row.config, **old, **extra}
+    db.delete(db.scalar(select(SystemSetting).where(SystemSetting.key == templates.NORMAL_DEFAULT_KEY)))
     db.commit()
-    t = next(x for x in f.api("GET", "/assessment-templates", admin, 200).json() if x["key"] == "weekly_knowledge")
-    assert t["mode"] == "proctored" and t["security"]["require_camera"] is True and t["security"]["tab_switch"] == "end_third"
-    # The administrator now deliberately makes this template a normal one: it stays that way.
+    t = _list(f, admin)
+    assert t["weekly_knowledge"]["mode"] == "normal" and t["weekly_knowledge"]["unique_papers"] is True
+    assert t["technical"]["mode"] == "proctored" and t["technical"]["security"]["grace_seconds"] == 90  # somebody chose this
     db.expire_all()
     row = db.scalar(select(ExamTemplate).where(ExamTemplate.key == "weekly_knowledge"))
-    row.config = {**row.config, "mode": "normal", "security": dict(templates.NORMAL_SECURITY)}
+    row.config = {**row.config, **old}
     db.commit()
-    t = next(x for x in f.api("GET", "/assessment-templates", admin, 200).json() if x["key"] == "weekly_knowledge")
-    assert t["mode"] == "normal" and t["security"]["require_camera"] is False
+    assert _list(f, admin)["weekly_knowledge"]["mode"] == "proctored"  # chosen after the move: stays
+
+
+def test_the_organisation_decides_whether_papers_are_unique_by_default(f, admin, db):
+    assert f.api("GET", "/organization", admin, 200).json()["settings"]["unique_papers_default"] is True
+    f.api("PUT", "/organization/settings", admin, 200, json={"unique_papers_default": False})
+    assert {t["unique_papers"] for t in _list(f, admin).values()} == {False}
+    f.api("PUT", "/organization/settings", admin, 200, json={"unique_papers_default": True})
+    assert {t["unique_papers"] for t in _list(f, admin).values()} == {True}

@@ -1,0 +1,82 @@
+/** Who was given sign-in details and whether each message left: failed ones are sent again, lost ones replaced. */
+import { useState } from "react";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { BellRing, Mail, RefreshCw } from "lucide-react";
+import { Badge, Button, Card, ConfirmButton, DataPagination, Dialog, EmptyState, ErrorBox, Input, Loading, PageHeader, Select, TBody, Td, Th, THead, Table } from "@/components/ui";
+import { get, post, qs } from "@/services/api-client";
+import { useAuth } from "@/contexts/AuthContext";
+import { useAction } from "@/hooks/useApi";
+import { InlineError } from "@/components/shared/organization";
+import { fmtDateTime } from "@/utils";
+import { AccessBadge, CredentialList } from "./Credentials";
+import { PROGRESS_LABELS, RECRUITMENT_KEYS as INV, canReissue, type Application, type Credential, type RecruitmentExam } from "./model";
+
+const FILTERS = [["any", "Everyone invited"], ["sent", "Sent"], ["queued", "Waiting to be sent"], ["failed", "Failed"], ["not_set_up", "Not e-mailed"], ["revoked", "Access ended"]] as const;
+
+export default function Invitations() {
+  const { can } = useAuth();
+  const manage = can("recruitment.manage");
+  const [exam, setExam] = useState("");
+  const [access, setAccess] = useState("any");
+  const [q, setQ] = useState("");
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(25);
+  const [issued, setIssued] = useState<Credential | null>(null);
+  const exams = useQuery({ queryKey: ["recruitment", "assessments"], queryFn: () => get<RecruitmentExam[]>("/recruitment/assessments") });
+  const list = useQuery({ queryKey: ["recruitment", "invitations", exam, access, q, page, pageSize], placeholderData: keepPreviousData, refetchInterval: 30_000,
+    queryFn: () => get<{ items: Application[]; total: number }>(`/recruitment/applications${qs({ page, page_size: pageSize, access, instance_id: exam || undefined, q: q.trim() || undefined })}`) });
+  const chosen = exams.data?.find((x) => String(x.instance_id) === exam);
+  const retry = useAction((id: number) => post<{ retried: number }>(`/instances/${id}/retry-emails`), { invalidate: INV,
+    success: (r: { retried: number }) => (r.retried ? `Sending ${r.retried} again` : "No failed e-mails to send again") });
+  const remind = useAction((id: number) => post<{ reminded: number; already: number }>(`/recruitment/assessments/${id}/remind`), { invalidate: INV,
+    success: (r: { reminded: number; already: number }) => r.reminded ? `Reminding ${r.reminded} ${r.reminded === 1 ? "candidate" : "candidates"}` : r.already ? "They were already reminded within the hour" : "Everyone has started or finished" });
+  const reissue = useAction((id: number) => post<Credential>(`/recruitment/applications/${id}/credentials`), { invalidate: INV, onSuccess: (r: Credential) => setIssued(r) });
+  const first = <T,>(set: (v: T) => void) => (v: T) => { set(v); setPage(1); };
+  return (
+    <div>
+      <PageHeader title="Invitations" description="Each candidate's own sign-in details. Sent means the mail server accepted the message; it does not prove that it was read." />
+      <Card>
+        <div className="grid grid-cols-1 gap-2 border-b border-slate-100 p-3 md:grid-cols-3">
+          <Input value={q} onChange={(e) => first(setQ)(e.target.value)} placeholder="Search a name or e-mail" aria-label="Search invitations" />
+          <Select value={exam} onChange={(e) => first(setExam)(e.target.value)} aria-label="Assessment"><option value="">Every assessment</option>
+            {exams.data?.map((x) => <option key={x.instance_id} value={x.instance_id}>{x.name} · {x.job}</option>)}</Select>
+          <Select value={access} onChange={(e) => first(setAccess)(e.target.value)} aria-label="Delivery">{FILTERS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</Select>
+        </div>
+        {manage && chosen && chosen.state !== "closed" && (
+          <div className="flex flex-wrap items-center gap-2 border-b border-slate-100 px-3 py-2">
+            <span className="flex-1 text-xs text-slate-500">{chosen.name}: closes {fmtDateTime(chosen.closes_at)}</span>
+            {!!chosen.access.failed && <Button size="sm" variant="secondary" loading={retry.isPending} onClick={() => retry.mutate(chosen.instance_id)}><RefreshCw className="h-3.5 w-3.5" /> Retry failed e-mails</Button>}
+            {!!chosen.progress.pending && <ConfirmButton title="Remind candidates" confirmLabel="Send reminders"
+              message={`E-mail the ${chosen.progress.pending} ${chosen.progress.pending === 1 ? "candidate" : "candidates"} of “${chosen.name}” who have not started. The reminder has their username, never the password.`}
+              onConfirm={() => remind.mutateAsync(chosen.instance_id).catch(() => undefined)}><BellRing className="h-3.5 w-3.5" /> Remind who has not started</ConfirmButton>}
+          </div>
+        )}
+        {list.isLoading ? <Loading /> : list.error ? <div className="p-4"><ErrorBox error={list.error} onRetry={() => list.refetch()} /></div> : !list.data?.items.length ? (
+          <EmptyState icon={<Mail />} title="No invitations" description={exam || q || access !== "any" ? "Change the search or the filters." : "Create an assessment from a job and its candidates are listed here."} />
+        ) : (
+          <Table><THead><Th>Candidate</Th><Th>Job</Th><Th>Sign-in details</Th><Th>Assessment</Th><Th /></THead>
+            <TBody>{list.data.items.map((a) => (
+              <tr key={a.id}><Td><div className="font-medium text-slate-900">{a.candidate}</div><div className="text-xs text-slate-500">{a.email}</div></Td><Td>{a.job}</Td>
+                <Td><AccessBadge status={a.access_status} /></Td>
+                <Td><Badge tone={a.assessment_status === "evaluated" ? "green" : a.assessment_status === "missed" ? "red" : "slate"}>{PROGRESS_LABELS[a.assessment_status ?? ""] ?? "Not started"}</Badge></Td>
+                <Td className="text-right">{manage && canReissue(a) && <ConfirmButton title={`New sign-in details for ${a.candidate}`} confirmLabel="Give new details"
+                  message="A new username and password are created and e-mailed. The old ones stop working at once. An assessment already started continues where it was."
+                  onConfirm={() => reissue.mutateAsync(a.id).catch(() => undefined)}>New sign-in details</ConfirmButton>}</Td></tr>))}</TBody></Table>
+        )}
+        {(list.data?.total ?? 0) > 0 && <DataPagination page={page} pageSize={pageSize} total={list.data?.total ?? 0} onPage={setPage} onPageSize={(n) => { setPageSize(n); setPage(1); }} noun="invitations" />}
+      </Card>
+      <InlineError error={retry.error ?? remind.error ?? reissue.error} />
+      <IssuedDialog issued={issued} onClose={() => setIssued(null)} />
+    </div>
+  );
+}
+
+export function IssuedDialog({ issued, onClose }: { issued: Credential | null; onClose: () => void }) {
+  return (
+    <Dialog open={!!issued} onOpenChange={(o) => !o && onClose()} title={`Sign-in details · ${issued?.candidate ?? ""}`} wide
+      description={issued?.emailed ? "These are being e-mailed to the candidate. The password is shown only now." : "E-mail delivery is not set up: send these yourself now. The password cannot be shown again."}
+      footer={<Button onClick={onClose}>Done</Button>}>
+      {issued && <CredentialList items={[issued]} />}
+    </Dialog>
+  );
+}

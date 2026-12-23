@@ -5,7 +5,8 @@ an administrator already set cannot be changed by the employee here."""
 import pytest
 from sqlalchemy import select
 
-from app.models import Department, Designation, EmployeeProfile, Organization
+from app.models import (Department, DepartmentCompetency, Designation, DesignationCompetency, EmployeeProfile, Organization,
+                        Skill)
 
 
 @pytest.fixture()
@@ -66,3 +67,26 @@ def test_the_profile_becomes_incomplete_again_when_every_topic_is_removed(f, adm
     assert _needed(f, emp) is False
     f.api("PUT", "/me/expertise", emp, 200, json={"topics": []})
     assert _needed(f, emp) is True
+
+
+def test_the_picker_offers_the_skill_catalogue(f, admin, db):
+    """Before anyone has listed a topic: the department's and designation's required skills first, then the catalogue."""
+    org = db.scalar(select(Organization.id))
+    dep, des = Department(organization_id=org, name="Cloud"), Designation(organization_id=org, name="Cloud Engineer")
+    aws, docker, off = Skill(name="AWS"), Skill(name="Docker"), Skill(name="Old tool", is_active=False)
+    db.add_all([dep, des, aws, docker, off])
+    db.commit()
+    db.add_all([DepartmentCompetency(department_id=dep.id, skill_id=aws.id, required_level=3),
+                DesignationCompetency(designation_id=des.id, skill_id=docker.id, required_level=3)])
+    db.commit()
+    who = f.user("c@test.local", department_id=dep.id, designation_id=des.id)
+
+    def names(path="/expertise/suggestions"):
+        r = f.api("GET", path, who, 200).json()
+        return {k: [t["name"] for t in r[k]] for k in ("popular", "department", "results")} | {"exact": r["exact"]}
+    first = names()
+    assert first["department"] == ["AWS", "Docker"] and "Docker" in first["popular"] and "Old tool" not in first["popular"]
+    assert names("/expertise/suggestions?q=dock") == {**first, "results": ["Docker"], "exact": False}
+    assert names("/expertise/suggestions?q=docker")["exact"] is True
+    f.api("PUT", "/me/expertise", who, 200, json={"topics": ["docker"]})
+    assert names("/expertise/suggestions?q=docker")["results"] == ["docker"]  # listed once, in the spelling that was typed

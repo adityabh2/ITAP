@@ -1,8 +1,8 @@
 /**
  * The external candidate's side. CandidateLogin takes the username and password issued for one examination;
  * CandidateAccess still opens the personal links sent before there were usernames. Both start a restricted session.
- * CandidateHome shows the job, the assessment and whether it is done. A candidate never sees scores here, other
- * applicants, or any employee page: the server refuses everything except their own examination.
+ * CandidateHome shows the job, the assessment and whether it is done. A score shows only when
+ * the recruiter chose to release results. A candidate never sees other applicants, or any employee page: the server refuses everything except their own examination.
  */
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -14,7 +14,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import AuthShell from "@/features/authentication/AuthShell";
 import { rememberCandidate } from "./candidateFlag";
 import { Logo } from "@/components/shared/Logo";
-import { fmtDateTime } from "@/utils";
+import { fmtDateTime, pct } from "@/utils";
 
 export function CandidateLogin() {
   const nav = useNavigate();
@@ -82,7 +82,7 @@ export function CandidateAccess() {
 
 type Home = {
   name: string; email: string; server_now: string;
-  applications: { job: string | null; assessment: string | null; instance_id: number | null; status: string; opens_at: string | null;
+  applications: { job: string | null; assessment: string | null; instance_id: number | null; status: string; opens_at: string | null; result?: { percentage: number; score: number; max_score: number } | null;
     closes_at: string | null; duration_minutes: number | null; mode: string | null }[];
 };
 
@@ -125,7 +125,7 @@ export default function CandidateHome() {
                     </div>
                   )}
                   <div className="mt-4">
-                    {done ? <p className="flex items-center gap-2 text-sm text-emerald-700"><CheckCircle2 className="h-4 w-4" /> Your assessment was received. The recruitment team will contact you.</p>
+                    {done ? <p className="flex items-center gap-2 text-sm text-emerald-700"><CheckCircle2 className="h-4 w-4" /> Your assessment was received. The recruitment team will contact you.{a.result && ` Your score: ${a.result.score} of ${a.result.max_score} (${pct(a.result.percentage)}).`}</p>
                       : ready && a.instance_id ? <Button asChild><Link to={`/exam/${a.instance_id}`}><PlayCircle className="h-4 w-4" /> {a.status === "In progress" ? "Continue the assessment" : "Start the assessment"}</Link></Button>
                       : <p className="text-sm text-slate-500">{a.status === "Not open yet" ? "You can start when the assessment opens. Keep your sign-in details." : a.status === "Closed" ? "This assessment has closed." : "Your assessment has not been set up yet."}</p>}
                   </div>

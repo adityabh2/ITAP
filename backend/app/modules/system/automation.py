@@ -42,7 +42,7 @@ LABELS = {
     "generate_module_questions": "Generate module questions", "run_schedules": "Generate scheduled sessions",
     "module_exam_supply": "Module exam question supply",
     "task_and_review_reminders": "Task and review reminders", "purge_evidence": "Purge expired evidence",
-    "refresh_reviews": "Refresh monthly reviews",
+    "refresh_reviews": "Refresh monthly reviews", "build_campaigns": "Build large examinations",
 }
 
 

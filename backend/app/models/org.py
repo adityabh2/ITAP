@@ -27,6 +27,8 @@ class OrganizationSettings(IdMixin, TimestampMixin, Base):
     require_employee_id: Mapped[bool] = mapped_column(Boolean, default=False)
     require_email_verification: Mapped[bool] = mapped_column(Boolean, default=True)
     auto_approve_registrations: Mapped[bool] = mapped_column(Boolean, default=True)  # once the e-mail is verified
+    # New examinations give no question to two people unless this is switched off (migration 0028).
+    unique_papers_default: Mapped[bool] = mapped_column(Boolean, default=True)
     evidence_retention_days: Mapped[int] = mapped_column(Integer, default=90)
     exam_reminder_minutes: Mapped[list] = mapped_column(JSON, default=lambda: [1440, 60, 15])
     # Monthly rating thresholds (score >= threshold -> rating level). Index 0 is level 2.

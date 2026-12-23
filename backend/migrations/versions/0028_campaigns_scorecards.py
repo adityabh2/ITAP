@@ -26,6 +26,7 @@ def _index(table, *cols):
 
 
 def upgrade() -> None:
+    op.add_column("organization_settings", sa.Column("unique_papers_default", sa.Boolean(), nullable=False, server_default=sa.true()))
     op.create_table(
         "campaigns",
         sa.Column("id", sa.Integer(), primary_key=True),
@@ -63,3 +64,4 @@ def downgrade() -> None:
     op.drop_constraint("candidate_applications_campaign_id_fkey", "candidate_applications", type_="foreignkey")
     op.drop_column("candidate_applications", "campaign_id")
     op.drop_table("campaigns")
+    op.drop_column("organization_settings", "unique_papers_default")

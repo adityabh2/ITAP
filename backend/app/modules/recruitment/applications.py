@@ -4,19 +4,22 @@ A candidate is not an employee: no user account and no employee profile is made 
 never include applicants. Adding candidates is repeatable: the same e-mail is one candidate, with at most one
 application per job. Every move is recorded with who made it; nothing here hires or rejects by itself."""
 import re
+from datetime import timedelta
 
 from fastapi import HTTPException
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
+from ...core import clock
 from ...core.security import CurrentUser
-from ...models import Candidate, CandidateApplication, CandidateReview, CandidateStageHistory, JobOpening, User
+from ...models import Candidate, CandidateApplication, CandidateInterview, CandidateReview, CandidateStageHistory, JobOpening, User
 from ...services.audit import audit
 from ...utils.pagination import PageParams, envelope, fetch
 from .common import NEXT, STAGES, get_application_or_404, get_job_or_404, job_scope, org_of, record_move, sees_all
-from .credentials import access_status, revoke
+from .credentials import ACCESS, access_query, access_status, revoke
 from .results import result_out, skill_names, sync_stages
-from .schemas import CandidateIn, CandidatesIn, ReviewIn, StageIn
+from .schemas import CandidateIn, CandidatesIn, CheckIn, ReviewIn, StageIn
+from .scorecards import interviews, scorecard
 
 EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
@@ -53,6 +56,58 @@ def add_candidates(db: Session, cu: CurrentUser, job_id: int, body: CandidatesIn
     return {"added": added, "already": already}
 
 
+def check_candidates(db: Session, cu: CurrentUser, job_id: int, body: CheckIn) -> dict:
+    """For each row: new, known (applied for another job), on_job, employee, repeated in the file, or invalid."""
+    job = get_job_or_404(db, cu, job_id)
+    emails = [r.email.strip().lower() for r in body.candidates]
+    known: dict[str, set[str]] = {}
+    here: set[str] = set()
+    staff: set[str] = set()
+    wanted = sorted({e for e in emails if e})
+    for k in range(0, len(wanted), 900):
+        part = wanted[k:k + 900]
+        for email, jid, title in db.execute(select(Candidate.email, JobOpening.id, JobOpening.title)
+                                            .outerjoin(CandidateApplication, CandidateApplication.candidate_id == Candidate.id)
+                                            .outerjoin(JobOpening, JobOpening.id == CandidateApplication.job_id)
+                                            .where(Candidate.organization_id == org_of(cu), Candidate.email.in_(part))):
+            known.setdefault(email, set()).update({title} if title else ())
+            if jid == job.id:
+                here.add(email)
+        staff |= set(db.scalars(select(func.lower(User.email)).where(func.lower(User.email).in_(part), User.status != "candidate")))
+    seen: set[str] = set()
+    rows = []
+    for r, email in zip(body.candidates, emails):
+        note = None
+        if not EMAIL.match(email) or len(email) > 255:
+            status, note = "invalid", "The e-mail address is not valid" if email else "No e-mail address"
+        elif not r.full_name.strip() or len(r.full_name) > 200:
+            status, note = "invalid", "The name is missing or too long"
+        elif email in seen:
+            status, note = "repeated", "Same e-mail as an earlier row"
+        elif email in staff:
+            status, note = "employee", "Already has an employee account; assess employees with an internal examination"
+        elif email in here:
+            status, note = "on_job", "Already on this job"
+        elif email in known:
+            status = "known"
+            note = f"Applied for {', '.join(sorted(known[email]))}" if known[email] else "Already a candidate"
+        else:
+            status = "new"
+        seen.add(email)
+        rows.append({"full_name": r.full_name, "email": r.email, "status": status, "note": note})
+    return {"rows": rows, "ready": sum(r["status"] in ("new", "known") for r in rows)}
+
+
+def find_candidates(db: Session, cu: CurrentUser, q: str, not_on_job: int | None) -> list[dict]:
+    term = f"%{q.strip().lower()}%"
+    stmt = select(Candidate).where(Candidate.organization_id == org_of(cu),
+                                   or_(func.lower(Candidate.full_name).like(term), func.lower(Candidate.email).like(term)))
+    if not_on_job:
+        stmt = stmt.where(Candidate.id.not_in(select(CandidateApplication.candidate_id).where(CandidateApplication.job_id == not_on_job)))
+    return [{"id": c.id, "full_name": c.full_name, "email": c.email, "phone": c.phone}
+            for c in db.scalars(stmt.order_by(Candidate.full_name, Candidate.id).limit(20))]
+
+
 def _app_row(app: CandidateApplication, cand: Candidate, job: JobOpening) -> dict:
     return {"id": app.id, "candidate_id": cand.id, "candidate": cand.full_name, "email": cand.email, "phone": cand.phone,
             "experience": cand.experience, "job_id": job.id, "job": job.title, "stage": app.stage,
@@ -61,12 +116,19 @@ def _app_row(app: CandidateApplication, cand: Candidate, job: JobOpening) -> dic
 
 
 def list_applications(db: Session, cu: CurrentUser, job_id: int | None, stage: str | None, q: str | None,
-                      page: int | None, page_size: int | None) -> dict | list:
+                      page: int | None, page_size: int | None, access: str | None = None, instance_id: int | None = None) -> dict | list:
     stmt = (select(CandidateApplication).join(JobOpening, JobOpening.id == CandidateApplication.job_id)
             .join(Candidate, Candidate.id == CandidateApplication.candidate_id)
             .where(*job_scope(cu)))
     if job_id:
         stmt = stmt.where(CandidateApplication.job_id == job_id)
+    if instance_id:
+        stmt = stmt.where(CandidateApplication.instance_id == instance_id)
+    if access:
+        given = access_query()
+        stmt = stmt.join(given, given.c.application_id == CandidateApplication.id)
+        if access != "any":
+            stmt = stmt.where(given.c.state == access)
     if stage:
         stmt = stmt.where(CandidateApplication.stage.in_(stage.split(",")))
     if q and q.strip():
@@ -98,9 +160,10 @@ def get_application(db: Session, cu: CurrentUser, app_id: int) -> dict:
                 "at": h.at.isoformat()} for h in moves]
     reviews = [{"id": r.id, "reviewer": names.get(r.reviewer_id), "recommendation": r.recommendation, "comment": r.comment,
                 "at": r.created_at.isoformat() if r.created_at else None} for r in written]
-    return {**_app_row(app, cand, job), "history": history, "reviews": reviews, "has_assessment": bool(app.instance_id),
+    result = result_out(prog.get("result"), skill_names(db))
+    return {**_app_row(app, cand, job), "scorecard": scorecard(db, app, job, result), "interviews": interviews(db, app.id), "history": history, "reviews": reviews, "has_assessment": bool(app.instance_id),
             "instance_id": app.instance_id, "assessment_status": prog.get("status"), "attempt_id": prog.get("attempt_id"),
-            "access_status": access_status(db, [app.id]).get(app.id), "result": result_out(prog.get("result"), skill_names(db))}
+            "access_status": access_status(db, [app.id]).get(app.id), "result": result}
 
 
 def move(db: Session, cu: CurrentUser, app_id: int, body: StageIn) -> dict:
@@ -115,6 +178,8 @@ def move(db: Session, cu: CurrentUser, app_id: int, body: StageIn) -> dict:
     old, app.stage = app.stage, body.stage
     if not NEXT[body.stage] and body.stage != "hired":
         revoke(db, app)  # left the process: their sign-in details stop working
+        if app.instance_id is None:
+            app.campaign_id = None  # a campaign still being made leaves them out
     record_move(db, app, old, body.stage, cu.id, body.note)
     audit(db, cu.id, "recruitment.application.stage", "candidate_application", app.id, {"stage": old}, {"stage": body.stage})
     db.commit()
@@ -153,5 +218,14 @@ def dashboard(db: Session, cu: CurrentUser) -> dict:
                            .join(JobOpening, JobOpening.id == CandidateApplication.job_id).where(*scope)) or 0
     if sees_all(cu):  # a recruiter also counts people not yet attached to a job
         candidates = db.scalar(select(func.count()).select_from(Candidate).where(Candidate.organization_id == org_of(cu))) or 0
-    return {"jobs": sum(jobs.values()), "open_jobs": jobs.get("open", 0), "candidates": candidates,
+    recent = db.scalar(select(func.count()).select_from(CandidateApplication).join(JobOpening, JobOpening.id == CandidateApplication.job_id)
+                       .where(*scope, CandidateApplication.created_at >= clock.now() - timedelta(days=7))) or 0
+    planned = db.scalar(select(func.count()).select_from(CandidateInterview).join(
+        CandidateApplication, CandidateApplication.id == CandidateInterview.application_id).join(JobOpening, JobOpening.id == CandidateApplication.job_id)
+        .where(*scope, CandidateInterview.status == "scheduled")) or 0
+    given = access_query()
+    states = dict(db.execute(select(given.c.state, func.count()).join(CandidateApplication, CandidateApplication.id == given.c.application_id)
+                             .join(JobOpening, JobOpening.id == CandidateApplication.job_id).where(*scope).group_by(given.c.state)).all())
+    return {"invitations": {**{k: states.get(k, 0) for k in ACCESS}, "generated": sum(states.values())},
+            "new_applications": recent, "interviews_scheduled": planned, "jobs": sum(jobs.values()), "open_jobs": jobs.get("open", 0), "candidates": candidates,
             "applications": sum(stages.values()), "stages": {s: stages.get(s, 0) for s in STAGES}, "by_job": by_job}

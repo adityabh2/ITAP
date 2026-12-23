@@ -29,6 +29,7 @@ import { AdvancedSettings, DifficultyMix, Essentials, LevelPicker, QuestionTypes
 import { GenerateDialog, GeneratedReview, splitByMix, type GenItem } from "./GenerateQuestions";
 import { DiffChip, QuestionPicker, useBankQuestions } from "./QuestionPicker";
 import { ShortfallPanel } from "./ShortfallPanel";
+import { CampaignProgress } from "@/components/shared/CampaignProgress";
 import { AudienceBreakdown, cleanTargets, hasTargets, useAudiencePreview } from "./Audience";
 import { TemplateIcon } from "./Templates";
 import { clearLocalDraft, readLocalDraft, writeLocalDraft, type BuilderDraft } from "./draft";
@@ -41,15 +42,33 @@ function localInput(d: Date) {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 
-function fresh(t: Template): BuilderDraft {
+const closingFor = (opens: string, t: Template) => localInput(new Date(new Date(opens).getTime() + t.window_hours * 3600_000));
+
+/** A new examination: personal papers from each person's own topics, unless the template or a module names the skills. */
+export function fresh(t: Template, module = false): BuilderDraft {
   const opens = new Date(Date.now() + 24 * 3600_000); opens.setMinutes(0, 0, 0); opens.setHours(10);
-  const closes = new Date(opens.getTime() + t.window_hours * 3600_000);
   return {
     v: 1, steps: 5, template: t.key, templateVersion: t.version, step: 0, name: "", kind: t.kind || "skill", module_ids: [],
     skill_ids: [...t.skill_ids], department_ids: [], designation_ids: [], user_ids: [], cfg: toCfg(t), publish_mode: "now",
-    opens_at: localInput(opens), closes_at: localInput(closes), recurrence: "once", recurrence_until: "", reminders: [1440, 60, 15],
-    levelTouched: false, question_mode: "auto", question_ids: [], savedAt: new Date().toISOString(),
+    opens_at: localInput(opens), closes_at: closingFor(localInput(opens), t), recurrence: "once", recurrence_until: "", reminders: [1440, 60, 15],
+    levelTouched: false, question_mode: "auto", question_ids: [], personal_topics: !module && !t.skill_ids.length, savedAt: new Date().toISOString(),
   };
+}
+
+/** Another template replaces every setting it owns; the name, the people and the opening time stay. */
+export function withTemplate(d: BuilderDraft, t: Template): BuilderDraft {
+  const cfg = toCfg(t);
+  if (d.question_mode === "manual") cfg.unique_papers = false;  // one shared paper, chosen by hand
+  return { ...d, template: t.key, templateVersion: t.version, kind: t.kind || d.kind, cfg, levelTouched: false,
+    skill_ids: t.skill_ids.length ? [...t.skill_ids] : d.skill_ids, personal_topics: t.skill_ids.length ? false : d.personal_topics,
+    closes_at: d.opens_at ? closingFor(d.opens_at, t) : d.closes_at };
+}
+
+/** By hand = one paper for everybody. Going back restores the template's rule and, with no skills chosen, personal papers. */
+export function withQuestionMode(d: BuilderDraft, mode: "auto" | "manual", t?: Template): BuilderDraft {
+  if ((d.question_mode ?? "auto") === mode) return d;
+  return mode === "manual" ? { ...d, question_mode: mode, personal_topics: false, cfg: { ...d.cfg, unique_papers: false } }
+    : { ...d, question_mode: mode, personal_topics: !d.skill_ids.length, cfg: { ...d.cfg, unique_papers: t?.unique_papers ?? true } };
 }
 
 export default function ExamBuilder() {
@@ -70,7 +89,7 @@ export default function ExamBuilder() {
   const tpl = (wanted ? list.find((t) => t.key === wanted) : undefined) ?? list.find((t) => t.standard) ?? list.find((t) => t.key === "custom") ?? list[0];
   // "Create assessment" on a module: ?template=module_completion&module_id=<id> pre-fills the module, its skills and people.
   const moduleId = !start ? Number(params.get("module_id")) || null : null;
-  return <Builder key={`${tpl.key}-${start ? "resume" : "new"}-${moduleId ?? ""}`} templates={list} initial={start ?? fresh(tpl)}
+  return <Builder key={`${tpl.key}-${start ? "resume" : "new"}-${moduleId ?? ""}`} templates={list} initial={start ?? fresh(tpl, !!moduleId)}
     offerResume={!resume && !!local && !moduleId ? local : null} prefillModule={moduleId} />;
 }
 
@@ -157,6 +176,7 @@ function Builder({ templates, initial, offerResume, prefillModule = null }: {
   const [pickerOpen, setPickerOpen] = useState(false);
   const [genCounts, setGenCounts] = useState<Mix | null>(null);
   const [generated, setGenerated] = useState<GenItem[]>([]);
+  const [queued, setQueued] = useState<number | null>(null);  // a large examination being made by the server
   const first = useRef(true);
   const topRef = useRef<HTMLDivElement>(null);
   const requestKey = useRef(newRequestKey());  // a double click or a retry publishes one examination
@@ -216,14 +236,14 @@ function Builder({ templates, initial, offerResume, prefillModule = null }: {
       setD((x) => ({ ...x, cfg: { ...x.cfg, level: next, mix_shares: levelMix(next) } }));
       toast.message(`Exam level set to ${levelLabel(next)} from the chosen designation`);
     }
-  }, [suggested]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [suggested, d.template]); // eslint-disable-line react-hooks/exhaustive-deps
   const roleSkills = (profile.data?.skills ?? []).filter((s) => !d.skill_ids.includes(s.id));
 
   // "Questions needed": can every person get a full paper of new questions? (debounced; automatic selection only)
-  const checkBody: PrecheckBody | null = !manual && !personal && d.skill_ids.length && d.step >= 2
+  const checkBody: PrecheckBody | null = !manual && (personal ? hasAudience : d.skill_ids.length) && d.step >= 2
     ? { template: d.template, questions: d.cfg.questions, mix: d.cfg.mix_shares, level: d.cfg.level, qtypes: d.cfg.qtypes,
         unique_papers: d.cfg.unique_papers, allow_repeats: d.cfg.allow_repeats, max_attempts: d.cfg.max_attempts,
-        skill_ids: d.skill_ids, ...audienceIds } : null;
+        skill_ids: personal ? [] : d.skill_ids, ...(personal ? { personal_topics: true } : {}), ...audienceIds } : null;
   const [debounced, setDebounced] = useState<PrecheckBody | null>(checkBody);
   const checkKey = JSON.stringify(checkBody);
   useEffect(() => { const id = setTimeout(() => setDebounced(checkBody), 400); return () => clearTimeout(id); }, [checkKey]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -235,8 +255,8 @@ function Builder({ templates, initial, offerResume, prefillModule = null }: {
   const counts = mixCounts(d.cfg);
 
   function chooseTemplate(t: Template) {
-    setD((x) => ({ ...x, template: t.key, templateVersion: t.version, kind: t.kind || x.kind, cfg: toCfg(t),
-      skill_ids: t.skill_ids.length ? [...t.skill_ids] : x.skill_ids }));
+    setD((x) => withTemplate(x, t));
+    setErrors({});
     setTplOpen(false);
     toast.success(`Settings from “${t.name}” applied`);
   }
@@ -257,7 +277,7 @@ function Builder({ templates, initial, offerResume, prefillModule = null }: {
         setD((x) => ({
           ...x, module_ids: [m.id], name: x.name || `${m.name} assessment`,
           skill_ids: Array.from(new Set([...x.skill_ids, ...skillIds])),
-          department_ids: ids("department"), designation_ids: ids("designation"), user_ids: ids("user"),
+          personal_topics: false, department_ids: ids("department"), designation_ids: ids("designation"), user_ids: ids("user"),
         }));
         toast.message(`Filled in from “${m.name}”: its skills and the ${rows.length} group${rows.length === 1 ? "" : "s"} it is assigned to`);
       } catch (e) {
@@ -287,6 +307,7 @@ function Builder({ templates, initial, offerResume, prefillModule = null }: {
       if (personal) {
         const bare = (audPreview.data?.incomplete ?? []).filter((x) => x.missing.includes("topics"));
         if (bare.length) e.people = `${bare.length} ${bare.length === 1 ? "person has" : "people have"} no topics to be asked about. Complete the profile or untick them.`;
+        else if (check.data && !check.data.ok) e.pool = check.data.message;
       } else if (manual) {
         if (!chosen.length) e.pool = "Choose at least one question, or switch back to picking automatically";
         else if (seenCount && !d.cfg.allow_repeats) e.pool = `${seenCount} chosen question${seenCount === 1 ? " was" : "s were"} already seen by people sitting this exam. Remove ${seenCount === 1 ? "it" : "them"} or allow repeats.`;
@@ -319,14 +340,17 @@ function Builder({ templates, initial, offerResume, prefillModule = null }: {
     toTop();
   }
   const v1 = validate(1), v3 = validate(3);
-  const done = [!v1.name && !v1.skills, !v1.people, manual ? chosen.length > 0 : !!check.data?.ok, !(v3.opens || v3.closes || v3.until), false];
+  const done = [!v1.name && !v1.skills, !v1.people, manual ? chosen.length > 0 : !!check.data?.ok, d.step > 3 && !(v3.opens || v3.closes || v3.until), false];
 
   function fix(kind: FixKind, value: number | null) {
-    if (kind === "generate") setGenCounts(splitByMix(Math.min(50, value ?? 5), d.cfg.mix_shares));
+    if (kind === "generate") {
+      const short = check.data?.shortage?.[0];
+      setGenCounts(short && short.missing <= 50 ? short.mix : splitByMix(Math.min(50, short?.missing ?? value ?? 5), d.cfg.mix_shares));
+    }
     else if (kind === "allow_repeats") { setCfg({ allow_repeats: true }); toast.success("Repeats allowed for this exam: people may see questions they had before"); }
     else if (kind === "shared_paper") { setCfg({ unique_papers: false }); toast.success("People may now share questions"); }
     else if (kind === "lower" && value) { setCfg({ questions: value }); toast.success(`Lowered to ${value} questions`); }
-    else if (kind === "choose") { set({ question_mode: "manual" }); setCfg({ unique_papers: false }); setPickerOpen(true); }
+    else if (kind === "choose") { setD((x) => withQuestionMode(x, "manual", tpl)); setPickerOpen(true); }
   }
   const afterReview = () => { for (const k of ["exam-precheck", "skill-pool", "pool-questions", "question-picker"]) qc.invalidateQueries({ queryKey: [k] }); };
 
@@ -351,6 +375,7 @@ function Builder({ templates, initial, offerResume, prefillModule = null }: {
       }
       const r = await post<any>("/assessments/quick-create", body);
       clearLocalDraft();
+      if (r.status === "queued") { setQueued(r.campaign_id); return; }  // finished by the server; progress is shown here
       for (const k of ["assessments", "instances", "dashboard-kpis", "dashboard-home", "upcoming-sessions", "my-assessments"]) qc.invalidateQueries({ queryKey: [k] });
       qc.invalidateQueries({ queryKey: templatesKey });
       toast.success(mode === "now" ? `“${d.name}” is published and opening now — ${r.people} ${r.people === 1 ? "person has" : "people have"} been notified`
@@ -362,8 +387,7 @@ function Builder({ templates, initial, offerResume, prefillModule = null }: {
       const msg = (err as Error).message;
       setServerErr(msg);
       if (msg.startsWith("Questions needed") || msg.startsWith("Some chosen questions") || msg.startsWith("These questions are not approved")) {
-        if (personal) { setErrors({ people: msg }); set({ step: 1 }); }
-        else { setErrors({ pool: msg }); set({ step: 2 }); }
+        set({ step: 2 }); setErrors({ pool: msg });
         toTop(); qc.invalidateQueries({ queryKey: ["exam-precheck"] }); qc.invalidateQueries({ queryKey: ["audience-preview"] });
       }
     } finally { setBusy(null); }
@@ -382,19 +406,24 @@ function Builder({ templates, initial, offerResume, prefillModule = null }: {
     } catch (e) { toast.error((e as Error).message); } finally { setBusy(null); }
   }
 
+  // Personal papers: the topics that are short first, then the rest of the catalogue.
+  const shortIds = (check.data?.shortage ?? []).map((s) => s.skill_id);
+  const genSkills = [...(check.data?.shortage ?? []).map((s) => ({ id: s.skill_id, name: s.skill })),
+    ...(skills.data ?? []).filter((s: any) => !shortIds.includes(s.id)).map((s: any) => ({ id: s.id, name: s.name }))];
   const skillName = (id: number) => (skills.data ?? []).find((s: any) => s.id === id)?.name ?? `#${id}`;
 
   const summary = [
                 ["Template", tpl?.name ?? "—"],
                 ["Type", titleCase(d.kind)],
-                ["Skills", d.skill_ids.length ? d.skill_ids.map(skillName).join(", ") : <span className="text-red-500">Not chosen</span>],
-                ["People", hasAudience ? `${people}${excluded ? ` (+${excluded} left out)` : ""}` : <span className="text-red-500">Not chosen</span>],
+                ["Coverage", personal ? (audPreview.data?.topics.length ? `Each person's own topics: ${audPreview.data.topics.join(", ")}` : "Each person's own topics") : d.skill_ids.length ? d.skill_ids.map(skillName).join(", ") : <span className="text-red-500">Not chosen</span>],
+                ["Audience", hasAudience ? `${people} ${people === 1 ? "person" : "people"}${audPreview.data ? ` in ${audPreview.data.departments} ${audPreview.data.departments === 1 ? "department" : "departments"}` : ""}${(d.exclude_user_ids?.length ?? 0) + excluded ? ` · ${(d.exclude_user_ids?.length ?? 0) + excluded} left out` : ""}` : <span className="text-red-500">Not chosen</span>],
                 ["Questions", manual ? `${chosen.length} hand-picked` : `${d.cfg.questions} · ${difficultyOf(d.cfg.mix_shares)}`],
                 ["Duration", `${d.cfg.duration_minutes} min · pass ${d.cfg.pass_percentage}%`],
                 ["Types", d.cfg.qtypes.length ? d.cfg.qtypes.map(qtypeLabel).join(", ") : "Any"],
                 ["Mode", d.cfg.mode === "proctored" ? "Proctored (camera & mic)" : "Normal"],
                 ["Level", `${levelLabel(d.cfg.level)}${d.cfg.allow_repeats ? " · repeats allowed" : ""}`],
-                ["Pool", manual ? `${chosen.length} chosen by hand` : check.data ? <span className={check.data.ok ? "text-teal-700" : "text-amber-700"}>{check.data.ok ? "Enough questions" : `${check.data.needed} more needed`}</span> : `${available} approved`],
+                ["Papers", manual || !d.cfg.unique_papers ? "Questions may be shared" : `No question given twice · ${needed} needed in all`],
+                ["Capacity", manual ? `${chosen.length} chosen by hand` : check.data ? <span className={check.data.ok ? "text-teal-700" : "text-amber-700"}>{check.data.ok ? "Enough questions" : `${check.data.needed} more needed`}</span> : personal ? "Checked once people are chosen" : `${available} approved`],
                 ["Release", d.publish_mode === "now" ? `Now, open ${d.cfg.window_hours} h` : d.publish_mode === "draft" ? "Draft" :
                   `${d.recurrence === "once" ? "" : d.recurrence === "weekly" ? "Weekly from " : "15th & 30th from "}${d.opens_at.replace("T", " ")}`],
               ] as [string, ReactNode][];
@@ -508,7 +537,7 @@ function Builder({ templates, initial, offerResume, prefillModule = null }: {
                 {hasAudience && <div className="mt-4"><AudienceBreakdown q={audPreview} personal={personal}
                   unticked={(d.exclude_user_ids ?? []).map((id) => ({ id, name: sitters.data?.find((p) => p.id === id)?.full_name ?? "…" }))}
                   onInclude={(id) => set({ exclude_user_ids: (d.exclude_user_ids ?? []).filter((x) => x !== id) })}
-                  onExclude={(id) => set({ exclude_user_ids: Array.from(new Set([...(d.exclude_user_ids ?? []), id])) })} /></div>}
+                  onExclude={(...ids) => set({ exclude_user_ids: Array.from(new Set([...(d.exclude_user_ids ?? []), ...ids])) })} /></div>}
                 {profile.data && (profile.data.suggested_level || roleSkills.length > 0) && (
                   <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl bg-accent-50/60 px-3 py-2 text-xs text-slate-700 animate-fade-in">
                     <Sparkles className="h-3.5 w-3.5 text-accent-700" />
@@ -552,7 +581,7 @@ function Builder({ templates, initial, offerResume, prefillModule = null }: {
                     )}
                   </div>
                   <Essentials cfg={d.cfg} set={setCfg} />
-                  <div><div className="label">Difficulty distribution</div><DifficultyMix cfg={d.cfg} set={setMixCfg} /></div>
+                  <div><div className="label">Difficulty distribution</div><DifficultyMix cfg={d.cfg} set={setMixCfg} exact={personal} /></div>
                   <div><div className="label">Question types</div><QuestionTypes cfg={d.cfg} set={setCfg} /></div>
                 </div>
               </Panel>
@@ -560,12 +589,12 @@ function Builder({ templates, initial, offerResume, prefillModule = null }: {
               <Panel title="Questions" icon={<Sparkles />} aside={manual
                 ? <span className="rounded-full bg-accent-50 px-2.5 py-1 text-xs font-semibold text-accent-800">{chosen.length} chosen</span>
                 : <span className={cn("rounded-full px-2.5 py-1 text-xs font-semibold", !check.data ? "bg-slate-100 text-slate-500" : check.data.ok ? "bg-teal-50 text-teal-700" : "bg-amber-50 text-amber-800")}>
-                    {check.error ? "Check failed" : !check.data ? "Checking…" : check.data.ok ? "Enough questions" : `${check.data.needed} more needed`}</span>}>
+                    {check.error ? "Check failed" : !checkBody ? "Choose people first" : !check.data ? "Checking…" : check.data.ok ? "Enough questions" : `${check.data.needed} more needed`}</span>}>
                 <div className="mb-4 grid grid-cols-1 gap-2 sm:grid-cols-2" role="radiogroup" aria-label="How questions are chosen">
-                  {([["auto", "Pick automatically", "By skill, level and type — each person gets their own selection", <Shuffle key="a" />],
+                  {([["auto", "Pick automatically", personal ? "From each person's own topics, at this level and mix" : "By skill, level and type — each person gets their own selection", <Shuffle key="a" />],
                     ["manual", "I'll choose the questions", "Hand-pick from the approved bank — everyone gets the same paper", <ListChecks key="m" />]] as const).map(([v, l, h, icon]) => (
                     <button key={v} type="button" role="radio" aria-checked={(d.question_mode ?? "auto") === v}
-                      onClick={() => { set({ question_mode: v }); if (v === "manual") { setCfg({ unique_papers: false }); if (!chosen.length) setPickerOpen(true); } }}
+                      onClick={() => { setD((x) => withQuestionMode(x, v, tpl)); setErrors((e) => ({ ...e, pool: undefined })); if (v === "manual" && !chosen.length) setPickerOpen(true); }}
                       className={cn("flex items-start gap-3 rounded-xl border p-3 text-left transition-all duration-200",
                         (d.question_mode ?? "auto") === v ? "border-accent-500 bg-accent-50/60 ring-1 ring-accent-500" : "border-slate-200 hover:border-slate-300 hover:bg-slate-50")}>
                       <span className={cn("grid h-8 w-8 shrink-0 place-items-center rounded-lg [&>svg]:h-4 [&>svg]:w-4", (d.question_mode ?? "auto") === v ? "bg-accent-600 text-white" : "bg-slate-100 text-slate-500")}>{icon}</span>
@@ -632,7 +661,7 @@ function Builder({ templates, initial, offerResume, prefillModule = null }: {
                         <div className="flex items-center gap-1.5 text-sm font-semibold text-slate-900"><PenLine className="h-4 w-4 text-slate-500" /> Add manually</div>
                         <div className="text-xs text-slate-500">Write a question; it joins the pool once approved</div></Link>
                     </div>
-                    <div className="mt-4">
+                    {!personal && <><div className="mt-4">
                       {(pool.data ?? []).map((p) => (
                         <div key={p.skill_id} className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-slate-50 px-3 py-2 text-xs">
                           <b className="text-slate-900">{p.skill}</b>
@@ -662,7 +691,7 @@ function Builder({ templates, initial, offerResume, prefillModule = null }: {
                           ))}
                         </ul>
                       )}
-                    </div>
+                    </div></>}
                     <p className="mt-3 text-xs text-slate-500">
                       Each person gets their own selection when the exam opens: {d.cfg.unique_papers ? "no two people share a question, " : "two people may share some questions, "}{d.cfg.allow_repeats ? "repeats of earlier questions are allowed, " : "nobody sees a question they have answered before, "}near-duplicates are never paired, and correct answers are never sent to employees. Individual papers can be reviewed or a question replaced on the session's Allocation tab.
                     </p>
@@ -751,7 +780,8 @@ function Builder({ templates, initial, offerResume, prefillModule = null }: {
 
           {d.step === LAST_STEP && (
             <>
-              <Panel title="Review" icon={<ListChecks />}>
+              <Panel title={d.publish_mode === "draft" ? "Review" : "Publish Examination Campaign"} icon={<ListChecks />}>
+                {d.publish_mode !== "draft" && <p className="mb-3 text-sm text-slate-600">This creates one examination for everyone chosen. Each person is counted once.</p>}
                 <dl className="grid grid-cols-1 gap-x-6 sm:grid-cols-2">
                   {summary.map(([k, v]) => (
                     <div key={k} className="flex gap-3 border-b border-slate-100 py-2">
@@ -794,8 +824,8 @@ function Builder({ templates, initial, offerResume, prefillModule = null }: {
                 <>
                   {d.publish_mode !== "draft" && <Button variant="secondary" loading={busy === "draft"} onClick={() => submit("draft")}><Save className="h-4 w-4" /> Save draft</Button>}
                   {d.publish_mode === "draft" && <Button loading={busy === "draft"} onClick={() => submit("draft")}><Save className="h-4 w-4" /> Save draft</Button>}
-                  {d.publish_mode === "schedule" && <Button loading={busy === "schedule"} onClick={() => submit("schedule")}><CalendarClock className="h-4 w-4" /> Schedule exam</Button>}
-                  {d.publish_mode === "now" && <Button loading={busy === "now"} onClick={() => submit("now")}><Send className="h-4 w-4" /> Publish exam</Button>}
+                  {d.publish_mode === "schedule" && <Button loading={busy === "schedule"} onClick={() => submit("schedule")}><CalendarClock className="h-4 w-4" /> Schedule campaign</Button>}
+                  {d.publish_mode === "now" && <Button loading={busy === "now"} onClick={() => submit("now")}><Send className="h-4 w-4" /> Publish campaign</Button>}
                 </>
               )}
             </div>
@@ -822,9 +852,15 @@ function Builder({ templates, initial, offerResume, prefillModule = null }: {
       <QuestionPicker open={pickerOpen} onClose={() => setPickerOpen(false)} selected={chosen} audience={audienceIds}
         skills={d.skill_ids.map((id) => ({ id, name: skillName(id) }))} onChange={(ids) => set({ question_ids: ids, question_mode: "manual" })} />
       <GenerateDialog open={!!genCounts} onClose={() => setGenCounts(null)} counts={genCounts ?? { easy: 0, medium: 0, hard: 0 }} qtypes={d.cfg.qtypes}
-        skills={d.skill_ids.map((id) => ({ id, name: skillName(id) }))} modules={(modules.data ?? []).map((m) => ({ id: m.id, name: m.name }))}
+        skills={personal ? genSkills : d.skill_ids.map((id) => ({ id, name: skillName(id) }))} modules={(modules.data ?? []).map((m) => ({ id: m.id, name: m.name }))}
         moduleIds={d.module_ids} designationIds={d.designation_ids} designations={(desigs.data ?? []).map((x: any) => ({ id: x.id, name: x.name }))}
         onGenerated={(items) => setGenerated((g) => [...items, ...g])} />
+      <Dialog open={!!queued} onOpenChange={(o) => { if (!o) nav("/admin/exams/assessments"); }} title="Preparing the examination"
+        description="It is large, so the server makes it in the background. Nobody can start before it is complete.">
+        {queued && <CampaignProgress id={queued} onDone={() => { for (const k of ["assessments", "instances", "dashboard-home", "upcoming-sessions", "my-assessments"]) qc.invalidateQueries({ queryKey: [k] }); }}>
+          {(c) => c.status === "done" && c.instance_id ? <Button asChild><Link to={`/admin/instances/${c.instance_id}`}>Open the examination</Link></Button> : null}
+        </CampaignProgress>}
+      </Dialog>
       <Dialog open={tplOpen} onOpenChange={setTplOpen} wide title="Choose a template" description="Its settings replace the current ones; your name, skills and people stay.">
         <div className="grid max-h-[60vh] grid-cols-1 gap-2 overflow-y-auto sm:grid-cols-2">
           {templates.map((t) => (

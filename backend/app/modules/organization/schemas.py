@@ -27,6 +27,7 @@ class SettingsIn(BaseModel):
     require_employee_id: bool | None = None
     require_email_verification: bool | None = None
     auto_approve_registrations: bool | None = None
+    unique_papers_default: bool | None = None
     evidence_retention_days: int | None = Field(None, ge=1, le=3650)
     exam_reminder_minutes: list[int] | None = None
     rating_thresholds: list[float] | None = None

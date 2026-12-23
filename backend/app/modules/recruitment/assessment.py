@@ -146,6 +146,10 @@ def _tz(db: Session, job: JobOpening) -> str:
     return getattr(db.get(Organization, job.organization_id), "timezone", None) or "UTC"
 
 
+def _with_rule(db: Session, body: RecruitmentAssessmentIn) -> RecruitmentAssessmentIn:
+    return body if body.unique_papers is not None else body.model_copy(update={"unique_papers": allocation.unique_by_default(db)})
+
+
 def _refuse_past(db: Session, job: JobOpening, body: RecruitmentAssessmentIn) -> None:
     if body.opens_at and body.opens_at.replace(tzinfo=None, second=0, microsecond=0) < _opens(body.model_copy(update={"opens_at": None}), _tz(db, job)) - timedelta(minutes=1):
         raise HTTPException(422, "The opening time is in the past")
@@ -154,7 +158,7 @@ def _refuse_past(db: Session, job: JobOpening, body: RecruitmentAssessmentIn) ->
 
 
 def preview(db: Session, cu: CurrentUser, job_id: int, body: RecruitmentAssessmentIn) -> dict:
-    job = get_job_or_404(db, cu, job_id)
+    job, body = get_job_or_404(db, cu, job_id), _with_rule(db, body)
     _refuse_past(db, job, body)
     people = _people(db, job, body.application_ids)
     n = len(people["eligible"])
@@ -219,6 +223,7 @@ def _taken(db: Session, c: Campaign) -> list[tuple[CandidateApplication, Candida
 
 def abandon(db: Session, c: Campaign) -> None:
     """Leave nothing half-made: no assessment, no new candidate accounts, and the candidates free for another one."""
+    c.assessment_id = c.assessment_id or campaigns.leftover(db, c)
     if c.assessment_id:
         exams.discard_unscheduled(db, c.assessment_id)
         c.assessment_id = None
@@ -245,7 +250,7 @@ def _exam_body(c: Campaign, job: JobOpening, body: RecruitmentAssessmentIn, user
             "duration_minutes": body.duration_minutes, "pass_percentage": body.pass_percentage, "max_attempts": 1,
             "blueprint": c.params["blueprint"], "paper_mode": "unique" if body.unique_papers else "shared",
             "result_policy": "manual", "show_correct_answers": False, "reminders_minutes": [],
-            "studio": {"recruitment_job_id": job.id, "skill_ids": sorted({r["skill_id"] for r in c.params["blueprint"]})}})
+            "studio": {"recruitment_job_id": job.id, "campaign_id": c.id, "release_results": body.release_results, "skill_ids": sorted({r["skill_id"] for r in c.params["blueprint"]})}})
 
 
 def advance(db: Session, c: Campaign, until: float, keep: list[dict] | None = None) -> bool:
@@ -253,6 +258,9 @@ def advance(db: Session, c: Campaign, until: float, keep: list[dict] | None = No
     is up. `keep` collects the sign-in details for the waiting screen; without it they are kept encrypted."""
     cu, job, body = campaigns.actor(db, c), db.get(JobOpening, c.job_id), RecruitmentAssessmentIn(**c.params["body"])
     people = _taken(db, c)
+    if not people:
+        raise HTTPException(409, "Every candidate of this assessment has left the process")
+    c.total = len(people)
     waiting = [k for _, k in people if not k.user_id]
     while waiting:
         part, waiting = waiting[:CHUNK], waiting[CHUNK:]
@@ -264,6 +272,7 @@ def advance(db: Session, c: Campaign, until: float, keep: list[dict] | None = No
             return False
     c.accounts = len(people)
     if c.instance_id is None:
+        c.assessment_id = c.assessment_id or campaigns.leftover(db, c)
         if c.assessment_id and (found := db.scalar(select(AssessmentInstance.id).where(AssessmentInstance.assessment_id == c.assessment_id))):
             c.instance_id = found  # stopped just after the session was made
         else:
@@ -323,6 +332,7 @@ def create(db: Session, cu: CurrentUser, job_id: int, body: RecruitmentAssessmen
 
 def _create(db: Session, cu: CurrentUser, job_id: int, body: RecruitmentAssessmentIn) -> dict:
     get_job_or_404(db, cu, job_id)
+    body = _with_rule(db, body)
     # Two people pressing at the same moment take turns: the second finds the candidates already taken.
     job = db.scalar(select(JobOpening).where(JobOpening.id == job_id).with_for_update().execution_options(populate_existing=True))
     _refuse_past(db, job, body)

@@ -32,7 +32,7 @@ from sqlalchemy.orm import Session
 from ...core import clock
 from ...core.security import CurrentUser
 from ...models import (Assessment, AssessmentAssignment, AssessmentInstance, AssessmentVersion, Attempt,
-                       AttemptQuestion, Department, EmployeeProfile, Notification, Permission, Question,
+                       AttemptQuestion, Department, EmployeeProfile, Notification, OrganizationSettings, Permission, Question,
                        QuestionAllocation,
                        QuestionCategory, Role, RolePermission, Skill, User, UserRole)
 from ...services.audit import audit
@@ -56,6 +56,12 @@ OWN_TOPICS = "own_topics"  # each person's questions come from their department,
 
 
 # --------------------------------------------------------------------------- per-person history
+
+def unique_by_default(db: Session) -> bool:
+    """The organisation's rule for new examinations: no question is given to two people (on unless switched off)."""
+    value = db.scalar(select(OrganizationSettings.unique_papers_default).limit(1))
+    return True if value is None else bool(value)
+
 
 def history_on(settings: dict | None) -> bool:
     """History exclusion is on unless the assessment opts out (``allow_repeats: true``); ``never_repeat`` forces it."""
@@ -476,7 +482,9 @@ def _plan_personal(rules: list[dict], pool: list[Question], slots: list[int], ow
     # With per-person history every rule is planned per person (each person's own exclusions).
     per_person = isinstance(owners, ModuleAccess) and owners.any_history(slots)
     ready = pool if isinstance(pool, _Pool) else _Pool(rules, pool)
-    luck = {q: _rng.random() if randomise else q for q in ready.by_id}
+    # Without chance, a question few people can be asked about goes first, so a topic many depend on is kept for them.
+    asked = Counter(s for u in set(slots) for s in getattr(owners, "topics", {}).get(u, ())) if not randomise else {}
+    luck = {n: _rng.random() if randomise else (asked.get(q.skill_id, 0), n) for n, q in ready.by_id.items()}
     papers_of: dict[int, list[int]] = defaultdict(list)
     for k, uid in enumerate(slots):
         papers_of[uid].append(k)
@@ -493,10 +501,14 @@ def _plan_personal(rules: list[dict], pool: list[Question], slots: list[int], ow
             return (wanted, luck[qid])
 
         groups = papers_of.items() if _is_own(rule) or per_person else [(None, list(range(len(slots))))]
-        for uid, idx in groups:
-            cand = [q for q in ready.theirs(i, uid, owners) if q not in taken]
-            if per_person and uid in owners.seen:
-                cand = [q for q in cand if owners.cat.cluster(q) not in owners.seen[uid]]
+        free = {}
+        for uid, _ in groups:
+            had = owners.seen.get(uid) if per_person else None
+            free[uid] = [q for q in ready.theirs(i, uid, owners) if q not in taken and not (had and owners.cat.cluster(q) in had)]
+        found: dict[int | None, dict] = {}
+        # Whoever has the fewest questions to choose from is served first; the figures keep the order of the slots.
+        for uid, idx in sorted(groups, key=lambda g: len(free[g[0]])):
+            cand = [q for q in free[uid] if q not in taken]
             cand.sort(key=(lambda q, uid=uid: key(q, uid)) if ready.contested[i] else luck.__getitem__)
             pick = [ready.by_id[q] for q in cand[:len(idx) * c]]
             taken.update(cand[:len(idx) * c])
@@ -504,7 +516,8 @@ def _plan_personal(rules: list[dict], pool: list[Question], slots: list[int], ow
                 _rng.shuffle(pick)
             for j, k in enumerate(idx):
                 papers[k] += pick[j * c:(j + 1) * c]
-            stats.append({"rule": i, "user_id": uid, "need": len(idx) * c, "have": len(cand)})
+            found[uid] = {"rule": i, "user_id": uid, "need": len(idx) * c, "have": len(cand)}
+        stats += [found[uid] for uid, _ in groups]
     return papers, stats
 
 
@@ -529,6 +542,10 @@ def _papers_for(db: Session, rules: list[dict], pool: list[Question], users: lis
     if _personal(rules) or owners.any_history(users):
         return _build_personal(rules, pool, users, owners)
     return _build_papers(rules, pool, len(users))
+
+
+def _level(rule: dict) -> dict:
+    return {"difficulty": rule["difficulty"]} if rule.get("difficulty") else {}
 
 
 def _capacity_personal(db: Session, settings: dict, employees: int, slots: list[int], allocated_papers: int,
@@ -569,6 +586,7 @@ def _capacity_personal(db: Session, settings: dict, employees: int, slots: list[
         row = {"label": own[x["rule"]].replace("\0", names[x["user_id"]]) if x["user_id"] in names else labels[x["rule"]], "need": x["need"], "have": x["have"]}
         if x["user_id"] is not None:
             row["user_id"] = x["user_id"]
+            row |= _level(rules[x["rule"]])
         rows.append(row)
     ok = bool(rules) and all(x["have"] >= x["need"] for x in rows)
     short_people = {x["user_id"] for x in stats if x["user_id"] is not None and x["have"] < x["need"]}
@@ -653,7 +671,8 @@ def _capacity_each(db: Session, settings: dict, user_ids: list[int]) -> dict:
         gap = [x for x in stats if x["have"] < x["need"]]
         if gap:
             short.append(uid)
-            rows += [{"label": _label(db, rules[x["rule"]], names[uid]), "need": x["need"], "have": x["have"], "user_id": uid} for x in gap]
+            rows += [{"label": _label(db, rules[x["rule"]], names[uid]), "need": x["need"], "have": x["have"], "user_id": uid,
+                      **_level(rules[x["rule"]])} for x in gap]
             if not owners.topics.get(uid):
                 bare.append(names[uid])
     per_paper = sum(_count(r) for r in rules)

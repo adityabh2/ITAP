@@ -52,6 +52,14 @@ export type Application = {
   job_id: number; job: string; stage: string; next_stages: string[]; applied_at: string | null;
   has_assessment: boolean; assessment_status: string | null; instance_id: number | null; access_status: string | null;
 };
+/** New sign-in details make sense while the candidate is in the process and has not finished. */
+export const canReissue = (a: Application) => a.has_assessment && a.next_stages.length > 0 && !["submitted", "evaluated", "missed"].includes(a.assessment_status ?? "");
+/** Each skill's share of the paper, in whole percent, from the weights. */
+export function shares(weights: Record<number, number>, ids: number[]): Record<number, number> {
+  const total = ids.reduce((n, i) => n + (weights[i] || 1), 0);
+  return Object.fromEntries(ids.map((i) => [i, Math.round(((weights[i] || 1) / total) * 100)]));
+}
+export type CheckedRow = { full_name: string; email: string; status: "new" | "known" | "on_job" | "employee" | "invalid" | "repeated"; note: string | null };
 export type SkillScore = { skill: string; percent: number | null };
 export type Result = {
   score: number; max_score: number; percentage: number; passed: boolean; correct: number; wrong: number; unanswered: number; skills: SkillScore[];
@@ -59,20 +67,46 @@ export type Result = {
 export type JobResults = {
   job: string;
   candidates: { application_id: number; candidate: string; email: string; stage: string; next_stages: string[]; percentage: number | null; skills: SkillScore[];
+    /** People's average rating (1 to 5) per skill, kept apart from the marks. */
+    ratings: Record<string, number>; interview: { title: string; status: string; outcome: string | null } | null;
     reviews: { reviewer: string | null; recommendation: string | null; comment: string | null }[] }[];
 };
+export type PreviewPerson = { application_id: number; candidate: string; email: string; reason: string };
+/** What creating the assessment would do. Asking for it saves and sends nothing. */
+export type AssessmentPreview = {
+  job: string; questions: number; marks: number; duration_minutes: number; opens_at: string; closes_at: string; mode: string; unique_papers: boolean;
+  skills: { skill_id: number; skill: string; weight: number; count: number; difficulty: Record<string, number>; any_difficulty: number }[];
+  eligible: PreviewPerson[]; invited: PreviewPerson[]; assessed: PreviewPerson[]; excluded: PreviewPerson[]; invalid: PreviewPerson[];
+  ok: boolean; shortage: { skill_id: number; skill: string; need: number; have: number; missing: number }[]; message: string | null;
+  email_ready: boolean; background: boolean;
+  sample: { title: string; scenario: string | null; skill: string; difficulty: string; marks: number; options: string[] }[];
+};
 export type CreatedAssessment = {
-  assessment_id: number; instance_id: number; candidates: number; questions: number;
+  /** "queued": the server is still making it; follow the campaign. */
+  campaign_id: number; status: "queued" | "done"; assessment_id?: number; instance_id?: number; candidates: number; questions: number;
   skipped: { candidate: string; reason: string }[]; blueprint: { skill: string; count: number }[];
   /** Only when nothing could be e-mailed; shown once. */
   credentials?: Credential[];
 };
+export type ScoreRow = {
+  skill_id: number; skill: string; importance: string; exam_percent: number | null; average_rating: number | null;
+  ratings: { reviewer_id: number | null; reviewer: string | null; rating: number; comment: string | null; evidence: string | null }[];
+};
+export type Interview = {
+  id: number; title: string; scheduled_at: string | null; location: string | null; status: string; outcome: string | null; notes: string | null };
+export const INTERVIEW_STATUS: Record<string, string> = { scheduled: "Scheduled", completed: "Completed", cancelled: "Cancelled", no_show: "Did not attend" };
+export const INTERVIEW_OUTCOME: Record<string, string> = { passed: "Passed", on_hold: "On hold", failed: "Not passed" };
+export type ReportRow = {
+  job_id: number; job: string; status: string; openings: number; applications: number; invited: number; completed: number; average: number | null;
+  shortlisted: number; interview: number; hired: number; rejected: number };
 export type ApplicationDetail = Application & {
   result: Result | null;
   history: { from_stage: string | null; to_stage: string; actor: string | null; note: string | null; at: string }[];
+  scorecard: ScoreRow[]; interviews: Interview[];
   reviews: { id: number; reviewer: string | null; recommendation: string | null; comment: string | null; at: string | null }[];
 };
 export type Dashboard = {
+  new_applications: number; interviews_scheduled: number; invitations: Record<string, number>;
   jobs: number; open_jobs: number; candidates: number; applications: number; stages: Record<string, number>;
   by_job: { job_id: number; job: string; applications: number }[];
 };

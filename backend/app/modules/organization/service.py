@@ -70,6 +70,9 @@ def update_settings(db: Session, cu: CurrentUser, body: SettingsIn) -> dict:
         if len(t) != 4 or sorted(t) != t or not all(0 <= x <= 100 for x in t):
             raise HTTPException(422, "Provide four ascending thresholds between 0 and 100")
     old, new = apply(s, data, list(SettingsIn.model_fields))
+    if "unique_papers_default" in new:
+        from ..assessments.templates import apply_unique_default
+        apply_unique_default(db, s.unique_papers_default)
     audit(db, cu.id, "settings.update", "organization_settings", s.id, old, new)
     db.commit()
     return row(s)

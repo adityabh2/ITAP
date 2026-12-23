@@ -46,7 +46,7 @@ export default function JobDetail() {
           <CardHeader title="Skills" description="Candidates are assessed on the required ones" />
           <div className="space-y-3 p-5">
             <div className="flex flex-wrap gap-1.5">
-              {j.skills.length ? j.skills.map((s) => <Badge key={s.skill_id} tone={s.importance === "required" ? "blue" : "slate"}>{s.skill}{s.importance === "preferred" ? " · preferred" : ""}</Badge>)
+              {j.skills.length ? j.skills.map((s) => <Badge key={s.skill_id} tone={s.importance === "required" ? "blue" : "slate"}>{s.skill}{s.weight !== 1 ? ` ×${s.weight}` : ""}{s.importance === "preferred" ? " · preferred" : ""}</Badge>)
                 : <span className="text-sm text-amber-700">No skills chosen. Edit the job and pick the skills it requires.</span>}
             </div>
             {j.hiring_manager && <p className="text-sm text-slate-600">Hiring manager: {j.hiring_manager}</p>}
@@ -54,9 +54,9 @@ export default function JobDetail() {
           </div>
         </Card>
         <Card>
-          <CardHeader title="Exams" description="Assessments created for this job" />
+          <CardHeader title="Assessments" description="Created for this job" />
           {exams.isLoading ? <Loading /> : exams.error ? <div className="p-4"><ErrorBox error={exams.error} onRetry={() => exams.refetch()} /></div> : !mine.length ? (
-            <EmptyState title="No exam yet" description={j.applications ? "Create an assessment to invite everyone who applied." : "Add candidates first, then create the assessment."} />
+            <EmptyState title="No assessment yet" description={j.applications ? "Create an assessment to invite everyone who applied." : "Add candidates first, then create the assessment."} />
           ) : (
             <ul className="divide-y divide-slate-100">
               {mine.map((x) => (

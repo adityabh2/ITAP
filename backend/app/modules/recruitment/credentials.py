@@ -12,7 +12,7 @@ import secrets
 from datetime import timedelta
 
 from fastapi import HTTPException, Request
-from sqlalchemy import select
+from sqlalchemy import case, func, select
 from sqlalchemy.orm import Session
 
 from ...core import clock
@@ -24,7 +24,7 @@ from ...models import (AssessmentInstance, Candidate, CandidateApplication, Cand
 from ...services.audit import audit
 from ...services.scheduler import message_context
 from ..notifications.service import can_send_email, frontend_link, queue_email
-from .common import NEXT, get_application_or_404
+from .common import NEXT, get_application_or_404, job_scope
 
 LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ"   # no I or O, and no 0 or 1 below: easy to read and type
 DIGITS = "23456789"
@@ -97,6 +97,36 @@ def revoke(db: Session, app: CandidateApplication) -> int:
     return len(live)
 
 
+def remind(db: Session, cu: CurrentUser, instance_id: int, only: list[int] | None) -> dict:
+    """Remind candidates who have not started. The password is not repeated: only its hash exists."""
+    from .results import sync_stages
+    rows = db.execute(select(CandidateApplication, Candidate, JobOpening).join(Candidate, Candidate.id == CandidateApplication.candidate_id)
+                      .join(JobOpening, JobOpening.id == CandidateApplication.job_id)
+                      .where(CandidateApplication.instance_id == instance_id, *job_scope(cu))).all()
+    inst = db.get(AssessmentInstance, instance_id)
+    if inst is None or not rows:
+        raise HTTPException(404, "Assessment not found")
+    if inst.status != "scheduled" or clock.aware(inst.closes_at) <= clock.now():
+        raise HTTPException(409, "This assessment has closed")
+    if not can_send_email(db):
+        raise HTTPException(409, "E-mail delivery is not set up, so nobody can be reminded. An administrator can set it up under Settings.")
+    status = sync_stages(db, [a for a, _, _ in rows])
+    live = dict(db.execute(select(CandidateCredential.application_id, CandidateCredential.username).where(
+        CandidateCredential.instance_id == instance_id, CandidateCredential.revoked_at.is_(None))).all())
+    sent = already = 0
+    for app, cand, job in rows:
+        if (only is not None and app.id not in only) or app.id not in live or not NEXT[app.stage] or (status.get(app.id) or {}).get("status") != "pending":
+            continue
+        user = db.get(User, cand.user_id)
+        ctx, _ = message_context(db, inst, user)
+        new = queue_email(db, "candidate_reminder", user, {**ctx, "job": job.title, "username": live[app.id], "link": frontend_link(LOGIN_PATH)},
+                          dedupe_key=f"email:nudge:{inst.id}:{user.id}:{clock.now():%Y%m%d%H}")
+        sent, already = sent + new, already + (not new)
+    audit(db, cu.id, "recruitment.assessment.remind", "assessment_instance", inst.id, new={"reminded": sent})
+    db.commit()
+    return {"reminded": sent, "already": already}
+
+
 def reissue(db: Session, cu: CurrentUser, app_id: int) -> dict:
     """Lost or leaked access: new credentials, the old ones stop working at once, the attempt is kept."""
     app, _ = get_application_or_404(db, cu, app_id)
@@ -138,6 +168,19 @@ def login(db: Session, username: str, password: str, request: Request) -> tuple[
     audit(db, user.id, "auth.candidate_login", "user", user.id, new={"username": name, "instance_id": inst.id})
     db.commit()
     return user, create_access_token(user, inst=inst.id, cid=cred.id)
+
+
+ACCESS = ("generated", "sent", "failed", "queued", "not_set_up", "revoked")
+
+
+def access_query():
+    """(application id, state) of each application's latest credentials, as a subquery to filter or count by."""
+    newest = select(func.max(CandidateCredential.id)).group_by(CandidateCredential.application_id).scalar_subquery()
+    state = case((CandidateCredential.revoked_at.is_not(None), "revoked"), (EmailNotificationJob.id.is_(None), "not_set_up"),
+                 (EmailNotificationJob.status == "queued", "queued"), (EmailNotificationJob.status == "sent", "sent"), else_="failed")
+    return (select(CandidateCredential.application_id.label("application_id"), state.label("state"))
+            .outerjoin(EmailNotificationJob, EmailNotificationJob.id == CandidateCredential.email_job_id)
+            .where(CandidateCredential.id.in_(newest)).subquery())
 
 
 def access_status(db: Session, application_ids: list[int]) -> dict[int, str]:

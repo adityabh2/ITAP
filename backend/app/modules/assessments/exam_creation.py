@@ -9,21 +9,24 @@ from zoneinfo import ZoneInfo
 
 from fastapi import HTTPException
 from pydantic import Field, model_validator
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from ...core import clock
 from ...core.security import CurrentUser
-from ...models import AssessmentInstance, ExamTemplate, Organization, WorkModule
+from ...models import (AssessmentAssignment, AssessmentInstance, AssessmentVersion, Campaign, ExamTemplate, Organization,
+                       WorkModule)
 from ...services.audit import audit
 from ...services.idempotency import once
 from ...utils import get_or_404
+from ..campaigns import service as campaigns
+from ..examinations.service import merged_settings
 from ..question_allocation import service as allocation
 from . import service
 from .audience import AudienceIn, sitters
-from .precheck import check_chosen, precheck, seen_by
+from .precheck import check_chosen, personal_blueprint, precheck, seen_by
 from .schemas import AssessmentIn, RescheduleIn, ScheduleIn
-from .templates import DIFFICULTIES, ConfigFields, _apply, _get, _now, ensure_system
+from .templates import ConfigFields, _apply, _get, _now, ensure_system
 
 # ------------------------------------------------------------------ what the builder sends
 
@@ -57,6 +60,7 @@ class QuickCreateIn(AudienceIn, ConfigFields):
 class PrecheckIn(AudienceIn, ConfigFields):
     template: str = "custom"
     skill_ids: list[int] = Field([], max_length=20)
+    personal_topics: bool = False  # papers from each person's own topics: no skills to choose
 
 
 class SeenIn(AudienceIn):
@@ -76,6 +80,8 @@ def run_precheck(db: Session, cu: CurrentUser, body: PrecheckIn) -> dict:
     """The builder's live check: same configuration rules as quick-create, nothing saved."""
     t = _template(db, cu, body.template)
     cfg = _apply(db, dict(t.config), body)
+    if body.personal_topics:
+        return precheck(db, cfg, None, sitters(db, body.targets())[0])
     skill_ids = list(dict.fromkeys(body.skill_ids or (t.config or {}).get("skill_ids") or []))
     return precheck(db, cfg, skill_ids, sitters(db, body.targets())[0])
 
@@ -122,19 +128,6 @@ def _hand_picked(db: Session, body: QuickCreateIn, cfg: dict, people: list[int],
         qs = check_chosen(db, body.question_ids, people, True)
         check = {"ok": False, "message": e.detail}
     return Questions([], list(dict.fromkeys(q.skill_id for q in qs if q.skill_id)), check)
-
-
-def personal_blueprint(cfg: dict, total: int) -> list[dict]:
-    """`total` questions per person from that person's own topics, split by the template's difficulty mix so every
-    paper has the same shape. The largest band takes what rounding leaves."""
-    qtypes = cfg.get("qtypes") or []
-    extra = {"qtypes": qtypes} if qtypes else {}
-    mix = {d: float((cfg.get("mix") or {}).get(d, 0) or 0) for d in DIFFICULTIES}
-    if not any(mix.values()):
-        return [{"scope": "own_topics", "count": total, **extra}]
-    counts = {d: int(mix[d] * total) for d in DIFFICULTIES}
-    counts[max(DIFFICULTIES, key=lambda d: mix[d])] += total - sum(counts.values())
-    return [{"scope": "own_topics", "difficulty": d, "count": n, **extra} for d, n in counts.items() if n > 0]
 
 
 def _personal(db: Session, cfg: dict, people: list[int], draft: bool) -> Questions:
@@ -244,14 +237,26 @@ def quick_create(db: Session, cu: CurrentUser, body: QuickCreateIn) -> dict:
     return once(db, cu.id, "quick-create", body.request_key, lambda: _create(db, cu, body))
 
 
-def _create(db: Session, cu: CurrentUser, body: QuickCreateIn) -> dict:
+@dataclass
+class Prepared:
+    """A request that passed every check: nothing is saved yet."""
+    template: ExamTemplate
+    cfg: dict
+    module_ids: list[int]
+    people: list[int]
+    holders: int  # chosen people left out because they can see the answer keys
+    schedule: ScheduleIn | None
+    questions: Questions
+
+
+def _prepare(db: Session, cu: CurrentUser, body: QuickCreateIn) -> Prepared:
     ensure_system(db)
     t = _template(db, cu, body.template, write=True)
     default_skills = list((t.config or {}).get("skill_ids") or [])
     cfg = _apply(db, dict(t.config), body)  # per-exam changes (never saved to the template)
-    publish_mode = body.publish_mode = body.publish_mode or ("now" if body.publish else "draft")
-    draft = publish_mode == "draft"
-    if publish_mode == "schedule" and not body.opens_at:
+    body.publish_mode = body.publish_mode or ("now" if body.publish else "draft")
+    draft = body.publish_mode == "draft"
+    if body.publish_mode == "schedule" and not body.opens_at:
         raise HTTPException(422, "Choose when the exam opens")
     module_ids = list(dict.fromkeys(body.module_ids or []))
     if module_ids and len(set(db.scalars(select(WorkModule.id).where(WorkModule.id.in_(module_ids))))) != len(module_ids):
@@ -270,36 +275,96 @@ def _create(db: Session, cu: CurrentUser, body: QuickCreateIn) -> dict:
     questions = (_hand_picked(db, body, cfg, people, draft) if body.question_ids
                  else _personal(db, cfg, people, draft) if personal
                  else _by_skill(db, cfg, skill_ids, people, draft))
+    return Prepared(t, cfg, module_ids, people, holders, sched, questions)
+
+
+def _build(db: Session, cu: CurrentUser, body: QuickCreateIn, p: Prepared, campaign: Campaign | None = None) -> tuple[int, int | None]:
+    """Create the prepared examination and, unless it is a draft, publish and schedule it. (assessment id, session id)"""
+    t, cfg = p.template, p.cfg
+    settings = _exam_settings(t, cfg, body, p.questions, p.module_ids)
+    if campaign is not None:
+        settings["studio"]["campaign_id"] = campaign.id
     a = service.create_assessment(db, cu, AssessmentIn(
         name=body.name.strip(), description=cfg["instructions"].strip() or f"Created from the “{t.name}” template.",
-        kind=cfg.get("kind") or "skill", mode=cfg["mode"], targets=body.targets(),
-        settings=_exam_settings(t, cfg, body, questions, module_ids)),
-        audit_extra={"template": t.key, "skills": questions.skill_ids})
+        kind=cfg.get("kind") or "skill", mode=cfg["mode"], targets=body.targets(), settings=settings),
+        audit_extra={"template": t.key, "skills": p.questions.skill_ids})
     instance_id = None
-    if sched is not None:
+    if p.schedule is not None:
         try:
             service.publish(db, cu, a["id"])
-            service.create_schedule(db, cu, a["id"], sched)
+            service.create_schedule(db, cu, a["id"], p.schedule)
         except Exception:  # expected or not: leave nothing half-made
             db.rollback()
             service.discard_unscheduled(db, a["id"])
             db.commit()
             raise
-        instance_id = db.scalar(select(AssessmentInstance.id).where(AssessmentInstance.assessment_id == a["id"])
-                                .order_by(AssessmentInstance.opens_at))
+        instance_id = _first_session(db, a["id"])
     t = db.get(ExamTemplate, t.id)
     t.usage_count = (t.usage_count or 0) + 1
     t.last_used_at = _now()
     audit(db, cu.id, "assessment.quick_create", "assessment", a["id"], None,
-          {"template": t.key, "template_version": t.version, "skills": questions.skill_ids, "questions": cfg["questions"],
-           "publish_mode": publish_mode, "recurrence": body.recurrence, "instance_id": instance_id})
+          {"template": t.key, "template_version": t.version, "skills": p.questions.skill_ids, "questions": cfg["questions"],
+           "publish_mode": body.publish_mode, "recurrence": body.recurrence, "instance_id": instance_id})
+    return a["id"], instance_id
+
+
+def _first_session(db: Session, assessment_id: int) -> int | None:
+    return db.scalar(select(AssessmentInstance.id).where(AssessmentInstance.assessment_id == assessment_id)
+                     .order_by(AssessmentInstance.opens_at).limit(1))
+
+
+def _create(db: Session, cu: CurrentUser, body: QuickCreateIn) -> dict:
+    p = _prepare(db, cu, body)
+    draft = p.schedule is None
+    left_out = [f"{p.holders} chosen {'person' if p.holders == 1 else 'people'} can see the answer keys and will not sit it"]
+    out = {"questions": p.cfg["questions"], "blueprint": p.questions.blueprint, "publish_mode": body.publish_mode,
+           "notes": p.questions.notes + (left_out if p.holders else []), "people": len(p.people),
+           "excluded_answer_key_holders": p.holders, **({} if p.questions.check["ok"] else {"warning": p.questions.check})}
+    if not draft and len(p.people) >= campaigns.BACKGROUND_FROM:
+        c = campaigns.start(db, cu, "internal", body.name.strip(), {"body": body.model_dump(mode="json", exclude={"request_key"}, exclude_unset=True)
+                                                                    | {"publish_mode": body.publish_mode}}, len(p.people))
+        db.commit()
+        return {**out, "campaign_id": c.id, "status": "queued", "assessment_id": None, "instance_id": None}
+    assessment_id, instance_id = _build(db, cu, body, p)
     db.commit()
-    left_out = [f"{holders} chosen {'person' if holders == 1 else 'people'} can see the answer keys and will not sit it"]
-    return {"assessment_id": a["id"], "instance_id": instance_id, "questions": cfg["questions"],
-            "blueprint": questions.blueprint, "status": "draft" if draft else "published", "publish_mode": publish_mode,
-            "notes": questions.notes + (left_out if holders else []),
-            "people": len(people), "excluded_answer_key_holders": holders,
-            **({} if questions.check["ok"] else {"warning": questions.check})}
+    return {**out, "assessment_id": assessment_id, "instance_id": instance_id, "status": "draft" if draft else "published"}
+
+
+# ------------------------------------------------------------------ large examinations, made by the worker (campaigns)
+
+def advance(db: Session, c: Campaign, until: float) -> bool:
+    """Make the queued examination, or carry on from what an interrupted turn left."""
+    cu = campaigns.actor(db, c)
+    c.assessment_id = c.assessment_id or campaigns.leftover(db, c)
+    c.instance_id = c.instance_id or (_first_session(db, c.assessment_id) if c.assessment_id else None)
+    if c.instance_id is None:
+        if c.assessment_id:
+            service.discard_unscheduled(db, c.assessment_id)
+            c.assessment_id = None
+            db.commit()
+        body = QuickCreateIn(**c.params["body"])
+        tz = getattr(db.scalar(select(Organization)), "timezone", None) or "UTC"
+        if body.opens_at and body.recurrence == "once" and body.opens_at.replace(tzinfo=None) < clock.now().astimezone(ZoneInfo(tz)).replace(tzinfo=None):
+            body.opens_at = None  # the opening time passed while this waited: open now, close as planned
+        c.assessment_id, c.instance_id = _build(db, cu, body, _prepare(db, cu, body), c)
+        campaigns.beat(db, c)
+    inst = db.get(AssessmentInstance, c.instance_id)
+    unique = merged_settings(db.get(AssessmentVersion, inst.version_id).settings)["paper_mode"] == "unique"
+    if unique and allocation.missing_papers(db, inst):
+        allocation.allocate(db, inst, cu.id)  # refused with the numbers when the bank shrank meanwhile
+    c.total = c.assignments = db.scalar(select(func.count()).select_from(AssessmentAssignment).where(
+        AssessmentAssignment.instance_id == inst.id, AssessmentAssignment.status != "cancelled"))
+    c.accounts, c.papers = c.total, c.total - (len(allocation.missing_papers(db, inst)) if unique else 0)
+    db.commit()
+    return True
+
+
+def abandon(db: Session, c: Campaign) -> None:
+    c.assessment_id = c.assessment_id or campaigns.leftover(db, c)
+    if c.assessment_id:
+        service.discard_unscheduled(db, c.assessment_id)
+        c.assessment_id = None
+    db.commit()
 
 
 def start_now(db: Session, cu: CurrentUser, iid: int) -> dict:

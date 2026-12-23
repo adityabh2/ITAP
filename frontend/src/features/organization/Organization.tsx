@@ -69,6 +69,7 @@ function SettingsCard({ s, editable }: { s: any; editable: boolean }) {
     require_employee_id: !!s.require_employee_id,
     require_email_verification: !!s.require_email_verification,
     auto_approve_registrations: !!s.auto_approve_registrations,
+    unique_papers_default: s.unique_papers_default !== false,
     evidence_retention_days: String(s.evidence_retention_days ?? ""),
     exam_reminder_minutes: (s.exam_reminder_minutes ?? []).join(", "),
   });
@@ -93,6 +94,7 @@ function SettingsCard({ s, editable }: { s: any; editable: boolean }) {
       require_employee_id: f.require_employee_id,
       require_email_verification: f.require_email_verification,
       auto_approve_registrations: f.auto_approve_registrations,
+      unique_papers_default: f.unique_papers_default,
       evidence_retention_days: days,
       exam_reminder_minutes: [...new Set<number>(mins)].sort((a, b) => b - a),
     });
@@ -100,7 +102,7 @@ function SettingsCard({ s, editable }: { s: any; editable: boolean }) {
   const dis = !editable;
   return (
     <Card>
-      <CardHeader title="Registration & retention" description="How people join, and how long proctoring evidence is kept." />
+      <CardHeader title="Registration & examinations" description="How people join, how papers are made, and how long proctoring evidence is kept." />
       <div className="space-y-4 p-5">
         <div className="space-y-2.5">
           <Checkbox label="Allow employees to self-register" checked={f.allow_self_registration} disabled={dis} onChange={(v) => set({ allow_self_registration: v })} />
@@ -113,6 +115,10 @@ function SettingsCard({ s, editable }: { s: any; editable: boolean }) {
           <Checkbox label="Require an employee ID at registration" checked={f.require_employee_id} disabled={dis || !f.allow_self_registration} onChange={(v) => set({ require_employee_id: v })} />
           <Checkbox label="Require e-mail verification" checked={f.require_email_verification} disabled={dis || !f.allow_self_registration} onChange={(v) => set({ require_email_verification: v })} />
           <Checkbox label="Automatically approve verified registrations" checked={f.auto_approve_registrations} disabled={dis || !f.allow_self_registration} onChange={(v) => set({ auto_approve_registrations: v })} />
+        </div>
+        <div className="border-t border-slate-100 pt-4">
+          <Checkbox label="Never give the same question to two people in one examination" checked={f.unique_papers_default} disabled={dis} onChange={(v) => set({ unique_papers_default: v })} />
+          <p className="mt-1 pl-6 text-xs text-slate-500">The default for new examinations. Publishing stops when the bank has too few questions; the number of questions is never lowered on its own.</p>
         </div>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Field label="Evidence retention (days)" hint="Proctoring evidence older than this is purged">

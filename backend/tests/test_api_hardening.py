@@ -9,8 +9,9 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
 from app.core import clock
+from app.core.crypto import encrypt_str
 from app.main import app
-from app.models import (ProctoringEvent, Assessment, Attempt, Department, EmailNotificationJob, EmployeeGoal,
+from app.models import (ProctoringEvent, Assessment, Attempt, Campaign, Department, EmailNotificationJob, EmployeeGoal,
                         JobRun, MonthlyPerformanceReview, PerformanceReviewCycle, ProctoringRecording,
                         ProctoringSnapshot, Question, ReviewQueueItem, Role, Skill, WorkItem, WorkModule)
 from app.modules.departments import service as departments_service
@@ -93,6 +94,9 @@ def test_get_endpoints_never_leak_secrets(f, admin, db):
     f.api("POST", f"/recruitment/jobs/{job['id']}/candidates", admin, 200,
           json={"candidates": [{"full_name": "Sample Applicant", "email": "applicant@example.org"}]})
     application = f.api("GET", f"/recruitment/applications?job_id={job['id']}&page=1", admin, 200).json()["items"][0]
+    campaign = Campaign(kind="recruitment", name="Sample", params={}, status="done", total=1, job_id=job["id"], secrets_enc=encrypt_str("[]"))
+    db.add(campaign)
+    db.commit()
     ids = {
         "job_id": job["id"], "app_id": application["id"],
         "user_id": made["user_id"], "dept_id": _first(db, Department), "skill_id": _first(db, Skill),
@@ -106,6 +110,7 @@ def test_get_endpoints_never_leak_secrets(f, admin, db):
         "item_id": _first(db, ReviewQueueItem), "role_id": _first(db, Role),
         # Exam integrity (modules.integrity): an incident, an assessment and a (deliberately invalid) signed link.
         "incident_id": _first(db, ProctoringEvent), "assessment_id": _first(db, Assessment), "token": "invalid.token",
+        "campaign_id": campaign.id,
         "key": "technical",  # an exam template
     }
     paths = []

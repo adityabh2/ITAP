@@ -18,7 +18,7 @@ const me = () => ({ user: { id: 1, email: "r@test.local", full_name: "Rhea Recru
   designation: null, manager: null, roles, permissions: perms, organization: { name: "Acme", timezone: "UTC" }, session: null });
 
 const app = { id: 7, candidate_id: 3, candidate: "Asha Rao", email: "asha@example.org", phone: null, experience: null, job_id: 4, job: "DevOps Engineer",
-  stage: "invited", next_stages: ["rejected", "withdrawn"], applied_at: "2026-12-07T10:00:00Z", has_assessment: true, assessment_status: "pending", instance_id: 9, access_status: "failed" };
+  stage: "invited", next_stages: ["rejected", "withdrawn"], applied_at: "2026-12-07T10:00:00Z", has_assessment: true, assessment_status: "pending", instance_id: 9, access_status: "failed", hiring_manager_id: null };
 const job = { id: 4, title: "DevOps Engineer", status: "open", department: "DevOps", designation: null, description: null, location: null, experience: null,
   employment_type: null, openings: 1, closes_on: null, hiring_manager_id: null, hiring_manager: null, department_id: null, designation_id: null,
   skills: [{ skill_id: 1, skill: "Docker", importance: "required", weight: 1 }], applications: 3, stages: { invited: 2, evaluated: 1 } };
@@ -33,10 +33,12 @@ beforeEach(() => {
   answers = {
     "/notifications": { unread: 0, items: [] }, "/recruitment/jobs": [job], "/recruitment/jobs/4": job, "/recruitment/assessments": [exam],
     "/recruitment/applications": { items: [app], total: 1, page: 1, page_size: 25 },
-    "/recruitment/dashboard": { jobs: 1, open_jobs: 1, candidates: 3, applications: 3, by_job: [],
+    "/campaigns": [], "/recruitment/hiring-managers": [{ id: 5, full_name: "Hari Manager", email: "h@test.local" }],
+    "/recruitment/dashboard": { new_applications: 2, interviews_scheduled: 1, invitations: { generated: 3, sent: 2, failed: 1, queued: 0, not_set_up: 0, revoked: 0 }, jobs: 1, open_jobs: 1, candidates: 3, applications: 3, by_job: [],
       stages: Object.fromEntries(["applied", "invited", "assessment_pending", "in_progress", "submitted", "evaluated", "shortlisted", "rejected", "interview", "hired", "withdrawn", "closed"].map((s) => [s, s === "invited" ? 2 : s === "evaluated" ? 1 : 0])) },
     "/recruitment/jobs/4/results": { job: "DevOps Engineer", candidates: [{ application_id: 7, candidate: "Asha Rao", email: "asha@example.org", stage: "evaluated",
-      next_stages: ["shortlisted", "rejected"], percentage: 75, skills: [{ skill: "Docker", percent: 75 }], reviews: [{ reviewer: "Hari", recommendation: "hire", comment: "Clear answers" }] }] },
+      next_stages: ["shortlisted", "rejected"], percentage: 75, skills: [{ skill: "Docker", percent: 75 }], ratings: { Docker: 4 }, interview: null, reviews: [{ reviewer: "Hari", recommendation: "hire", comment: "Clear answers" }] },
+      { application_id: 8, candidate: "Bo Lee", email: "bo@example.org", stage: "evaluated", next_stages: ["shortlisted", "rejected"], percentage: 60, skills: [{ skill: "Docker", percent: 60 }], ratings: {}, interview: { title: "Panel", status: "completed", outcome: "passed" }, reviews: [] }] },
     "POST /instances/9/retry-emails": { retried: 1 }, "POST /recruitment/applications/7/stage": app,
     "POST /recruitment/applications/7/credentials": { application_id: 7, candidate: "Asha Rao", email: "asha@example.org", username: "TV-CND-8K4P7Q2M",
       password: "example-only", login_url: "https://t.example/candidate/login", closes_at: "2026-12-09T10:00:00Z", emailed: false },
@@ -67,7 +69,9 @@ describe("workspaces", () => {
   it("a recruiter gets the recruitment menu and no switcher", async () => {
     open("/");
     await screen.findByText("Invited, not started", undefined, slow);
-    expect(menu().slice(0, 5)).toEqual(["Home", "Jobs", "Candidates", "Exams", "Pipeline"]);
+    expect(menu().slice(0, 8)).toEqual(["Dashboard", "Jobs", "Candidates", "Assessments", "Invitations", "Results", "Pipeline", "Reports"]);
+    expect(screen.getByText("3 given out")).toBeTruthy();
+    expect(calls.some((c) => c.path === "/recruitment/assessments")).toBe(false);  // the counts come with the dashboard
     expect(screen.queryByRole("navigation", { name: "Workspace" })).toBeNull();
   }, 30000);
   it("someone with both switches between them", async () => {
@@ -98,7 +102,7 @@ describe("recruiter screens", () => {
     open("/admin/recruitment/jobs/4");
     await screen.findByText(/Clear answers/, undefined, slow);
     expect(screen.getByText("Screening")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Shortlist" }));
+    fireEvent.click(screen.getAllByRole("button", { name: "Shortlist" })[0]);
     await waitFor(() => expect(calls).toContainEqual({ method: "POST", path: "/recruitment/applications/7/stage", body: { stage: "shortlisted" } }));
   }, 30000);
   it("new sign-in details ask first, then are shown once", async () => {
@@ -109,6 +113,62 @@ describe("recruiter screens", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Give new details" }));
     await screen.findByText("TV-CND-8K4P7Q2M");
     expect(screen.getByText(/cannot be shown again/)).toBeTruthy();
+  }, 30000);
+});
+
+const detail = { ...app, stage: "evaluated", next_stages: ["shortlisted", "rejected"], history: [], reviews: [], percentage: 75,
+  scorecard: [{ skill_id: 1, skill: "Docker", importance: "required", exam_percent: 75, average_rating: null, ratings: [] }], interviews: [] };
+const preview = { job: "DevOps Engineer", skills: [{ skill_id: 1, skill: "Docker", importance: "required", weight: 1, count: 10, difficulty: { easy: 3, medium: 5, hard: 2 }, any_difficulty: 0 }], questions: 10, marks: 10, duration_minutes: 30,
+  eligible: [{ application_id: 7, candidate: "Asha Rao", email: "asha@example.org", reason: null }], invited: [], assessed: [], excluded: [], invalid: [], ok: true, shortage: [],
+  message: null, opens_at: "2026-12-07T10:00:00Z", closes_at: "2026-12-09T10:00:00Z", mode: "normal", unique_papers: true, email_ready: false, background: false, sample: [] };
+
+describe("reviewing and comparing", () => {
+  it("compares chosen candidates with marks and ratings kept apart", async () => {
+    open("/admin/recruitment/results?job_id=4");
+    fireEvent.click(await screen.findByLabelText("Compare Asha Rao", undefined, slow));
+    expect(screen.getByRole("button", { name: "Compare" }).hasAttribute("disabled")).toBe(true);
+    fireEvent.click(screen.getByLabelText("Compare Bo Lee"));
+    fireEvent.click(screen.getByRole("button", { name: "Compare" }));
+    const box = within(await screen.findByRole("dialog"));
+    expect(box.getByText(/rated 4 \/ 5/)).toBeTruthy();
+    expect(box.getByText("Panel: Passed")).toBeTruthy();
+  }, 30000);
+  it("saves a rating without touching the marks, and an interview with its outcome", async () => {
+    answers["/recruitment/applications/7"] = detail;
+    answers["PUT /recruitment/applications/7/scorecard"] = detail;
+    answers["POST /recruitment/applications/7/interviews"] = detail;
+    open("/admin/recruitment/candidates?application=7");
+    fireEvent.change(await screen.findByLabelText("Your rating of Docker", undefined, slow), { target: { value: "4" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save scorecard" }));
+    await waitFor(() => expect(calls).toContainEqual({ method: "PUT", path: "/recruitment/applications/7/scorecard",
+      body: { ratings: [{ skill_id: 1, rating: 4, comment: null, evidence: null }] } }));
+    fireEvent.click(screen.getByRole("button", { name: /Add an interview/ }));
+    fireEvent.change(screen.getByLabelText("Status"), { target: { value: "completed" } });
+    fireEvent.change(screen.getByLabelText("Outcome"), { target: { value: "passed" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save interview" }));
+    await waitFor(() => expect(calls.find((c) => c.path.endsWith("/interviews"))?.body).toMatchObject({ title: "Interview", status: "completed", outcome: "passed" }));
+  }, 30000);
+  it("editing a job keeps its hiring manager and the weight of each skill", async () => {
+    answers["/recruitment/jobs/4"] = { ...job, hiring_manager_id: 5, hiring_manager: "Hari Manager", skills: [{ ...job.skills[0], weight: 3 }] };
+    answers["PUT /recruitment/jobs/4"] = job;
+    answers["/skills"] = [{ id: 1, name: "Docker", is_active: true }];
+    open("/admin/recruitment/jobs/4");
+    fireEvent.click(await screen.findByRole("button", { name: /Edit/ }, slow));
+    fireEvent.click(await screen.findByRole("button", { name: /^Save/ }));
+    await waitFor(() => expect(calls.find((c) => c.method === "PUT")?.body).toMatchObject({ hiring_manager_id: 5, skills: [{ skill_id: 1, importance: "required", weight: 3 }] }));
+  }, 30000);
+});
+
+describe("creating an assessment", () => {
+  it("starts as normal with personal papers, previews without creating, and creates only on confirmation", async () => {
+    answers["POST /recruitment/jobs/4/assessment/preview"] = preview;
+    open("/admin/recruitment/jobs/4");
+    fireEvent.click((await screen.findAllByRole("button", { name: /Create assessment/i }, slow))[0]);
+    for (let i = 0; i < 2; i++) fireEvent.click(await screen.findByRole("button", { name: /Continue|Next|Preview/ }));
+    await waitFor(() => expect(calls.find((c) => c.path.endsWith("/preview"))?.body).toMatchObject({ mode: "normal", unique_papers: true }), slow);
+    await screen.findByRole("button", { name: /^Create/ }, slow);
+    expect(screen.getByText("Asha Rao")).toBeTruthy();
+    expect(calls.some((c) => c.method === "POST" && c.path === "/recruitment/jobs/4/assessment")).toBe(false);
   }, 30000);
 });
 

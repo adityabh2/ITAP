@@ -7,25 +7,30 @@ import { get, post } from "@/services/api-client";
 import { useAuth } from "@/contexts/AuthContext";
 import { useAction } from "@/hooks/useApi";
 import { InlineError } from "@/components/shared/organization";
+import { CampaignProgress, type Campaign } from "@/components/shared/CampaignProgress";
 import { fmtDateTime, pct } from "@/utils";
+import { CollectCredentials } from "./Credentials";
 import { ACCESS_LABELS, PROGRESS_LABELS, RECRUITMENT_KEYS as INV, accessTone, type RecruitmentExam } from "./model";
 
 export default function RecruitmentExams() {
   const { can } = useAuth();
   const manage = can("recruitment.manage");
   const q = useQuery({ queryKey: ["recruitment", "assessments"], queryFn: () => get<RecruitmentExam[]>("/recruitment/assessments"), refetchInterval: 30_000 });
+  const making = useQuery({ queryKey: ["campaigns", "recruitment"], enabled: manage, queryFn: () => get<Campaign[]>("/campaigns?kind=recruitment"), refetchInterval: 15_000 });
   const retry = useAction((id: number) => post<{ retried: number }>(`/instances/${id}/retry-emails`), {
     success: (r: { retried: number }) => (r.retried ? `Sending ${r.retried} again` : "No failed e-mails to send again"), invalidate: INV });
   return (
     <div>
-      <PageHeader title="Exams" description="Assessments sent to candidates. An assessment is created from its job opening, using the skills the job requires."
+      <PageHeader title="Assessments" description="Assessments sent to candidates. An assessment is created from its job opening, using the skills the job requires."
         actions={manage && <Button asChild><Link to="/admin/recruitment/jobs">Choose a job to assess</Link></Button>} />
+      {making.data?.map((c) => (
+        <Card key={c.id} className="mb-4 p-4"><CampaignProgress id={c.id} onDone={() => q.refetch()}>{(now) => <CollectCredentials campaign={now} />}</CampaignProgress></Card>))}
       <Card>
         {q.isLoading ? <Loading /> : q.error ? <div className="p-4"><ErrorBox error={q.error} onRetry={() => q.refetch()} /></div> : !q.data?.length ? (
-          <EmptyState icon={<ClipboardList />} title="No recruitment exams yet" description="Open a job with candidates and choose “Create assessment”." />
+          <EmptyState icon={<ClipboardList />} title="No recruitment assessments yet" description="Open a job with candidates and choose “Create assessment”." />
         ) : (
           <Table>
-            <THead><Th>Exam</Th><Th>Window</Th><Th>Candidates</Th><Th>Sign-in details</Th><Th>Average</Th><Th /></THead>
+            <THead><Th>Assessment</Th><Th>Window</Th><Th>Candidates</Th><Th>Sign-in details</Th><Th>Average</Th><Th /></THead>
             <TBody>
               {q.data.map((x) => (
                 <tr key={x.instance_id}>

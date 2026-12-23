@@ -1,7 +1,8 @@
 """Examinations for many people, made in the background with honest progress.
 
 A campaign of BACKGROUND_FROM people or more is written down first and carried out by the worker in short turns, so
-other timed work (closing examinations, e-mail) is never held up. Every turn commits what it finished; after a crash
+other timed work (closing examinations, e-mail) gets its turn in between; only the step that makes all the papers has to
+run in one piece (about 20 seconds for 500 people). Every turn commits what it finished; after a crash
 or a restart the next turn starts from what exists and gives nothing twice. "Done" is only said when everybody has an
 assignment, a paper and, for candidates, sign-in details."""
 import json
@@ -11,13 +12,13 @@ from collections import Counter
 from datetime import timedelta
 
 from fastapi import HTTPException
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from ...core import clock
 from ...core.crypto import decrypt_str, encrypt_str
 from ...core.security import CurrentUser, current_user_for
-from ...models import Campaign, CandidateApplication, User
+from ...models import Assessment, Campaign, CandidateApplication, User
 from ...services.audit import audit
 from ..notifications.service import notify
 
@@ -41,6 +42,7 @@ def _handler(kind: str):
 def start(db: Session, cu: CurrentUser, kind: str, name: str, params: dict, total: int, job_id: int | None = None,
           background: bool = True) -> Campaign:
     """Write the campaign down. The caller commits."""
+    params = {**params, "after": db.scalar(select(func.max(Assessment.id))) or 0}
     c = Campaign(kind=kind, name=name, params=params, total=total, job_id=job_id, created_by=cu.id,
                  status="queued" if background else "running", heartbeat_at=clock.now())
     db.add(c)
@@ -58,6 +60,13 @@ def actor(db: Session, c: Campaign) -> CurrentUser:
 def beat(db: Session, c: Campaign) -> None:
     c.heartbeat_at = clock.now()
     db.commit()
+
+
+def leftover(db: Session, c: Campaign) -> int | None:
+    """The examination this campaign had just created when it was interrupted, before it could write the number down."""
+    return next((aid for aid, s in db.execute(select(Assessment.id, Assessment.settings).where(
+        Assessment.created_by == c.created_by, Assessment.id > (c.params.get("after") or 0)))
+        if ((s or {}).get("studio") or {}).get("campaign_id") == c.id), None)
 
 
 def finish(db: Session, c: Campaign) -> None:

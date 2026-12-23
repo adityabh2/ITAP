@@ -11,10 +11,10 @@ from sqlalchemy.orm import Session
 
 from ...core.permissions import ensure_can_view_user, scoped_user_ids
 from ...core.security import CurrentUser
-from ...models import Department, DepartmentTopic, EmployeeProfile, ExpertiseTopic, User, UserTopic
+from ...models import (Department, DepartmentCompetency, DepartmentTopic, DesignationCompetency, EmployeeProfile, ExpertiseTopic,
+                       Skill, User, UserTopic)
 from ...services.audit import audit
 from ...utils import get_or_404
-from ..organization.listing import like
 from .schemas import MAX_NAME, AssignIn
 
 LIST = 12  # how many suggestions each group shows
@@ -84,17 +84,28 @@ def _counts(db: Session) -> dict[int, int]:
 
 def suggestions(db: Session, cu: CurrentUser, q: str | None, user_id: int | None) -> dict:
     """What the picker shows: popular topics, the department's, recently added ones and search results. `exact` says
-    the typed text already is a topic, so the picker offers it rather than "add as new"."""
+    the typed text already is a topic, so the picker offers it rather than "add as new". Skills of the catalogue that
+    nobody has listed yet are offered too (with a negative id: they become topics when somebody picks them)."""
     target = user_id or cu.id
     if target != cu.id:
         ensure_can_view_user(db, cu, target)
     counts = _counts(db)
     topics = {t.id: t for t in db.scalars(select(ExpertiseTopic))}
+    by_key = {t.key: i for i, t in topics.items()}
+    listed: dict[int, int] = {}  # {skill id: the topic of that name, or minus the skill id}
+    for sid, name in db.execute(select(Skill.id, Skill.name).where(Skill.is_active.is_(True)).order_by(Skill.name)):
+        listed[sid] = by_key.get(name.casefold(), -sid)
+        if listed[sid] < 0:
+            topics[-sid] = ExpertiseTopic(id=-sid, name=name, key=name.casefold(), suggested=False)  # never saved
     out = lambda ids: [_topic_out(topics[i], counts.get(i, 0)) for i in ids if i in topics]  # noqa: E731
     ranked = sorted(topics, key=lambda i: (-counts.get(i, 0), not topics[i].suggested, topics[i].key))
     popular = [i for i in ranked if counts.get(i) or topics[i].suggested][:LIST]
+    popular += [i for i in listed.values() if i not in popular][:LIST - len(popular)]
 
-    dept_id = db.scalar(select(EmployeeProfile.department_id).where(EmployeeProfile.user_id == target))
+    dept_id, desig_id = db.execute(select(EmployeeProfile.department_id, EmployeeProfile.designation_id)
+                                   .where(EmployeeProfile.user_id == target)).first() or (None, None)
+    needed = [*db.scalars(select(DepartmentCompetency.skill_id).where(DepartmentCompetency.department_id == dept_id)),
+              *db.scalars(select(DesignationCompetency.skill_id).where(DesignationCompetency.designation_id == desig_id))]
     dept: list[int] = []
     if dept_id:
         assigned = set(db.scalars(select(DepartmentTopic.topic_id).where(DepartmentTopic.department_id == dept_id)))
@@ -102,7 +113,8 @@ def suggestions(db: Session, cu: CurrentUser, q: str | None, user_id: int | None
             select(UserTopic.topic_id, func.count()).join(EmployeeProfile, EmployeeProfile.user_id == UserTopic.user_id)
             .join(User, User.id == UserTopic.user_id)
             .where(EmployeeProfile.department_id == dept_id, User.status != "deleted").group_by(UserTopic.topic_id)).all())
-        dept = sorted(assigned | set(used), key=lambda i: (i not in assigned, -used.get(i, 0), topics[i].key if i in topics else ""))[:LIST]
+        dept = sorted(assigned | set(used), key=lambda i: (i not in assigned, -used.get(i, 0), topics[i].key if i in topics else ""))
+    dept = [*dict.fromkeys([*(listed[s] for s in needed if s in listed), *dept])][:LIST]
 
     recent: list[int] = []
     for tid in db.scalars(select(UserTopic.topic_id).order_by(UserTopic.id.desc()).limit(200)):
@@ -114,10 +126,9 @@ def suggestions(db: Session, cu: CurrentUser, q: str | None, user_id: int | None
     results, exact = [], False
     text = clean(q or "")
     if text:
-        term = like(text)
-        results = list(db.scalars(select(ExpertiseTopic.id).where(func.lower(ExpertiseTopic.name).like(term, escape="\\"))
-                                  .order_by(ExpertiseTopic.key).limit(30)))
+        results = [i for i, t in topics.items() if text.casefold() in t.key]
         results.sort(key=lambda i: (not topics[i].key.startswith(text.casefold()), -counts.get(i, 0), topics[i].key))
+        results = results[:30]
         exact = any(topics[i].key == text.casefold() for i in results)
     return {"popular": out(popular), "department": out(dept), "recent": out(recent), "results": out(results), "exact": exact}
 
