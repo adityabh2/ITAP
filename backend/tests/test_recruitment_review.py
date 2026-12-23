@@ -162,3 +162,13 @@ def test_only_people_who_may_review_are_offered_as_hiring_manager(f, admin, db, 
     assert "Hana" in names and "Rhea" in names
     assert "Plain Employee" not in [p["full_name"] for p in f.api("GET", "/recruitment/hiring-managers", job["rec"], 200).json()]
     f.api("GET", "/recruitment/hiring-managers", job["boss"], 403)
+
+
+def test_a_recruitment_assessment_is_not_counted_with_the_employees_examinations(f, admin, job):
+    count = lambda: f.api("GET", "/organization/setup-status", admin, 200).json()["counts"]["assessments"]  # noqa: E731
+    before = count()
+    f.api("POST", f"/recruitment/jobs/{job['id']}/assessment", job["rec"], 201,
+          json={"name": "Screen", "question_count": 2, "duration_minutes": 20, "window_hours": 24})
+    names = lambda path: [a["name"] for a in f.api("GET", path, admin, 200).json()]  # noqa: E731
+    assert "Screen" in names("/assessments") and "Screen" not in names("/assessments?internal=true")
+    assert count() == before

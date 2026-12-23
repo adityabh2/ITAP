@@ -40,8 +40,8 @@ export default function ExamHome({ onShowAll }: { onShowAll: () => void }) {
   const local = readLocalDraft();
   const all = useTemplateList();
   const recentTemplates = (all.data ?? []).filter((t) => t.last_used_at).sort((a, b) => (b.last_used_at ?? "").localeCompare(a.last_used_at ?? "")).slice(0, 3);
-  const drafts = useQuery({ queryKey: ["assessments", "home-drafts"], queryFn: () => get<{ items: any[]; total: number }>("/assessments?status=draft&page=1&page_size=5&sort=-updated") });
-  const recent = useQuery({ queryKey: ["assessments", "home-recent"], queryFn: () => get<{ items: any[]; total: number }>("/assessments?page=1&page_size=6&sort=-updated") });
+  const drafts = useQuery({ queryKey: ["assessments", "home-drafts"], queryFn: () => get<{ items: any[]; total: number }>("/assessments?internal=true&status=draft&page=1&page_size=5&sort=-updated") });
+  const recent = useQuery({ queryKey: ["assessments", "home-recent"], queryFn: () => get<{ items: any[]; total: number }>("/assessments?internal=true&page=1&page_size=6&sort=-updated") });
 
   async function duplicate(a: any) {
     try {

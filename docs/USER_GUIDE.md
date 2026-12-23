@@ -2,7 +2,7 @@
 
 TALVO (Talent Assessment & Development Platform) — *Prove skills. Hire right. Grow teams.*
 
-This guide describes the screens as built on 9 Dec 2026. Setup and start-up commands are in `RUNNING_AND_TESTING.md`;
+This guide describes the screens as built on 23 Dec 2026. Setup and start-up commands are in `RUNNING_AND_TESTING.md`;
 first-time organisation setup is in `ORGANIZATION_SETUP_GUIDE.md`.
 
 ## 1. Signing in
@@ -16,28 +16,38 @@ The application has two workspaces, **Employees** and **Recruitment**. People wh
 of the sidebar; everyone else sees only their own. Skills, questions, examinations and scoring are shared; employees
 and candidates are kept apart.
 
-**Employees workspace**
+**Administrator menu**
 
 | Section | What you do there |
 |---|---|
-| Home | Key figures for the chosen period with the change from the period before, weekly and monthly average score, examination activity (scheduled, available, in progress, completed, missed), score distribution, department performance, best scores, flagged activity, what needs attention. Filters: period, department, employee, module, examination. **Create examination** is at the top. A new installation shows a setup checklist first. |
-| People | Add, invite, import, edit, activate or deactivate people; designations; organisation details; quick setup. **Departments** opens under it: create and edit departments, set the head, choose the skills they need, see their people and results. |
-| Skills | The skill catalogue (a new installation starts with ten common categories you can change), and the learning modules that teach the skills: create, edit, assign, pause and archive modules, upload material. An employee can propose a module for themselves, which waits for approval. Only a Super Administrator can delete a module. |
-| Exams | The list of examinations, the calendar and question papers. **Create exam** opens the five-step builder. **Question Bank** opens under it: add, review, approve, deactivate, import and bulk-manage questions; AI generator. A question that is the same as, or very similar to, an existing one is refused however it arrives (typed, edited, imported, generated or written for a module) unless you explicitly allow the duplicate, which is recorded in the audit log. |
-| Performance | **Employees** (the Performance Centre, below), Results (review queue), Monthly performance, Reports, Departments, Development, Goals, Work. |
+| Dashboard | Key figures, weekly and monthly scores, department performance, running examinations, what needs attention. **Create examination** is at the top. |
+| Employees | Add, invite, import, edit, activate or deactivate people. |
+| Departments | Create departments, set the head, and choose **Required skills** with one *Add skills* action. Removing a skill here never deletes it from the skill list. |
+| Designations | Roles, the departments they belong to and any extra or higher skill requirements. |
+| Skills & Modules | The skill list (a new installation starts with 11 categories you can change) and the learning modules. An employee can propose a module for themselves, which waits for approval. Only a Super Administrator can delete a module. |
+| Internal Exams | Examinations, calendar, question papers. **Create exam** opens the five-step builder everywhere. |
+| Question Bank | Add, review, approve, import and generate questions. A question that is the same as, or very similar to, an existing one is refused however it arrives, unless you explicitly allow it. |
+| Results & Performance | Results to review and the Performance Centre below. |
+| Reports | Tables you can filter and export. |
 
-At the bottom, in both workspaces: **Proctoring** (live sessions, incidents, reviews, evidence, policies, security audit;
+Also in the menu: **Proctoring** (live sessions, incidents, reviews, evidence, policies, security audit;
 a flag is a signal for a person to review, never proof of misconduct), **Notifications** (your own, and e-mail delivery:
 templates, queue and the real status of every message) and **Settings** (roles and permissions, score weights, background
 jobs, audit log). The Recruitment workspace is described at the end of this guide.
 
 ### 2.1 Creating an examination (five steps)
 
-1. **Exam details** — name, description, department, modules or skills. The standard template is already selected: 45 minutes, an own selection of questions for each employee (two people may share some; nobody gets one twice), automatic submission at the deadline, Proctored mode with every check on and two warnings before the exam ends (switch a single exam or a template to Normal if you do not want camera and microphone checks).
-2. **Assign employees** — pick departments or people; the count is shown.
-3. **Questions** — number of questions, difficulty mix, and whether the bank has enough of them. *Never share a question between people* is a stricter setting that needs a much larger bank. If there are too few, publishing is blocked and the shortfall is explained.
-4. **Schedule** — opening time, window, duration, time zone.
-5. **Review & publish** — a summary and a list of anything still missing. Save as a draft or publish. Pressing Publish twice creates one examination.
+1. **Information**: name and template (for example Weekly Knowledge Test, Monthly Skill Assessment, Technical Assessment). A template only fills in the settings.
+2. **Audience**: the whole organisation, departments, people, or a mix, with exceptions. Everyone is counted once.
+   People whose profile lacks topics are named; complete the profile or untick them.
+3. **Questions & settings**: number, time, difficulty and mode. Each person's paper comes from their department,
+   designation and My Expertise. **Normal** is the default. **Proctored** needs camera and microphone and switches every
+   check on, with two warnings before the examination ends. No question is given to two people unless you allow it. If there
+   are too few questions, the exact number per skill is shown with a link to generate them; generated questions need approval.
+4. **Schedule**: opening time, how long it stays open, reminders.
+5. **Review & publish**: audience, coverage, papers and capacity. Pressing Publish twice creates one examination.
+
+For more than 100 people the papers are prepared in the background and the progress is shown. You can close the page.
 
 Open an examination session to follow it: counts by status, everyone's attempts, whether the e-mails were sent, **Retry failed e-mails** and **Export CSV**.
 
@@ -64,11 +74,12 @@ How the figures are calculated:
 
 | Section | What you see |
 |---|---|
-| Home | What to do now, your examinations by state (upcoming, available, in progress, submitted, missed), weekly and monthly performance, marks over time, skills, recent activity. **Start exam** appears when an examination is open. |
-| My Modules | Modules assigned to you, their material and your progress. You can add a module for yourself with **Add module**; it waits for an administrator's approval. You cannot edit, assign or delete modules. |
-| My Examinations | Upcoming and open examinations. |
-| My Results | Results that have been released to you, with the marked paper where the examination allows it. |
-| My Performance | Monthly performance, skills, development, goals, work. |
+| Dashboard | What to do now, your examinations by state (upcoming, available, in progress, submitted, missed), weekly and monthly performance, marks over time, skills, recent activity. **Start exam** appears when an examination is open. |
+| My Expertise | The topics you work with. You were asked for them at your first sign-in; change them here at any time. |
+| Modules | Modules assigned to you, their material and your progress. You can add a module for yourself with **Add module**; it waits for an administrator's approval. You cannot edit, assign or delete modules. |
+| Exams | Upcoming and open examinations. |
+| Results | Results that have been released to you, with the marked paper where the examination allows it. |
+| Performance | Monthly performance, skills, development, goals, work. |
 | Profile | Your details and password. |
 | Help & Support | How examinations work and who to contact. |
 
@@ -81,7 +92,7 @@ How the figures are calculated:
 
 ## 4. What has not been verified
 
-See `TALVO_PHASE_REPORT.md` for the current list. On 9 Dec 2026: the new screens were not walked through in a browser by a signed-in person; real camera/microphone hardware, real e-mail delivery and Docker were not exercised.
+See `ACCEPTANCE_REPORT.md` for the current list.
 
 
 ## Recruitment (added 2026-12-14)
@@ -90,24 +101,31 @@ Recruitment is a separate area for people with the **Recruiter** or **Hiring Man
 too). External candidates are never employees: they do not appear in the employee directory, in pickers or in any
 employee count.
 
-1. **Jobs → New job opening.** Give the title, department and designation. *Use their skills* fills the
-   required skills from what that department and designation already require; adjust them for the job. Required
-   skills are what candidates are assessed on; preferred skills are only noted.
-2. **Add candidates.** Type or paste one person per line (name, e-mail, optional phone) or choose a CSV file. A preview
-   shows who will be added. Adding the same people again changes nothing; one person can apply to several jobs.
-3. **Create assessment** on the job. One assessment is made for every applicant who has none, with the same number of
-   questions for each required skill. It is refused, with the exact numbers, when there are too few approved questions.
+1. **Jobs → New job opening.** *Use their skills* fills the required skills from the department and designation. Under *How
+   much each skill counts* you can give a skill more weight; it then gets more questions. Preferred skills are assessed
+   only if you choose it. The hiring manager you name sees this job.
+2. **Add candidates.** Type, paste or choose a CSV file. Every line is checked before anything is saved: new, already on the
+   job, or left out with the reason. *Find someone who applied before* adds an earlier candidate.
+3. **Create assessment** on the job, in three steps: settings, candidates, preview. The preview shows the questions per
+   skill, capacity, times, whether e-mail works and a sample paper; it creates and sends nothing. For many candidates the work
+   continues in the background with its progress shown.
 4. **Sign-in details.** Each candidate gets their own username (`TV-CND-…`) and temporary password for this one
    examination, e-mailed separately with the job, the times and the instructions. Candidates sign in at
-   `/candidate/login`. They work until the examination closes. **Candidates** and **Exams** show how each message
+   `/candidate/login`. They work until the examination closes. **Invitations** shows how each message
    travelled: queued, retrying, sent, sent again or failed. *Sent* means the mail server accepted it; the application
    cannot know whether it was read. If e-mail delivery is not set up, the details are shown to you **once** after
    creating the assessment, to pass on yourself; they cannot be shown again.
-5. **Lost or leaked details:** Candidates → **New sign-in details**. The old ones stop working at once and an assessment
+5. **Lost or leaked details:** Invitations → **New sign-in details**. The old ones stop working at once and an assessment
    already started continues where it was.
 6. **Results.** Open the job to compare candidates by total and by skill with the reviewers' notes, shortlist them and
    export the table. **Pipeline** shows every application by stage. Moving someone to Shortlisted, Interview, Hired,
    Rejected or Withdrawn is always a person's decision and is recorded with their name; leaving the process ends the
-   candidate's access. Candidates are not shown their score.
+   candidate's access. Candidates see their own percentage only if you ticked that when creating the assessment, and never
+   the answers.
+7. **Scorecard and interviews.** Open a candidate to rate each skill from 1 to 5 with a comment and evidence, and to plan
+   interviews and record their outcome. Ratings never change the marks, and an outcome never moves anyone by itself.
+   Tick two to four people under **Results** to compare them.
+8. **Reminders.** Under **Invitations**, choose an assessment and remind everyone who has not started. A candidate gets at most one
+   reminder an hour. This needs a mail server.
 
-A Hiring Manager sees only the jobs they are the hiring manager of, and can add review comments there.
+A Hiring Manager sees only the jobs they are the hiring manager of, and can rate, comment and record interviews there.

@@ -18,12 +18,13 @@ router = APIRouter(tags=["assessments"])
 def list_assessments(status: str | None = None, templates: bool | None = None, q: str | None = None,
                      kind: str | None = None, department_id: int | None = None, mode: str | None = None,
                      sort: str | None = None, page: int | None = Query(None, ge=1),
-                     page_size: int | None = Query(None, ge=1, le=200),
+                     page_size: int | None = Query(None, ge=1, le=200), internal: bool = False,
                      cu: CurrentUser = Depends(require("assessments.manage", "assessments.results")),
                      db: Session = Depends(get_db)):
     """Without `page`: up to 500 definitions (newest first). With `page`: {items, total, page, page_size, total_pages}.
-    `status`/`kind` accept comma lists; `sort` is name | kind | status | created | updated (prefix `-` for descending)."""
-    return service.list_assessments(db, status, templates, q, kind, department_id, mode, sort, page, page_size, cu)
+    `status`/`kind` accept comma lists; `sort` is name | kind | status | created | updated (prefix `-` for descending).
+    `internal=true` leaves out recruitment assessments."""
+    return service.list_assessments(db, status, templates, q, kind, department_id, mode, sort, page, page_size, cu, internal)
 
 
 @router.get("/assessments/{aid}", response_model=AssessmentDetail)

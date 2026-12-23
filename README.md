@@ -12,6 +12,9 @@ TALVO is an internal company platform for employee examinations, skill assessmen
 | Background jobs | One PostgreSQL-backed worker process (no Redis): exam expiry & auto-submission, evaluation, recurring schedules, reminders, e-mail queue with retries, evidence retention |
 | Evidence storage | Private Docker volume; snapshots and recordings are Fernet-encrypted at rest and only served through an authorised, audited API |
 
+More: [user guide](docs/USER_GUIDE.md) · [acceptance report](docs/ACCEPTANCE_REPORT.md) · [defect register](docs/DEFECT_REGISTER.md) ·
+[roles](docs/ROLE_PERMISSION_MATRIX.md) · [running and testing](docs/RUNNING_AND_TESTING.md) · [backup and restore](docs/BACKUP_AND_RESTORE.md)
+
 ---
 
 ## 1. Run it locally with Docker
@@ -100,7 +103,8 @@ $env:TEST_DATABASE_URL="postgresql+psycopg://itap:<password>@localhost:5432/itap
 
 ```powershell
 cd frontend
-npm run typecheck
+npx tsc -b --noEmit
+npx vitest run
 npm run build
 ```
 
@@ -153,7 +157,7 @@ backend/
     core/            config, security (hashing, JWT, current user), permissions (roles, scoping),
                      exceptions (error shape), logging (request ids), rate_limit, clock, crypto
     database/        engine (connection.py), SessionLocal / get_db (session.py), Base + mixins (base.py)
-    models/          SQLAlchemy models (75 tables)
+    models/          SQLAlchemy models
     schemas/         shared Pydantic types (Email, pagination envelope, response base)
     api/             router.py (mounts every feature under /api), dependencies.py
     modules/<feature>/
@@ -161,7 +165,7 @@ backend/
                      features: auth, organization, departments, employees, skills, learning_modules, work, goals,
                      questions, assessments, question_generation, question_allocation, examinations, proctoring,
                      evaluation, performance, development, notifications, reports, system, expertise, module_exams,
-                     integrity, recruitment
+                     integrity, recruitment, campaigns
     services/        cross-feature helpers: audit, scheduler, bootstrap
     integrations/    ai/ (Claude question generation), email/ (SMTP), storage/ (encrypted evidence files)
     workers/         worker.py (tick loop, advisory lock, heartbeat) + jobs.py (one function per job)

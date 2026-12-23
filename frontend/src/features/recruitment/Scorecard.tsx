@@ -50,7 +50,7 @@ export function Scorecard({ d }: { d: ApplicationDetail }) {
                 </div>
               )}
               {m.rating && open !== s.skill_id && (m.comment || m.evidence || !locked) && (
-                <p className="mt-1 text-xs text-slate-600">{[m.comment, m.evidence && `Evidence: ${m.evidence}`].filter(Boolean).join(" · ")} {!locked && <button type="button" className="font-medium text-accent-700 hover:underline" onClick={() => setOpen(s.skill_id)}>Edit comment</button>}</p>)}
+                <p className="mt-1 text-xs text-slate-600">{[m.comment, m.evidence && `Evidence: ${m.evidence}`].filter(Boolean).join(" · ")} {!locked && <button type="button" className="font-medium text-accent-700 hover:underline" onClick={() => setOpen(s.skill_id)}>{m.comment || m.evidence ? "Edit comment" : "Add a comment"}</button>}</p>)}
               {others.map((r, i) => <p key={i} className="mt-1 text-xs text-slate-600"><b className="text-slate-800">{r.reviewer ?? "Reviewer"}</b>: {r.rating} of 5{r.comment ? ` · ${r.comment}` : ""}{r.evidence ? ` · Evidence: ${r.evidence}` : ""}</p>)}
             </li>
           );
