@@ -403,12 +403,14 @@ def _check_devices(db: Session, attempt: Attempt) -> None:
     running; reconnecting the device (a *_restored event) lifts the block."""
     if attempt.mode != "proctored":
         return
-    from ..proctoring.service import devices_off  # proctoring imports this module
+    from ..proctoring.service import devices_off, left_fullscreen  # proctoring imports this module
     off = devices_off(db, attempt)
     if off:
         names = " and ".join(off)
         raise AppError(423, f"Your {names} must be on to continue this proctored examination. Reconnect it; "
                             "the clock keeps running.", code="devices_required")
+    if left_fullscreen(db, attempt):
+        raise AppError(423, "Return to fullscreen to continue this examination; the clock keeps running.", code="fullscreen_required")
 
 
 def _check_navigation(attempt: Attempt, position: int) -> None:

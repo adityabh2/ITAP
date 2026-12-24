@@ -6,7 +6,7 @@ import { get, post } from "@/services/api-client";
 import { useAuth } from "@/contexts/AuthContext";
 import { Logo } from "@/components/shared/Logo";
 import { TopicChooser } from "@/features/expertise/Expertise";
-import { levelsFor, levelsOf, type Levels, type Topic } from "@/features/expertise/topics";
+import { detailsFor, detailsOf, levelsFor, levelsOf, type Details, type Levels, type Topic } from "@/features/expertise/topics";
 
 type State = {
   required: boolean; missing: string[]; department_id: number | null; designation_id: number | null;
@@ -26,6 +26,7 @@ export default function Onboarding() {
   const [desig, setDesig] = useState("");
   const [topics, setTopics] = useState<string[]>([]);
   const [levels, setLevels] = useState<Levels>({});
+  const [details, setDetails] = useState<Details>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
@@ -36,6 +37,7 @@ export default function Onboarding() {
     setDesig(q.data.designation_id ? String(q.data.designation_id) : "");
     setTopics(q.data.topics.map((t) => t.name));
     setLevels(levelsOf(q.data.topics));
+    setDetails(detailsOf(q.data.topics));
     if (!q.data.required) void refresh();  // already complete (for example finished in another tab)
   }, [q.data, refresh]);
 
@@ -52,7 +54,7 @@ export default function Onboarding() {
     setBusy(true);
     setError(null);
     try {
-      await post("/me/onboarding", { department_id: dept ? Number(dept) : null, designation_id: desig ? Number(desig) : null, topics, levels: levelsFor(topics, levels) });
+      await post("/me/onboarding", { department_id: dept ? Number(dept) : null, designation_id: desig ? Number(desig) : null, topics, levels: levelsFor(topics, levels), details: detailsFor(topics, details) });
       await refresh();
     } catch (err) {
       setError(err);
@@ -94,11 +96,11 @@ export default function Onboarding() {
                   </Field>
                 </div>
               )}
-              <TopicChooser selected={topics} onChange={setTopics} levels={levels} onLevels={setLevels} role={{ department_id: dept || undefined, designation_id: desig || undefined }} />
+              <TopicChooser selected={topics} onChange={setTopics} levels={levels} onLevels={setLevels} details={details} onDetails={setDetails} role={{ department_id: dept || undefined, designation_id: desig || undefined }} />
               {errors.topics && <p role="alert" className="text-sm font-medium text-red-600">{errors.topics}</p>}
               {error ? <ErrorBox error={error} /> : null}
               <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-5">
-                <p className="text-xs text-slate-500">{topics.length ? `${topics.length} selected. The level is optional.` : "Choose at least one skill."}</p>
+                <p className="text-xs text-slate-500">{topics.length ? `${topics.length} selected. Level, years and notes are optional.` : "Choose at least one skill."}</p>
                 <Button type="submit" loading={busy}>Save and continue</Button>
               </div>
             </form>

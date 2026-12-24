@@ -139,7 +139,7 @@ def test_invitations_can_be_filtered_by_delivery_and_are_counted_on_the_dashboar
     f.api("POST", f"/recruitment/applications/{rows['items'][0]['id']}/credentials", job["rec"], 200)  # replaces, not adds
     assert f.api("GET", "/recruitment/applications?page=1&access=any", job["rec"], 200).json()["total"] == 3
     d = f.api("GET", "/recruitment/dashboard", job["rec"], 200).json()
-    assert d["invitations"] == {"generated": 3, "sent": 0, "failed": 0, "queued": 0, "not_set_up": 3, "revoked": 0}
+    assert d["invitations"] == {"generated": 3, "sent": 0, "failed": 0, "queued": 0, "not_set_up": 3, "used": 0, "expired": 0, "revoked": 0}
 
 
 def test_the_recruitment_report_has_one_line_per_job(f, db, job):

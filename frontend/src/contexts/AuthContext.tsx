@@ -16,6 +16,8 @@ export type Me = {
   session?: { idle_minutes: number } | null;
   /** An employee without a department, designation or topics completes them first (see Onboarding). */
   onboarding_required?: boolean;
+  /** False for people who only run TALVO: they are not assessed and get no employee pages. */
+  participates?: boolean;
 };
 
 /** Why the user was signed out, shown once on the sign-in screen. */
@@ -48,6 +50,8 @@ type AuthCtx = {
   refresh: () => Promise<void>;
   can: (...perms: string[]) => boolean;
   isManager: boolean;
+  /** Does this person take examinations? People who run TALVO do only when HR says so. */
+  participates: boolean;
   signOutReason: SignOutReason;
   clearSignOutReason: () => void;
 };
@@ -141,8 +145,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
   const can = useCallback((...perms: string[]) => !!me && (me.roles.includes("super_admin") || perms.some((p) => me.permissions.includes(p))), [me]);
   const isManager = !!me && me.permissions.length > 0;
+  const participates = me?.participates !== false;
 
-  return <Ctx.Provider value={{ me, loading, login, logout, refresh, can, isManager, signOutReason, clearSignOutReason }}>{children}</Ctx.Provider>;
+  return <Ctx.Provider value={{ me, loading, login, logout, refresh, can, isManager, participates, signOutReason, clearSignOutReason }}>{children}</Ctx.Provider>;
 }
 
 export function useAuth() {

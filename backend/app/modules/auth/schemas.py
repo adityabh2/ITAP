@@ -8,25 +8,6 @@ class LoginIn(BaseModel):
     password: str
 
 
-class RegisterIn(BaseModel):
-    full_name: str
-    email: Email
-    password: str
-    employee_code: str | None = None
-    registration_code: str | None = None
-    department_id: int | None = None
-    requested_department_name: str | None = None
-
-
-class AccessRequestIn(BaseModel):
-    """An employee asks to be let in: no password, because the sign-in details are sent once HR approves."""
-    full_name: str = Field(min_length=1, max_length=200)
-    email: Email
-    employee_code: str | None = Field(None, max_length=64)
-    department_id: int | None = None
-    registration_code: str | None = Field(None, max_length=64)
-
-
 class TokenIn(BaseModel):
     token: str
 
@@ -80,6 +61,7 @@ class MeOut(ApiModel):
     organization: OrganizationBrief | None
     session: SessionInfo | None = None
     onboarding_required: bool = False
+    participates: bool = True
 
 
 class LoginOut(ApiModel):
@@ -99,5 +81,4 @@ class AccessTokenOut(ApiModel):
 class RegistrationOptionsOut(ApiModel):
     allow_self_registration: bool
     require_registration_code: bool
-    require_employee_id: bool
     departments: list[dict]

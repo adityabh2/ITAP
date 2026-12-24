@@ -52,9 +52,9 @@ function RelatedTabs({ item, pages, current }: { item: MenuItem; pages: string[]
 /** The one header every page has: its name in the menu, one line about it, its actions and its related pages.
  *  The page's own `PageHeader` puts its buttons in the header's slot, so nothing is said or offered twice. */
 export function PageFrame({ path, children }: { path: string; children: ReactNode }) {
-  const { can } = useAuth();
+  const { can, participates } = useAuth();
   const [slot, setSlot] = useState<HTMLElement | null>(null);
-  const place = useMemo(() => locate(path, menuFor(can, layoutKindFor(can) !== "employee")), [path, can]);
+  const place = useMemo(() => locate(path, menuFor(can, layoutKindFor(can) !== "employee", participates)), [path, can, participates]);
   const context = useMemo(() => ({ inHub: true, slot }), [slot]);
   if (!place) return <>{children}</>;
   const { item } = place;

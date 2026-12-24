@@ -32,7 +32,7 @@ export default function PeopleOnboarding() {
   const nav = useNavigate();
   const views = records && requests ? (
     <div className="seg" role="group" aria-label="What to show">
-      {([["records", "Onboarding"], ["requests", "Access requests"]] as const).map(([k, label]) => (
+      {([["records", "Onboarding"], ["requests", "Enrollments"]] as const).map(([k, label]) => (
         <button key={k} type="button" aria-pressed={view === k} className={cn("seg-btn", view === k && "seg-on")} onClick={() => nav(k === "requests" ? "?view=requests" : "?")}>
           {label}{k === "requests" && !!counts.data?.open && <span className="ml-1.5 rounded-full bg-amber-100 px-1.5 text-xs font-semibold tabular-nums text-amber-800">{counts.data.open}</span>}
         </button>
@@ -42,7 +42,7 @@ export default function PeopleOnboarding() {
   if (view === "requests") {
     return (
       <div className="space-y-4">
-        <PageHeader title="People & Onboarding" description="Employees who asked for access. Approve one and TALVO sends the sign-in details." />
+        <PageHeader title="People & Onboarding" description="Employees who enrolled themselves. Approve one and TALVO sends the sign-in details." />
         {views}
         <AccessRequests />
       </div>

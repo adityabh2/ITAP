@@ -10,6 +10,7 @@ class ExpertiseTopic(IdMixin, TimestampMixin, Base):
     name: Mapped[str] = mapped_column(String(60))
     key: Mapped[str] = mapped_column(String(60), unique=True, index=True)
     suggested: Mapped[bool] = mapped_column(Boolean, default=False)
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # decided whether it belongs in the catalogue (0032)
     created_by: Mapped[int | None] = fk("users.id", ondelete="SET NULL")
 
 
@@ -22,6 +23,8 @@ class UserTopic(IdMixin, TimestampMixin, Base):
     topic_id: Mapped[int] = fk("expertise_topics.id", ondelete="CASCADE", nullable=False)
     added_by: Mapped[int | None] = fk("users.id", ondelete="SET NULL")
     level: Mapped[int | None] = mapped_column(SmallInteger)
+    years: Mapped[float | None] = mapped_column(Float)  # migration 0032
+    note: Mapped[str | None] = mapped_column(String(300))  # what they did with it, in their own words
 
 
 class DepartmentTopic(IdMixin, TimestampMixin, Base):

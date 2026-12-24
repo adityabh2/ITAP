@@ -55,7 +55,8 @@ export const Pages = {
   ResumeLibrary: p(() => import("@/features/recruitment/ResumeLibrary")),
   ResumeAnalysis: p(() => import("@/features/recruitment/ResumeAnalysis")),
   RecruitmentCreate: p(() => import("@/features/recruitment/AssessmentBuilder")),
-  Shortlisting: p(() => import("@/features/recruitment/Shortlisting")),
+  CandidateEvaluation: p(() => import("@/features/recruitment/CandidateEvaluation")),
+  CandidateSkills: p(() => import("@/features/recruitment/CandidateSkills")),
   RecruitmentJobs: p(() => import("@/features/recruitment/Jobs")),
   RecruitmentCandidates: p(() => import("@/features/recruitment/Candidates")),
   RecruitmentExams: p(() => import("@/features/recruitment/Exams")),
@@ -208,7 +209,8 @@ export const MANAGE: NavEntry[] = [
       { key: "resumes", label: "Resumes", icon: FileStack, perms: ["recruitment.manage", "recruitment.review"], page: Pages.ResumeLibrary, keywords: "cv upload resume management skills extraction" },
       { key: "resume-analysis", label: "Resume analysis", icon: ScanSearch, perms: ["recruitment.manage", "recruitment.review"], page: Pages.ResumeAnalysis, keywords: "cv skills match gaps experience" },
       { key: "create", label: "Create assessment", icon: FilePlus2, perms: ["recruitment.manage"], page: Pages.RecruitmentCreate, keywords: "create recruitment assessment candidates test" },
-      { key: "shortlisting", label: "Shortlisting", icon: ListChecks, perms: ["recruitment.manage", "recruitment.review"], page: Pages.Shortlisting, keywords: "compare shortlist choose hire reject" },
+      { key: "skills", label: "Candidate skills", icon: Target, perms: ["recruitment.manage", "recruitment.review"], page: Pages.CandidateSkills, keywords: "skill matrix resume evidence rating" },
+      { key: "evaluation", label: "Evaluation", icon: ListChecks, perms: ["recruitment.manage", "recruitment.review"], page: Pages.CandidateEvaluation, keywords: "compare shortlist choose hire reject" },
       { key: "exams", label: "Assessments", icon: ClipboardList, perms: ["recruitment.manage", "recruitment.review"], page: Pages.RecruitmentExams, keywords: "recruitment assessment invitations credentials" },
       { key: "invitations", label: "Invitations", icon: Mail, perms: ["recruitment.manage", "recruitment.review"], page: Pages.RecruitmentInvitations, keywords: "e-mail sign-in details credentials resend remind failed" },
       { key: "results", label: "Results", icon: Award, perms: ["recruitment.manage", "recruitment.review"], page: Pages.RecruitmentResults, keywords: "scores compare candidates ratings" },
@@ -264,7 +266,7 @@ export const MY: NavEntry[] = [
 
 /** Old URLs from earlier layouts → where that screen lives now. */
 export const REDIRECTS: Record<string, string> = {
-  "/admin/people/departments": "/admin/departments",
+  "/admin/people/departments": "/admin/departments", "/admin/recruitment/shortlisting": "/admin/recruitment/evaluation",
   "/my/growth": "/my/learning", "/my/growth/skills": "/my/insights/skills", "/my/growth/modules": "/my/learning",
   "/my/growth/goals": "/my/insights/goals", "/my/growth/performance": "/my/insights/performance",
   "/my/growth/development": "/my/insights/development", "/my/work": "/my/insights/work", "/my/exams/results": "/my/progress/results",
@@ -297,6 +299,9 @@ export const REDIRECTS: Record<string, string> = {
   "/my/progress/work": "/my/insights/work", "/my/skills": "/my/insights/skills", "/my/development": "/my/insights/development",
   "/my/goals": "/my/insights/goals",
 };
+
+/** Pages of somebody who is assessed. The profile, help and notifications are everybody's. */
+export const isAssessedPage = (path: string) => /^\/my(\/|$)/.test(path) && !["/my/profile", "/my/help"].includes(path);
 
 /** Tabs the current user may open, for an entry. */
 /** A permission list is "any of"; an item written "a+b" needs both a and b. */

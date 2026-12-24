@@ -252,3 +252,12 @@ with rights in one workspace only sees no switch.
 `registrations.approve` opens Access requests (`/api/registrations*`), limited to the approver's departments. When no mail server is set
 up, the approval answer contains the temporary password once, only for approvers who also have `employees.manage`, and it is audited as
 `employee.temp_password_view`. `POST /api/attempts/{id}/heartbeat` is for the person taking that attempt only.
+
+## Added 25 Dec 2026: enrollment, candidate sign-in, hiring
+
+| Action | Who |
+|---|---|
+| Employee Enrollment (`/api/auth/enroll/*`) | anyone with an employee code; the account is made only after approval, or automatically if HR switched that on and the person is on the records |
+| How candidates sign in (`PUT /api/recruitment/access-policy`) | `recruitment.manage` |
+| Make a hired candidate an employee (`POST /api/recruitment/applications/{id}/employee`) | `employees.manage`; a recruiter without it does not see the button |
+| Being examined | employees; people with an administrative role only when named or marked as taking part |

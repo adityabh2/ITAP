@@ -15,7 +15,7 @@ import { RECRUITMENT_KEYS, STAGE_LABELS, stageTone, type Job, type JobResults, t
 const DECIDE = ["submitted", "evaluated", "shortlisted"];
 const average = (r: Record<string, number>) => { const v = Object.values(r); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
 
-export default function Shortlisting() {
+export default function CandidateEvaluation() {
   const { can } = useAuth();
   const manage = can("recruitment.manage");
   const [params, setParams] = useSearchParams();
@@ -41,7 +41,7 @@ export default function Shortlisting() {
   if (jobs.error) return <ErrorBox error={jobs.error} onRetry={() => jobs.refetch()} />;
   return (
     <div>
-      <PageHeader title="Shortlisting" />
+      <PageHeader title="Candidate Evaluation" />
       {!job ? <Card><EmptyState icon={<ListChecks />} title="Nobody to decide on yet" description="Candidates appear here once they finish their assessment." action={manage ? <Button asChild><Link to="/admin/recruitment/create">Create assessment</Link></Button> : undefined} /></Card> : (
         <>
           <div className="mb-4 flex flex-wrap items-center gap-2">

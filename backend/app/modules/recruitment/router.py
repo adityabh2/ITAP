@@ -8,7 +8,7 @@ from ...api.dependencies import CurrentUser, get_current_user, get_db, require
 from ..onboarding import resumes as files
 from ..onboarding.router import file_response, read_files
 from . import applications, assessment, credentials, jobs, library, resumes, results, scorecards
-from .schemas import CandidatesIn, CheckIn, InterviewIn, JobIn, RecruitmentAssessmentIn, RemindIn, ReviewIn, ScorecardIn, StageIn
+from .schemas import CandidatesIn, CheckIn, HireIn, InterviewIn, JobIn, RecruitmentAssessmentIn, RemindIn, ReviewIn, ScorecardIn, StageIn
 
 router = APIRouter(prefix="/recruitment", tags=["recruitment"])
 MANAGE = ("recruitment.manage",)
@@ -80,7 +80,7 @@ def job_resumes(job_id: int, cu: CurrentUser = Depends(require(*VIEW)), db: Sess
 
 
 @router.get("/resumes")
-def resume_library(job_id: int | None = None, state: str | None = Query(None, pattern="^(reading|details|review|ready)$"), q: str | None = Query(None, max_length=200),
+def resume_library(job_id: int | None = None, state: str | None = Query(None, pattern="^(reading|details|confirm|review|ready)$"), q: str | None = Query(None, max_length=200),
                    page: int | None = Query(None, ge=1), page_size: int | None = Query(None, ge=1), cu: CurrentUser = Depends(require(*VIEW)),
                    db: Session = Depends(get_db)):
     """Candidates' resumes of every job the person may see, newest first."""
@@ -96,6 +96,12 @@ def resume_analysis(job_id: int | None = None, cu: CurrentUser = Depends(require
 def job_resume_skills(job_id: int, body: RemindIn, cu: CurrentUser = Depends(require(*VIEW)), db: Session = Depends(get_db)):
     """The skills the chosen candidates' resumes show, beside the ones the job asks for."""
     return library.job_skills(db, cu, job_id, body.application_ids)
+
+
+@router.post("/resumes/confirm")
+def confirm_resumes(body: resumes.ConfirmIn, cu: CurrentUser = Depends(require(*MANAGE)), db: Session = Depends(get_db)):
+    """Add the people behind these resumes as candidates, with the name and address that were read."""
+    return resumes.confirm(db, cu, body)
 
 
 @router.get("/resumes/{resume_id}")
@@ -178,19 +184,36 @@ def job_results(job_id: int, cu: CurrentUser = Depends(require(*VIEW)), db: Sess
 
 @router.post("/applications/{app_id}/credentials")
 def new_credentials(app_id: int, cu: CurrentUser = Depends(require(*MANAGE)), db: Session = Depends(get_db)):
-    """New username and password for this candidate. The earlier ones stop working; the attempt is kept. Shown once."""
+    """A new one-time sign-in for this candidate. The earlier one stops working; the attempt is kept."""
     return credentials.reissue(db, cu, app_id)
 
 
-@router.post("/applications/{app_id}/access-link")
-def access_link(app_id: int, cu: CurrentUser = Depends(require(*MANAGE)), db: Session = Depends(get_db)):
-    """A fresh personal assessment link for this candidate."""
-    return assessment.access_link(db, cu, app_id)
+@router.post("/applications/{app_id}/credentials/revoke")
+def revoke_credentials(app_id: int, cu: CurrentUser = Depends(require(*MANAGE)), db: Session = Depends(get_db)):
+    """The candidate's sign-in and session stop working. New ones can be given later."""
+    return credentials.withdraw(db, cu, app_id)
+
+
+@router.get("/access-policy")
+def access_policy(cu: CurrentUser = Depends(require(*VIEW)), db: Session = Depends(get_db)):
+    """How candidates sign in and how long that works."""
+    return credentials.policy(db)
+
+
+@router.put("/access-policy")
+def set_access_policy(body: credentials.PolicyIn, cu: CurrentUser = Depends(require("recruitment.manage")), db: Session = Depends(get_db)):
+    return credentials.set_policy(db, cu, body)
+
+
+@router.post("/applications/{app_id}/employee", status_code=201)
+def hired_to_employee(app_id: int, body: HireIn, cu: CurrentUser = Depends(require("employees.manage")), db: Session = Depends(get_db)):
+    """A hired candidate becomes a draft under People & Onboarding. HR completes and approves it there."""
+    return applications.to_employee(db, cu, app_id, body)
 
 
 @router.get("/applications")
 def list_applications(job_id: int | None = None, stage: str | None = None, q: str | None = None,
-                      access: str | None = Query(None, pattern="^(any|sent|failed|queued|not_set_up|revoked)$"), instance_id: int | None = None,
+                      access: str | None = Query(None, pattern="^(any|sent|failed|queued|not_set_up|used|expired|revoked)$"), instance_id: int | None = None,
                       page: int | None = Query(None, ge=1), page_size: int | None = Query(None, ge=1, le=200),
                       cu: CurrentUser = Depends(require(*VIEW)), db: Session = Depends(get_db)):
     return applications.list_applications(db, cu, job_id, stage, q, page, page_size, access, instance_id)

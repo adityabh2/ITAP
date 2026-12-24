@@ -1,5 +1,5 @@
 /** Small pure helpers for topic lists (My Expertise). A topic's identity ignores case and extra spaces. */
-export type Topic = { id: number; name: string; people?: number; suggested?: boolean; level?: number | null };
+export type Topic = { id: number; name: string; people?: number; suggested?: boolean; level?: number | null; years?: number | null; note?: string | null };
 
 export const MAX_TOPIC_LENGTH = 60;
 export const MAX_TOPICS = 50;
@@ -34,3 +34,9 @@ export const levelLabel = (v?: number | null) => LEVELS.find((l) => l.value === 
 export const levelsOf = (topics: Topic[]): Levels => Object.fromEntries(topics.map((t) => [t.name, t.level ?? null]));
 /** Only the levels of the topics that are still selected, as the server expects them. */
 export const levelsFor = (names: string[], levels: Levels): Levels => Object.fromEntries(names.filter((n) => levels[n] != null).map((n) => [n, levels[n]]));
+/** Years with a skill and what the person did with it. */
+export type Details = Record<string, { years: number | null; note: string | null }>;
+export const detailsOf = (topics: Topic[]): Details => Object.fromEntries(topics.map((t) => [t.name, { years: t.years ?? null, note: t.note ?? null }]));
+export const detailsFor = (names: string[], details: Details): Details => Object.fromEntries(names.filter((n) => details[n]).map((n) => [n, { years: details[n].years ?? null, note: details[n].note?.trim() || null }]));
+/** "Strong · 4 years", for one line under a skill. */
+export const skillLine = (t: Pick<Topic, "level" | "years">) => [levelLabel(t.level), t.years ? `${t.years} ${t.years === 1 ? "year" : "years"}` : null].filter(Boolean).join(" · ");

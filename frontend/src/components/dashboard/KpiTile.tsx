@@ -4,6 +4,7 @@ import { ArrowDownRight, ArrowUpRight } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { CountUp } from "@/components/ui/surface";
 import { Sparkline } from "@/components/charts";
+import { useTilt } from "@/hooks/useTilt";
 
 export type KpiTone = "indigo" | "violet" | "teal" | "amber" | "red";
 
@@ -25,6 +26,7 @@ export function KpiTile({ icon, label, value, hint, delta, deltaLabel, tone = "i
   icon: ReactNode; label: string; value: ReactNode; hint?: ReactNode; delta?: number | null; deltaLabel?: string;
   tone?: KpiTone; href?: string; loading?: boolean; spark?: (number | null | undefined)[];
 }) {
+  const link = useTilt<HTMLAnchorElement>(6);
   const up = (delta ?? 0) >= 0;
   const n = countable(value);
   const color = `var(--accent-${tone})`;
@@ -54,5 +56,5 @@ export function KpiTile({ icon, label, value, hint, delta, deltaLabel, tone = "i
     </>
   );
   const style = { "--kpi-c": color } as CSSProperties;
-  return href ? <Link to={href} className="kpi" style={style} aria-label={`${label}: open details`}>{body}</Link> : <div className="kpi" style={style}>{body}</div>;
+  return href ? <Link ref={link} to={href} className="kpi" style={style} aria-label={`${label}: open details`}>{body}</Link> : <div className="kpi" style={style}>{body}</div>;
 }

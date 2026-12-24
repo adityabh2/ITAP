@@ -10,6 +10,7 @@ import { del, get, post } from "@/services/api-client";
 import { cn, fmtDateTime } from "@/utils";
 import { RUN, whenText, type Overview, type Rule, type Run } from "./model";
 import { RuleDialog } from "./RuleDialog";
+import { DateStrip } from "./UpcomingDates";
 import { RunDialog } from "./RunDialog";
 
 const VIEWS = [["prepared", "Prepared for you"], ["rules", "Rules"], ["history", "History"]] as const;
@@ -39,25 +40,27 @@ function Rules({ manage, onEdit }: { manage: boolean; onEdit: (r: Rule | "new") 
   const q = useQuery({ queryKey: ["assessment-automation", "rules"], queryFn: () => get<Rule[]>("/assessment-automation/rules") });
   const inv = { invalidate: [["assessment-automation"]] };
   const toggle = useAction((r: Rule) => post(`/assessment-automation/rules/${r.id}/active`, { is_active: !r.is_active }), inv);
+  const skip = useAction(({ id, day, skipped }: { id: number; day: string; skipped: boolean }) => post(`/assessment-automation/rules/${id}/skip`, { day, skipped }), { ...inv, success: "Saved" });
   const remove = useAction((id: number) => del(`/assessment-automation/rules/${id}`), { ...inv, success: "Rule deleted" });
   if (q.isLoading) return <Loading />;
   if (q.error) return <div className="p-4"><ErrorBox error={q.error} onRetry={() => q.refetch()} /></div>;
-  if (!q.data?.length) return <EmptyState icon={<Repeat />} title="No rules yet" description="A rule prepares an examination every week, every month, or for each new employee." action={manage && <Button onClick={() => onEdit("new")}><Plus className="h-4 w-4" /> New rule</Button>} />;
+  if (!q.data?.length) return <EmptyState icon={<Repeat />} title="No rules yet" description="A rule prepares an examination every week, every two weeks, every month, or for each new employee." action={manage && <Button onClick={() => onEdit("new")}><Plus className="h-4 w-4" /> New rule</Button>} />;
   return (
     <ul className="divide-y divide-slate-100">
       {q.data.map((r) => (
         <li key={r.id} className="flex flex-wrap items-start gap-x-6 gap-y-3 px-5 py-4">
           <div className="min-w-[16rem] flex-1">
-            <div className="flex flex-wrap items-center gap-2"><span className="text-sm font-semibold text-slate-900">{r.name}</span>{!r.is_active && <Badge tone="slate">Off</Badge>}{!r.needs_approval && <Badge tone="blue">Publishes by itself</Badge>}</div>
+            <div className="flex flex-wrap items-center gap-2"><span className="text-sm font-semibold text-slate-900">{r.name}</span>{!r.is_active && <Badge tone="slate">Paused</Badge>}{r.finished && <Badge tone="slate">Finished</Badge>}{!r.needs_approval && <Badge tone="blue">Publishes by itself</Badge>}</div>
             <p className="mt-0.5 text-sm text-slate-600">{whenText(r.trigger, r.config)}</p>
             <p className="mt-1.5 flex items-start gap-1.5 text-xs text-slate-500"><Users aria-hidden className="mt-px h-3.5 w-3.5 shrink-0" />{r.audience} ({r.people}). {r.skills.length ? r.skills.join(", ") : "Each person's own skills"}</p>
             {r.waiting_for_profile > 0 && <p className="mt-1 text-xs text-amber-700">{r.waiting_for_profile} new {r.waiting_for_profile === 1 ? "person has" : "people have"} no skills on their profile yet, so nothing is prepared for them.</p>}
+            {!!r.upcoming?.length && r.is_active && <div className="mt-3"><DateStrip items={r.upcoming} busy={skip.isPending} onSkip={manage ? (o) => skip.mutate({ id: r.id, day: o.day, skipped: !o.skipped }) : undefined} />{manage && <p className="mt-1.5 text-xs text-slate-500">Click a date to skip it.</p>}</div>}
           </div>
           <div className="w-56 text-xs text-slate-600">{r.next_opens_at && <><div>Next: {fmtDateTime(r.next_opens_at)}</div><div className="text-slate-500">Prepared {fmtDateTime(r.next_prepared_at)}</div></>}
             {r.last_run && <div className="mt-1 text-slate-500">Last: {RUN[r.last_run.status].label.toLowerCase()}</div>}</div>
           {manage && <div className="flex items-center gap-1">
             <Button size="sm" variant="secondary" onClick={() => onEdit(r)}>Edit</Button>
-            <Button size="sm" variant="ghost" loading={toggle.isPending && toggle.variables?.id === r.id} onClick={() => toggle.mutate(r)}>{r.is_active ? "Turn off" : "Turn on"}</Button>
+            <Button size="sm" variant="ghost" loading={toggle.isPending && toggle.variables?.id === r.id} onClick={() => toggle.mutate(r)}>{r.is_active ? "Pause" : "Resume"}</Button>
             <ConfirmButton variant="ghost" title={`Delete “${r.name}”?`} confirmLabel="Delete" message="Nothing more is prepared from this rule. Examinations already published stay as they are." onConfirm={() => remove.mutateAsync(r.id)}>Delete</ConfirmButton>
           </div>}
         </li>

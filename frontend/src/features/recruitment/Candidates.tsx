@@ -17,10 +17,11 @@ import { Timeline } from "@/components/shared/Timeline";
 import { InlineError } from "@/components/shared/organization";
 import { fmtDate, fmtDateTime, pct } from "@/utils";
 import { AccessBadge } from "./Credentials";
-import { IssuedDialog } from "./Invitations";
+import { HirePanel } from "./HireDialog";
+import { AccessTimes, IssuedDialog, Reissue } from "./Invitations";
 import { Interviews, Scorecard } from "./Scorecard";
 import { MatchDetail } from "./JobResumes";
-import { RECRUITMENT_KEYS as INV, STAGES, canReissue, STAGE_LABELS, stageTone, type Application, type ApplicationDetail, type Credential, type Job } from "./model";
+import { RECRUITMENT_KEYS as INV, STAGES, canReissue, canRevoke, STAGE_LABELS, stageTone, type Application, type ApplicationDetail, type Credential, type Job } from "./model";
 
 
 export default function Candidates() {
@@ -64,7 +65,7 @@ export default function Candidates() {
           <EmptyState icon={<Users />} title="No candidates" description={q || stage || jobId ? "Change the search or the filters." : "Open a job and add the people who applied."} />
         ) : (
           <Table>
-            <THead><Th>Candidate</Th><Th>Job</Th><Th>Stage</Th><Th>Sign-in details</Th><Th>Applied</Th><Th className="text-right">Next step</Th></THead>
+            <THead><Th>Candidate</Th><Th>Job</Th><Th>Stage</Th><Th>Sign-in</Th><Th>Applied</Th><Th className="text-right">Next step</Th></THead>
             <TBody>
               {list.data.items.map((a) => (
                 <tr key={a.id}>
@@ -72,7 +73,7 @@ export default function Candidates() {
                     <div className="font-medium text-slate-900 hover:text-accent-700">{a.candidate}</div><div className="text-xs text-slate-500">{a.email}{a.phone ? ` · ${a.phone}` : ""}</div></button></Td>
                   <Td>{a.job}</Td>
                   <Td><Badge tone={stageTone(a.stage)}>{STAGE_LABELS[a.stage] ?? a.stage}</Badge></Td>
-                  <Td><AccessBadge status={a.access_status} /></Td>
+                  <Td><AccessBadge status={a.access_status} /><AccessTimes a={a} /></Td>
                   <Td className="whitespace-nowrap text-xs">{fmtDate(a.applied_at)}</Td>
                   <Td className="text-right">
                     <div className="flex items-center justify-end gap-1.5">
@@ -94,18 +95,19 @@ export default function Candidates() {
       </Card>
       <InlineError error={move.error} />
       <InlineError error={reissue.error} />
-      <ApplicationDialog id={open} onClose={closeDetail} onReissue={manage ? (id) => reissue.mutateAsync(id).then(() => undefined, () => undefined) : undefined} />
+      <ApplicationDialog id={open} onClose={closeDetail} hires={can("employees.manage")} onReissue={manage ? (id) => reissue.mutateAsync(id).then(() => undefined, () => undefined) : undefined} />
       <IssuedDialog issued={issued} onClose={() => setIssued(null)} />
     </div>
   );
 }
 
-function ApplicationDialog({ id, onClose, onReissue }: { id: number | null; onClose: () => void; onReissue?: (id: number) => Promise<void> }) {
+function ApplicationDialog({ id, onClose, hires, onReissue }: { id: number | null; onClose: () => void; hires: boolean; onReissue?: (id: number) => Promise<void> }) {
   const q = useQuery({ queryKey: ["recruitment", "application", id], queryFn: () => get<ApplicationDetail>(`/recruitment/applications/${id}`), enabled: id != null });
   const [comment, setComment] = useState("");
   const [rec, setRec] = useState("");
   const review = useAction((b: any) => post(`/recruitment/applications/${id}/reviews`, b), {
     success: "Review saved", invalidate: INV, onSuccess: () => { setComment(""); setRec(""); } });
+  const revoke = useAction(() => post(`/recruitment/applications/${id}/credentials/revoke`), { invalidate: INV, success: "The sign-in no longer works" });
   const d = q.data;
   return (
     <Dialog open={id != null} onOpenChange={(o) => !o && onClose()} title={d ? d.candidate : "Candidate"} description={d ? `${d.email} · ${d.job}` : undefined} wide
@@ -116,13 +118,12 @@ function ApplicationDialog({ id, onClose, onReissue }: { id: number | null; onCl
             <Badge tone={stageTone(d.stage)}>{STAGE_LABELS[d.stage] ?? d.stage}</Badge>
             {d.experience && <span className="meta-chip">{d.experience}</span>}
             {d.phone && <span className="meta-chip">{d.phone}</span>}
-            {d.access_status && <span className="flex items-center gap-1.5 text-xs text-slate-500">Sign-in details <AccessBadge status={d.access_status} /></span>}
-            {onReissue && canReissue(d) && (
-              <ConfirmButton title={`New sign-in details for ${d.candidate}`} confirmLabel="Give new details"
-                message="A new username and password are created and e-mailed. The old ones stop working at once. An assessment already started continues where it was."
-                onConfirm={() => onReissue(d.id)}>New sign-in details</ConfirmButton>
-            )}
+            {d.access_status && <span className="flex items-center gap-1.5 text-xs text-slate-500">Sign-in <AccessBadge status={d.access_status} /></span>}
+            {onReissue && canReissue(d) && <Reissue a={d} onConfirm={() => onReissue(d.id)} />}
+            {onReissue && canRevoke(d) && <ConfirmButton size="sm" variant="ghost" title={`Revoke the sign-in of ${d.candidate}?`} confirmLabel="Revoke" message="It stops working at once, and so does the page they have open. Saved answers stay." onConfirm={() => revoke.mutateAsync(undefined).catch(() => undefined)}>Revoke</ConfirmButton>}
           </div>
+          <InlineError error={revoke.error} />
+          <HirePanel d={d} allowed={hires} />
           {d.result && (
             <div>
               <div className="label">Assessment result</div>

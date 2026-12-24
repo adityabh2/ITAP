@@ -58,14 +58,14 @@ def validate_password_strength(password: str) -> None:
                                  "and a digit")
 
 
-def create_access_token(user: User, **claims: int) -> str:
-    """`claims` limit a candidate's session: `inst` the one examination, `cid` the credentials it was opened with."""
+def create_access_token(user: User, until: datetime | None = None, **claims: int) -> str:
+    """`claims` limit a candidate's session: `inst` the one examination, `cid` the sign-in it was opened with. `until` ends it."""
     payload = {
         **claims,
         "sub": str(user.id),
         "tv": user.token_version,
         "iat": int(clock.now().timestamp()),
-        "exp": clock.now() + timedelta(minutes=settings.access_token_minutes),
+        "exp": until or clock.now() + timedelta(minutes=settings.access_token_minutes),
     }
     return jwt.encode(payload, settings.secret_key, algorithm="HS256")
 
@@ -146,9 +146,9 @@ def _candidate_instance(request: Request, db: Session, payload: dict) -> int:
     inst = db.get(AssessmentInstance, payload["inst"]) if payload.get("inst") else None
     cred = db.get(CandidateCredential, payload["cid"]) if payload.get("cid") else None
     if inst is None or (payload.get("cid") and cred is None):
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Sign in again with your username and password")
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Ask the recruiter for new sign-in details")
     if cred is not None and cred.revoked_at is not None:
-        raise AppError(status.HTTP_401_UNAUTHORIZED, "New sign-in details were issued for this assessment. Use the latest ones.",
+        raise AppError(status.HTTP_401_UNAUTHORIZED, "This sign-in was withdrawn or replaced. Use the latest details the recruiter sent you.",
                        code="credentials_replaced")
     if clock.now() > clock.aware(inst.closes_at) + SESSION_GRACE:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "This assessment has closed")
@@ -198,7 +198,8 @@ def enforce_idle(db: Session, user: User, payload: dict) -> None:
     than ``settings.idle_minutes`` gets 401 ``session_idle``; otherwise last_seen_at is refreshed (throttled)."""
     now = clock.now()
     seen = clock.aware(user.last_seen_at) if user.last_seen_at else None
-    limit = settings.idle_minutes
+    # A candidate's sign-in works once, so a quiet half hour must not lock them out; their session has its own end.
+    limit = 0 if user.status == "candidate" else settings.idle_minutes
     if limit and limit > 0:
         refs = [seen] if seen else []
         if payload.get("iat") is not None:

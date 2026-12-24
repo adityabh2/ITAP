@@ -6,7 +6,7 @@ from ...api.dependencies import CurrentUser, get_current_user, get_db, require
 from ...core.permissions import ensure_can_manage_user, ensure_can_view_user
 from ...schemas.common import OkResponse
 from . import onboarding, service
-from .schemas import AssignIn, TopicIn, TopicPatch, TopicsIn
+from .schemas import AssignIn, CatalogueIn, TopicIn, TopicPatch, TopicsIn
 
 router = APIRouter(tags=["expertise"])
 
@@ -19,7 +19,7 @@ def my_topics(cu: CurrentUser = Depends(get_current_user), db: Session = Depends
 @router.put("/me/expertise")
 def set_my_topics(body: TopicsIn, cu: CurrentUser = Depends(get_current_user), db: Session = Depends(get_db)):
     """Replaces your own list. Needs no approval. Levels are your own word, never a verified skill."""
-    return service.set_topics(db, cu, cu.id, body.topics, body.levels)
+    return service.set_topics(db, cu, cu.id, body.topics, body.levels, body.details)
 
 
 @router.get("/me/onboarding")
@@ -52,7 +52,7 @@ def employee_topics(user_id: int, cu: CurrentUser = Depends(require("employees.v
 def set_employee_topics(user_id: int, body: TopicsIn, cu: CurrentUser = Depends(require("employees.manage")),
                         db: Session = Depends(get_db)):
     ensure_can_manage_user(db, cu, user_id, "employees.manage")
-    return service.set_topics(db, cu, user_id, body.topics, body.levels)
+    return service.set_topics(db, cu, user_id, body.topics, body.levels, body.details)
 
 
 @router.post("/expertise/assign")
@@ -81,6 +81,22 @@ def set_suggested(topic_id: int, body: TopicPatch, cu: CurrentUser = Depends(req
 @router.delete("/expertise/topics/{topic_id}", response_model=OkResponse)
 def remove_topic(topic_id: int, cu: CurrentUser = Depends(require("employees.manage")), db: Session = Depends(get_db)):
     return service.remove_topic(db, cu, topic_id)
+
+
+@router.get("/expertise/new-skills")
+def new_skills(cu: CurrentUser = Depends(require("skills.manage", "employees.manage")), db: Session = Depends(get_db)):
+    """Skills employees declared that are not in the catalogue yet."""
+    return service.not_in_catalogue(db)
+
+
+@router.post("/expertise/topics/{topic_id}/catalogue", response_model=OkResponse)
+def to_catalogue(topic_id: int, body: CatalogueIn, cu: CurrentUser = Depends(require("skills.manage", "employees.manage")), db: Session = Depends(get_db)):
+    return service.to_catalogue(db, cu, topic_id, body.skill_id)
+
+
+@router.post("/expertise/topics/{topic_id}/keep-out", response_model=OkResponse)
+def keep_out(topic_id: int, cu: CurrentUser = Depends(require("skills.manage", "employees.manage")), db: Session = Depends(get_db)):
+    return service.keep_out(db, cu, topic_id)
 
 
 @router.get("/expertise/people")

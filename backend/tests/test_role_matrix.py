@@ -16,8 +16,8 @@ from app.models import Permission, Role, RolePermission
 
 DENIED = "You do not have permission for this action"
 PUBLIC = {
-    ("POST", "/api/auth/login"), ("GET", "/api/auth/registration-options"), ("POST", "/api/auth/register"), ("POST", "/api/auth/access-request"),
-    ("POST", "/api/auth/verify-email"), ("POST", "/api/auth/activate"), ("POST", "/api/auth/candidate-access"), ("POST", "/api/auth/candidate-login"), ("POST", "/api/auth/forgot-password"),
+    ("POST", "/api/auth/login"), ("GET", "/api/auth/registration-options"), *(("POST", f"/api/auth/enroll/{s}") for s in ("start", "resend", "verify", "profile", "resume", "finish")),
+    ("POST", "/api/auth/verify-email"), ("POST", "/api/auth/activate"), ("POST", "/api/auth/candidate-login"), ("POST", "/api/auth/forgot-password"),
     ("GET", "/api/evidence/signed/{token}"),  # the token itself is the (signed, expiring) credential
     ("GET", "/"), ("GET", "/favicon.ico"), ("GET", "/api/health"), ("GET", "/api/time"),
 }

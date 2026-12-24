@@ -12,13 +12,13 @@ from sqlalchemy.orm import Session
 
 from ...core import clock
 from ...core.security import CurrentUser
-from ...models import Candidate, CandidateApplication, CandidateInterview, CandidateReview, CandidateStageHistory, JobOpening, User
+from ...models import Candidate, CandidateApplication, CandidateInterview, CandidateReview, CandidateStageHistory, JobOpening, OnboardingRecord, User
 from ...services.audit import audit
 from ...utils.pagination import PageParams, envelope, fetch
 from .common import NEXT, STAGES, get_application_or_404, get_job_or_404, job_scope, org_of, record_move, sees_all
-from .credentials import ACCESS, access_query, access_status, revoke
+from .credentials import ACCESS, access_details, access_query, revoke
 from .results import result_out, skill_names, sync_stages
-from .schemas import CandidateIn, CandidatesIn, CheckIn, ReviewIn, StageIn
+from .schemas import CandidateIn, CandidatesIn, CheckIn, HireIn, ReviewIn, StageIn
 from .scorecards import interviews, scorecard
 
 EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
@@ -139,9 +139,9 @@ def list_applications(db: Session, cu: CurrentUser, job_id: int | None, stage: s
     cands = {c.id: c for c in db.scalars(select(Candidate).where(Candidate.id.in_([a.candidate_id for a in items])))} if items else {}
     jobs = {j.id: j for j in db.scalars(select(JobOpening).where(JobOpening.id.in_([a.job_id for a in items])))} if items else {}
     prog = sync_stages(db, items)
-    access = access_status(db, [a.id for a in items])
+    access = access_details(db, [a.id for a in items])
     out = [{**_app_row(a, cands[a.candidate_id], jobs[a.job_id]), "has_assessment": bool(a.instance_id),
-            "instance_id": a.instance_id, "access_status": access.get(a.id),
+            "instance_id": a.instance_id, "access_status": (access.get(a.id) or {}).get("status"), "access": access.get(a.id),
             "assessment_status": (prog.get(a.id) or {}).get("status")} for a in items]
     return envelope(out, total, p) if p.paged else out
 
@@ -161,10 +161,12 @@ def get_application(db: Session, cu: CurrentUser, app_id: int) -> dict:
     reviews = [{"id": r.id, "reviewer": names.get(r.reviewer_id), "recommendation": r.recommendation, "comment": r.comment,
                 "at": r.created_at.isoformat() if r.created_at else None} for r in written]
     result = result_out(prog.get("result"), skill_names(db))
+    given = access_details(db, [app.id]).get(app.id)
     from .resumes import for_application  # local: resumes adds candidates through this module
     return {**_app_row(app, cand, job), "resume": for_application(db, app), "scorecard": scorecard(db, app, job, result), "interviews": interviews(db, app.id), "history": history, "reviews": reviews, "has_assessment": bool(app.instance_id),
             "instance_id": app.instance_id, "assessment_status": prog.get("status"), "attempt_id": prog.get("attempt_id"),
-            "access_status": access_status(db, [app.id]).get(app.id), "result": result}
+            "access_status": (given or {}).get("status"), "access": given, "result": result,
+            "employee_record": db.scalar(select(OnboardingRecord.id).where(OnboardingRecord.application_id == app.id).limit(1))}
 
 
 def move(db: Session, cu: CurrentUser, app_id: int, body: StageIn) -> dict:
@@ -185,6 +187,31 @@ def move(db: Session, cu: CurrentUser, app_id: int, body: StageIn) -> dict:
     audit(db, cu.id, "recruitment.application.stage", "candidate_application", app.id, {"stage": old}, {"stage": body.stage})
     db.commit()
     return get_application(db, cu, app_id)
+
+
+def to_employee(db: Session, cu: CurrentUser, app_id: int, body: HireIn) -> dict:
+    """HR turns a hired candidate into a new employee: a draft under People & Onboarding, with the job's department and
+    designation. Nothing of the recruitment record moves or disappears, and the candidate account can no longer sign in."""
+    app, job = get_application_or_404(db, cu, app_id)
+    if app.stage != "hired":
+        raise HTTPException(409, "Only a hired candidate can become an employee. Move the application to Hired first.")
+    if db.scalar(select(OnboardingRecord.id).where(OnboardingRecord.application_id == app.id)):
+        raise HTTPException(409, "This candidate is already under People & Onboarding")
+    cand = db.get(Candidate, app.candidate_id)
+    for other in db.scalars(select(CandidateApplication).where(CandidateApplication.candidate_id == cand.id)):
+        revoke(db, other)
+    account = db.get(User, cand.user_id) if cand.user_id else None
+    if account is not None and account.status == "candidate":
+        account.token_version = (account.token_version or 0) + 1
+        account.email = f"candidate-{account.id}@hired.invalid"  # the address is free for the employee account; the candidate record keeps it
+    r = OnboardingRecord(organization_id=job.organization_id, full_name=cand.full_name, email=body.email, employee_code=(body.employee_code or "").strip() or None,
+                         phone=(cand.phone or "")[:32] or None, department_id=job.department_id, designation_id=job.designation_id, joining_date=body.joining_date,
+                         status="draft", note=f"Hired through recruitment: {job.title}", application_id=app.id, created_by=cu.id)
+    db.add(r)
+    db.flush()
+    audit(db, cu.id, "recruitment.hire.to_employee", "candidate_application", app.id, new={"onboarding_record_id": r.id})
+    db.commit()
+    return {"onboarding_record_id": r.id}
 
 
 def add_review(db: Session, cu: CurrentUser, app_id: int, body: ReviewIn) -> dict:

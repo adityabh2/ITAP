@@ -13,6 +13,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useAction, useDepartments, useDesignations, useProficiencyLevels, useSkillCategories } from "@/hooks/useApi";
 import { cn } from "@/utils";
 import { AssignTopicsButton, TopicCatalogButton } from "@/features/expertise/Expertise";
+import { NewSkills } from "@/features/expertise/NewSkills";
 import { InlineError, LevelSelect, useLevelNames } from "@/components/shared/organization";
 
 export default function Skills() {
@@ -23,6 +24,7 @@ export default function Skills() {
     <div>
       <PageHeader title="Skills & competencies" description="The skill framework, proficiency scale and how employees measure up against requirements."
         actions={can("employees.manage") && <><TopicCatalogButton /><AssignTopicsButton /></>} />
+      <NewSkills enabled={can("skills.manage", "employees.manage")} />
       <Tabs value={tab} onValueChange={(v) => setParams(v === "skills" ? {} : { tab: v }, { replace: true })}>
         <TabsList>
           <TabsTrigger value="skills">Skills</TabsTrigger>

@@ -46,7 +46,8 @@ it("a candidate who has submitted is sent to their own page, not to My results",
   role = "candidate";
   open();
   fireEvent.click(await screen.findByRole("button", { name: "Start examination" }, slow));
-  await screen.findByText("Examination submitted", undefined, slow);
+  await screen.findByText("Your examination has been submitted successfully.", undefined, slow);
+  expect(document.body.textContent).toContain("TLV-000005");
   expect(links()).toEqual(["/candidate"]);
   expect(document.body.textContent).not.toContain("My results");
 }, 30000);

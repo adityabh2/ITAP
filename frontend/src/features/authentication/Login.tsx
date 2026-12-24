@@ -1,7 +1,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useEffect, useState, type ReactNode } from "react";
 import { useForm } from "react-hook-form";
-import { ArrowRight, BriefcaseBusiness, UserPlus } from "lucide-react";
+import { ArrowRight, BriefcaseBusiness, IdCard } from "lucide-react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { z } from "zod";
 import { Button, ErrorBox, Field, Input, PasswordInput } from "@/components/ui";
@@ -35,10 +35,10 @@ export default function Login() {
   if (me) return <Navigate to={returnPath(loc.state?.from)} replace />;
 
   return (
-    <AuthShell title="Welcome back" subtitle="New here? Use the temporary password from your invitation e-mail. You choose your own after that."
+    <AuthShell title="Welcome back" subtitle="Sign in with your work e-mail. A temporary password from HR works here too."
       footer={<nav aria-label="Other ways in" className="space-y-2.5 border-t border-slate-200 pt-6">
-        <Other to="/register" icon={<UserPlus />} title="I work here but cannot sign in" text="Ask HR for access with your employee code" />
-        <Other to="/candidate/login" icon={<BriefcaseBusiness />} title="I applied for a job" text="Candidate sign-in" />
+        <Other to="/enroll" icon={<IdCard />} title="Employee Enrollment" text="First time here? Use your employee code and work e-mail" />
+        <Other to="/candidate/login" icon={<BriefcaseBusiness />} title="Candidate examination" text="Use the e-mail and sign-in from your invitation" />
       </nav>}>
       <form className="space-y-4" onSubmit={handleSubmit(async (v) => {
         setError(null);

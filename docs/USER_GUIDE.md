@@ -9,7 +9,8 @@ first-time organisation setup is in `ORGANIZATION_SETUP_GUIDE.md`.
 
 Open the portal, enter your work e-mail or employee code and your password, and choose **Sign in**. The eye button shows or hides the
 password. **Forgot password?** sends a single-use reset link (valid for 2 hours) when e-mail delivery is configured.
-**I work here but cannot sign in** asks HR for access with your employee code and work e-mail; you do not choose a password there.
+**Employee Enrollment** is for employees without access: enter your employee code and work e-mail, type the six digits we e-mail you, fill in
+your role and skills, and send. HR approves it; then you get your sign-in details. Not on HR's records? Ask for an exception there.
 **I applied for a job** leads to the separate candidate sign-in.
 
 If HR added you, your e-mail holds a temporary password. You choose your own at the first sign-in.
@@ -38,6 +39,12 @@ know (with a level), and what has been verified.
 
 **Question Bank**: click Question, Skill, Module, Difficulty, Status or Times used to sort. After *Select all matching*
 you can untick single rows; the action leaves those out.
+
+### 2.0 Quick Create (Examinations → Examination Creation)
+
+Three steps: who takes it, skills and questions, and when (once, weekly, every two weeks or monthly). It is proctored unless you change that.
+Administrators, HR and other people who run TALVO are left out of "Everyone" unless you name them or mark them as taking part.
+A one-time examination cannot be published while questions are missing; a repeating one waits and tells you.
 
 ### 2.1 Creating an examination (five steps)
 
@@ -99,10 +106,11 @@ you see the password once and pass it on yourself. *Ask for more* and *Reject* n
 
 ### 2.4 Examinations that prepare themselves (Assessments → Assessment Automation)
 
-Make a rule: when (weekly, monthly, or when somebody joins), who, how many questions, how long. TALVO prepares the examination
+Make a rule: when (weekly, every two weeks, monthly, or when somebody joins), who, how many questions, how long. TALVO prepares the examination
 from each person's required and approved skills. It then waits under **Prepared for you** until somebody presses *Approve and
 publish*, unless the rule says otherwise. If the question bank is too small, the missing number is shown for each skill and
-nothing is published. Uploading a resume never publishes an examination.
+nothing is published. Uploading a resume never publishes an examination. Each rule shows its next six dates: click one to skip it, click
+again to take it back. *Pause* stops the rule, *Resume* starts it again without catching up, and a last date ends it.
 
 ### 2.5 Automation Control Centre (Settings)
 
@@ -110,14 +118,18 @@ Every automatic step: whether it is on, what starts it, when it last ran, what f
 
 ### 2.6 Resumes of candidates (Recruitment → Jobs → a job → Resumes)
 
-Each resume becomes a candidate of that job, listed by how many of the job's skills were found. Open one to see the calculation
+TALVO reads the name and e-mail address; you **confirm** them, one by one or many together, and only then is the person a candidate. A resume
+with several addresses asks you to choose, one without asks you to type it. Candidates are listed by how many of the job's skills were found. Open one to see the calculation
 and the sentences behind it. The match decides nothing. Candidates are never employees.
 
 ### 2.7 A recruitment assessment (Recruitment → Assessment Creation)
 
 Seven steps: job, candidates, resume skills, questions, schedule, preview, publish. The job's required skills are always tested; you may
 add skills found in resumes, and then every candidate gets them. If there are not enough approved questions, the preview says how many
-are missing and publishing stays locked. **Shortlisting** then shows results, resume match and reviewers side by side; you decide.
+are missing and publishing stays locked. Every candidate gets their own sign-in, which **works once** (choose password, code or personal link,
+and how long it is valid, under *How candidates sign in*). **Candidate Evaluation** then shows results, resume match and reviewers side by side; you decide.
+
+When somebody is hired, *Make an employee* on their page starts one record under People & Onboarding. The recruitment history stays.
 
 ### 2.8 Proctored by default
 

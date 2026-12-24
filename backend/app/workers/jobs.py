@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from ..core import clock
 from ..models import EmployeeGoal, MonthlyPerformanceReview, PerformanceReviewCycle, User, WorkItem
+from ..modules.auth import enrollment
 from ..modules.assessment_rules import notices as exam_notices, service as assessment_rules
 from ..modules.campaigns import service as campaigns
 from ..modules.evaluation.service import evaluate_pending
@@ -141,6 +142,11 @@ def purge_evidence(db: Session) -> int:
     return purge_expired_evidence(db)
 
 
+def purge_enrollments(db: Session) -> int:
+    """Forget enrollments nobody finished."""
+    return enrollment.purge(db)
+
+
 def refresh_reviews(db: Session) -> int:
     """Recompute evidence for monthly reviews still being written."""
     return refresh_open_reviews(db)
@@ -169,5 +175,6 @@ SLOW_JOBS = [
     ("module_exam_supply", module_exam_supply),
     ("task_and_review_reminders", task_and_review_reminders),
     ("purge_evidence", purge_evidence),
+    ("purge_enrollments", purge_enrollments),
     ("refresh_reviews", refresh_reviews),
 ]

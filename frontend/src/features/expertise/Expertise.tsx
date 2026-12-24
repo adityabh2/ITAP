@@ -17,7 +17,8 @@ import { Badge, Button, Card, CardHeader, ConfirmButton, Dialog, ErrorBox, Input
 import { del, get, patch, post, put, qs } from "@/services/api-client";
 import { useAction, useDepartments, useEmployeeOptions } from "@/hooks/useApi";
 import { cn } from "@/utils";
-import { hasTopic, LEVELS, levelLabel, levelsFor, levelsOf, sameTopics, tidyTopic, toggleTopic, topicProblem, type Levels, type Topic } from "./topics";
+import { SkillRows } from "./SkillRows";
+import { detailsFor, detailsOf, hasTopic, levelsFor, levelsOf, sameTopics, skillLine, tidyTopic, toggleTopic, topicProblem, type Details, type Levels, type Topic } from "./topics";
 
 type Suggestions = { role: Topic[]; popular: Topic[]; department: Topic[]; recent: Topic[]; results: Topic[]; exact: boolean };
 const KEYS = [["my-expertise"], ["employee-expertise"], ["expertise-suggestions"], ["expertise-topics"], ["employees"]];
@@ -28,11 +29,12 @@ function useDebounced<T>(value: T, ms = 220): T {
   return v;
 }
 
-export function TopicChip({ name, onRemove, muted, level }: { name: string; onRemove?: () => void; muted?: boolean; level?: number | null }) {
+export function TopicChip({ name, onRemove, muted, level, years }: { name: string; onRemove?: () => void; muted?: boolean; level?: number | null; years?: number | null }) {
+  const line = skillLine({ level, years });
   return (
     <span className={cn("inline-flex max-w-full items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors",
       muted ? "border-slate-200 bg-slate-50 text-slate-600" : "border-accent-200 bg-accent-50 text-accent-800")}>
-      <span className="truncate">{name}</span>{levelLabel(level) && <span className="font-normal opacity-75">· {levelLabel(level)}</span>}
+      <span className="truncate">{name}</span>{line && <span className="font-normal opacity-75">· {line}</span>}
       {onRemove && (
         <button type="button" onClick={onRemove} aria-label={`Remove ${name}`}
           className="-mr-1 grid h-4 w-4 shrink-0 place-items-center rounded-full text-accent-600 transition-colors hover:bg-accent-200 hover:text-accent-900">
@@ -66,30 +68,10 @@ function Group({ title, topics, selected, onToggle }: { title: string; topics: T
   );
 }
 
-/** The chosen topics, each with an optional "how well do you know it". */
-function SelectedLevels({ selected, levels, onLevels, onRemove }: { selected: string[]; levels: Levels; onLevels: (l: Levels) => void; onRemove: (n: string) => void }) {
-  return (
-    <ul className="divide-y divide-slate-100 rounded-control border border-slate-200">
-      {selected.map((n) => (
-        <li key={n.toLowerCase()} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-3 py-2">
-          <span className="min-w-[7rem] flex-1 truncate text-sm font-medium text-slate-900">{n}</span>
-          <span role="radiogroup" aria-label={`How well do you know ${n}?`} className="inline-flex rounded-control border border-slate-200 p-0.5">
-            {LEVELS.map((l) => (
-              <button key={l.value} type="button" role="radio" aria-checked={levels[n] === l.value} onClick={() => onLevels({ ...levels, [n]: levels[n] === l.value ? null : l.value })}
-                className={cn("rounded px-2.5 py-1 text-xs font-medium transition-colors", levels[n] === l.value ? "bg-accent-600 text-white" : "text-slate-600 hover:bg-slate-100")}>{l.label}</button>
-            ))}
-          </span>
-          <button type="button" onClick={() => onRemove(n)} aria-label={`Remove ${n}`} className="grid h-7 w-7 place-items-center rounded-control text-slate-500 hover:bg-slate-100 hover:text-slate-900"><X aria-hidden className="h-4 w-4" /></button>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
 /** Search, suggestions and the current selection. Used by every topic dialog. With `onLevels` the person also says how
  *  well they know each one; `role` names a department and designation chosen on the same form but not saved yet. */
-export function TopicChooser({ selected, onChange, userId, levels, onLevels, role }: {
-  selected: string[]; onChange: (names: string[]) => void; userId?: number; levels?: Levels; onLevels?: (l: Levels) => void;
+export function TopicChooser({ selected, onChange, userId, levels, onLevels, details, onDetails, role }: {
+  selected: string[]; onChange: (names: string[]) => void; userId?: number; levels?: Levels; onLevels?: (l: Levels) => void; details?: Details; onDetails?: (d: Details) => void;
   role?: { department_id?: string; designation_id?: string };
 }) {
   const [text, setText] = useState("");
@@ -126,7 +108,7 @@ export function TopicChooser({ selected, onChange, userId, levels, onLevels, rol
       {problem && <p className="text-xs text-red-600" role="alert">{problem}</p>}
       <div className="min-h-[2rem]">
         <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500">Selected{selected.length ? ` (${selected.length})` : ""}</p>
-        {selected.length && levels && onLevels ? <SelectedLevels selected={selected} levels={levels} onLevels={onLevels} onRemove={(n) => onChange(toggleTopic(selected, n))} /> : selected.length ? (
+        {selected.length && levels && onLevels ? <SkillRows selected={selected} levels={levels} onLevels={onLevels} details={details} onDetails={onDetails} onRemove={(n) => onChange(toggleTopic(selected, n))} /> : selected.length ? (
           <div className="flex flex-wrap gap-1.5">{selected.map((n) => <TopicChip key={n.toLowerCase()} name={n} onRemove={() => onChange(toggleTopic(selected, n))} />)}</div>
         ) : <p className="text-xs text-slate-500">Nothing selected yet. Pick from the suggestions or type your own.</p>}
       </div>
@@ -154,32 +136,34 @@ export function TopicChooser({ selected, onChange, userId, levels, onLevels, rol
   );
 }
 
-function TopicDialog({ title, description, initial, initialLevels, userId, saving, onSave, onClose }: {
-  title: string; description: ReactNode; initial: string[]; initialLevels?: Levels; userId?: number; saving: boolean;
-  onSave: (names: string[], levels: Levels) => void; onClose: () => void;
+function TopicDialog({ title, description, initial, initialLevels, initialDetails, userId, saving, onSave, onClose }: {
+  title: string; description: ReactNode; initial: string[]; initialLevels?: Levels; initialDetails?: Details; userId?: number; saving: boolean;
+  onSave: (names: string[], levels: Levels, details: Details) => void; onClose: () => void;
 }) {
   const [sel, setSel] = useState(initial);
   const [levels, setLevels] = useState<Levels>(initialLevels ?? {});
-  const dirty = !sameTopics(sel, initial) || sel.some((n) => (levels[n] ?? null) !== (initialLevels?.[n] ?? null));
+  const [details, setDetails] = useState<Details>(initialDetails ?? {});
+  const dirty = !sameTopics(sel, initial) || sel.some((n) => (levels[n] ?? null) !== (initialLevels?.[n] ?? null))
+    || sel.some((n) => (details[n]?.years ?? null) !== (initialDetails?.[n]?.years ?? null) || (details[n]?.note ?? null) !== (initialDetails?.[n]?.note ?? null));
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()} title={title} description={description} dirty={dirty}
       footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button>
-        <Button disabled={!dirty} loading={saving} onClick={() => onSave(sel, levels)}>Save</Button></>}>
-      <TopicChooser selected={sel} onChange={setSel} userId={userId} levels={initialLevels && levels} onLevels={initialLevels && setLevels} />
+        <Button disabled={!dirty} loading={saving} onClick={() => onSave(sel, levels, details)}>Save</Button></>}>
+      <TopicChooser selected={sel} onChange={setSel} userId={userId} levels={initialLevels && levels} onLevels={initialLevels && setLevels} details={initialDetails && details} onDetails={initialDetails && setDetails} />
     </Dialog>
   );
 }
 
 function Chips({ topics, empty }: { topics: Topic[]; empty: ReactNode }) {
   if (!topics.length) return <>{empty}</>;
-  return <div className="flex flex-wrap gap-1.5">{topics.map((t) => <TopicChip key={t.id} name={t.name} level={t.level} />)}</div>;
+  return <div className="flex flex-wrap gap-1.5">{topics.map((t) => <TopicChip key={t.id} name={t.name} level={t.level} years={t.years} />)}</div>;
 }
 
 /** The signed-in person's own topics. */
 export function MyExpertiseCard({ className }: { className?: string }) {
   const [open, setOpen] = useState(false);
   const q = useQuery({ queryKey: ["my-expertise"], queryFn: () => get<{ topics: Topic[] }>("/me/expertise"), staleTime: 60_000 });
-  const save = useAction((b: { topics: string[]; levels: Levels }) => put("/me/expertise", b), {
+  const save = useAction((b: { topics: string[]; levels: Levels; details: Details }) => put("/me/expertise", b), {
     success: "Your expertise is updated", invalidate: KEYS, onSuccess: () => setOpen(false),
   });
   const topics = q.data?.topics ?? [];
@@ -201,8 +185,8 @@ export function MyExpertiseCard({ className }: { className?: string }) {
           )} />
         )}
       </div>
-      {open && <TopicDialog title="My Expertise" description="Pick what you work with and say how well you know it. You can change this at any time." initial={topics.map((t) => t.name)} initialLevels={levelsOf(topics)}
-        saving={save.isPending} onSave={(n, l) => save.mutate({ topics: n, levels: { ...Object.fromEntries(n.map((x) => [x, null])), ...levelsFor(n, l) } })} onClose={() => setOpen(false)} />}
+      {open && <TopicDialog title="My Expertise" description="Pick what you work with and say how well you know it. You can change this at any time." initial={topics.map((t) => t.name)} initialLevels={levelsOf(topics)} initialDetails={detailsOf(topics)}
+        saving={save.isPending} onSave={(n, l, d) => save.mutate({ topics: n, levels: { ...Object.fromEntries(n.map((x) => [x, null])), ...levelsFor(n, l) }, details: detailsFor(n, d) })} onClose={() => setOpen(false)} />}
     </Card>
   );
 }

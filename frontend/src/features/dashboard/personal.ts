@@ -53,3 +53,14 @@ export function skillExtremes(skills: Pick<SkillTrend, "skill" | "latest">[]) {
   const sorted = [...skills].sort((a, b) => b.latest - a.latest);
   return { strongest: sorted[0].skill, weakest: sorted.length > 1 ? sorted[sorted.length - 1].skill : null };
 }
+
+/** What a complete profile holds, and where the missing part is filled in (HR sets the department and designation). Skills decide which questions a person gets. */
+export function profileSteps(me: { department?: string | null; designation?: string | null } | null | undefined, topics: { level?: number | null; years?: number | null }[]) {
+  return [
+    { label: "Department", done: !!me?.department, to: null, action: null },
+    { label: "Designation", done: !!me?.designation, to: null, action: null },
+    { label: "Skills", done: topics.length > 0, to: "/my/expertise", action: "Add your skills" },
+    { label: "Level of each skill", done: topics.length > 0 && topics.every((t) => !!t.level), to: "/my/expertise", action: "Set your skill levels" },
+    { label: "Years of experience", done: topics.some((t) => t.years != null), to: "/my/expertise", action: "Add your experience" },
+  ];
+}

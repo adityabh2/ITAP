@@ -20,11 +20,16 @@ describe("menus", () => {
     ]);
     expect(labels(inWorkspace(adminMenu(all), "recruitment"))).toEqual([
       ["Overview", ["Recruitment Dashboard"]],
-      ["Hiring", ["Jobs", "Candidates", "Resume Management", "Resume Analysis"]],
+      ["Hiring", ["Jobs", "Candidates", "Resume Management", "Resume Analysis", "Candidate Skills"]],
       ["Assessments", ["Assessment Creation", "Examination Results"]],
-      ["Evaluation", ["Shortlisting", "Recruitment Pipeline", "Reports"]],
+      ["Evaluation", ["Candidate Evaluation", "Recruitment Pipeline", "Reports"]],
       ["Administration", admin[0]],
     ]);
+  });
+  it("gives people who do not take examinations no employee pages, only their account", () => {
+    const mine = (joins: boolean) => menuFor(can("recruitment.manage"), true, joins).flatMap((g) => g.items.map((i) => i.path)).filter((p) => p.startsWith("/my") || p === "/notifications");
+    expect(mine(false).sort()).toEqual(["/my/profile", "/notifications"]);
+    expect(mine(true)).toContain("/my/exams");
   });
   it("offers the switch only to people who work in both workspaces", () => {
     expect(workspacesOf(menuFor(all, true))).toEqual(["internal", "recruitment"]);

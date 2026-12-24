@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { Lock } from "lucide-react";
 import { Button, Card, CardHeader, Checkbox, EmptyState, ErrorBox, Field, Input, Loading, PageHeader } from "@/components/ui";
@@ -66,9 +67,6 @@ function SettingsCard({ s, editable }: { s: any; editable: boolean }) {
     allow_self_registration: !!s.allow_self_registration,
     registration_code: s.registration_code ?? "",
     require_registration_code: !!s.require_registration_code,
-    require_employee_id: !!s.require_employee_id,
-    require_email_verification: !!s.require_email_verification,
-    auto_approve_registrations: !!s.auto_approve_registrations,
   });
   const [f, setF] = useState(init);
   const [err, setErr] = useState<string | null>(null);
@@ -77,33 +75,28 @@ function SettingsCard({ s, editable }: { s: any; editable: boolean }) {
   const save = useAction((b: any) => put("/organization/settings", b), { success: "Settings saved", invalidate: [["organization"]] });
 
   const submit = () => {
-    if (f.require_registration_code && !f.registration_code.trim()) return setErr("Enter a registration code or turn off the requirement");
+    if (f.require_registration_code && !f.registration_code.trim()) return setErr("Enter an organisation code or turn off the requirement");
     setErr(null);
     save.mutate({
       allow_self_registration: f.allow_self_registration,
       registration_code: f.registration_code.trim() || null,
       require_registration_code: f.require_registration_code,
-      require_employee_id: f.require_employee_id,
-      require_email_verification: f.require_email_verification,
-      auto_approve_registrations: f.auto_approve_registrations,
     });
   };
   const dis = !editable;
   return (
     <Card>
-      <CardHeader title="Registration" description="How people join. Examination defaults are under Assessment Defaults." />
+      <CardHeader title="Employee Enrollment" description="Whether employees may enroll from the sign-in page." />
       <div className="space-y-4 p-5">
         <div className="space-y-2.5">
-          <Checkbox label="Allow employees to self-register" checked={f.allow_self_registration} disabled={dis} onChange={(v) => set({ allow_self_registration: v })} />
-          <Checkbox label="Require a registration code" checked={f.require_registration_code} disabled={dis || !f.allow_self_registration} onChange={(v) => set({ require_registration_code: v })} />
+          <Checkbox label="Employees may enroll themselves" checked={f.allow_self_registration} disabled={dis} onChange={(v) => set({ allow_self_registration: v })} />
+          <Checkbox label="Ask for an organisation code as well" checked={f.require_registration_code} disabled={dis || !f.allow_self_registration} onChange={(v) => set({ require_registration_code: v })} />
           {f.require_registration_code && (
-            <Field label="Registration code" className="pl-6">
+            <Field label="Organisation code" className="pl-6">
               <Input value={f.registration_code} disabled={dis} onChange={(e) => set({ registration_code: e.target.value })} />
             </Field>
           )}
-          <Checkbox label="Require an employee ID at registration" checked={f.require_employee_id} disabled={dis || !f.allow_self_registration} onChange={(v) => set({ require_employee_id: v })} />
-          <Checkbox label="Require e-mail verification" checked={f.require_email_verification} disabled={dis || !f.allow_self_registration} onChange={(v) => set({ require_email_verification: v })} />
-          <Checkbox label="Automatically approve verified registrations" checked={f.auto_approve_registrations} disabled={dis || !f.allow_self_registration} onChange={(v) => set({ auto_approve_registrations: v })} />
+          <p className="text-xs text-slate-500">The employee code and work e-mail are always checked. Whether HR approves each person is set under <Link className="font-medium text-accent-700 hover:underline" to="/admin/system/automation">Automation Settings</Link>.</p>
         </div>
         {err && <ErrorBox error={err} />}
         {editable && <div className="flex justify-end"><Button onClick={submit} loading={save.isPending}>Save settings</Button></div>}

@@ -22,17 +22,32 @@ export function pipelineCounts(jobs: { stages: Record<string, number> }[]): Reco
 /** How a candidate's sign-in details travelled. "Sent" means the mail server accepted the message, not that it was read. */
 export const ACCESS_LABELS: Record<string, string> = {
   queued: "Queued", retrying: "Retrying", sent: "Sent", resent: "Sent again", failed: "Failed", cancelled: "Cancelled",
-  revoked: "Access ended", not_set_up: "Not e-mailed",
+  revoked: "Revoked", not_set_up: "Not e-mailed", used: "Signed in", expired: "Expired",
 };
 export const accessTone = (s: string): "green" | "red" | "amber" | "slate" | "blue" =>
-  s === "sent" || s === "resent" ? "green" : s === "failed" ? "red" : s === "queued" ? "blue" : s === "retrying" || s === "not_set_up" ? "amber" : "slate";
+  s === "used" ? "green" : s === "sent" || s === "resent" ? "blue" : s === "failed" || s === "expired" ? "red" : s === "queued" ? "blue" : s === "retrying" || s === "not_set_up" ? "amber" : "slate";
 export const PROGRESS_LABELS: Record<string, string> = {
   pending: "Not started", in_progress: "In progress", submitted: "Submitted", evaluated: "Evaluated", missed: "Missed",
 };
 export type Credential = {
-  application_id: number; candidate: string; email: string; username: string; password: string; login_url: string; closes_at: string; emailed: boolean;
+  application_id: number; candidate: string; email: string; username: string; closes_at: string; emailed: boolean;
+  method?: AccessMethod; expires_at?: string;
+  /** Only when nothing could be e-mailed: otherwise nobody but the candidate ever sees them. */
+  password?: string; login_url?: string;
 };
-export const credentialText = (c: Credential) => `Sign in: ${c.login_url}\nUsername: ${c.username}\nPassword: ${c.password}`;
+export type AccessMethod = "password" | "code" | "link";
+export type AccessPolicy = { method: AccessMethod; valid_hours: number | null };
+export const METHODS: { key: AccessMethod; label: string; hint: string }[] = [
+  { key: "password", label: "Temporary password", hint: "They type their e-mail address and a 14-character password." },
+  { key: "code", label: "Access code", hint: "They type their e-mail address and a short code like K7M2P-9QXRT." },
+  { key: "link", label: "Personal link", hint: "They open the link in the e-mail and press one button. Whoever has the link can use it." },
+];
+/** The two halves of a personal link's address after the #, or null for an ordinary visit. */
+export function linkParts(hash: string): { username: string; password: string } | null {
+  const m = /^#(TV-CND-[A-Z0-9]{4,20})\.([^\s.]{8,60})$/i.exec(hash);
+  return m ? { username: m[1], password: m[2] } : null;
+}
+export const credentialText = (c: Credential) => (c.method === "link" ? `Open once to take the examination: ${c.login_url}` : `Sign in: ${c.login_url}\nE-mail: ${c.email}\n${c.method === "code" ? "Access code" : "One-time password"}: ${c.password}`);
 export type RecruitmentExam = {
   instance_id: number; name: string; job_id: number; job: string; opens_at: string; closes_at: string; mode: string; duration_minutes: number | null;
   state: "open" | "upcoming" | "closed"; candidates: number; progress: Record<string, number>; access: Record<string, number>; average: number | null;
@@ -52,7 +67,10 @@ export type Application = {
   id: number; candidate_id: number; candidate: string; email: string; phone: string | null; experience: string | null;
   job_id: number; job: string; stage: string; next_stages: string[]; applied_at: string | null;
   has_assessment: boolean; assessment_status: string | null; instance_id: number | null; access_status: string | null;
+  access?: { status: string; mail: string | null; mail_error: string | null; issued_at: string | null; expires_at: string | null; used_at: string | null; revoked_at: string | null } | null;
 };
+/** A sign-in that still opens the examination, or a session that came from one. */
+export const canRevoke = (a: Application) => a.has_assessment && !!a.access_status && a.access_status !== "revoked" && !["submitted", "evaluated", "missed"].includes(a.assessment_status ?? "");
 /** New sign-in details make sense while the candidate is in the process and has not finished. */
 export const canReissue = (a: Application) => a.has_assessment && a.next_stages.length > 0 && !["submitted", "evaluated", "missed"].includes(a.assessment_status ?? "");
 /** Each skill's share of the paper, in whole percent, from the weights. */
@@ -103,10 +121,13 @@ export type ReportRow = {
 export type Wanted = { skill: string; found: boolean; inferred: boolean; evidence: string | null; context: string | null };
 export type JobResume = ResumeFile & {
   job_id: number; candidate_id: number | null; name: string | null; email: string | null; phone: string | null; experience_years: number | null; application_id: number | null;
-  stage: string | null; needs_details: boolean; match: { percent: number | null; calculation: string; required: Wanted[]; preferred: Wanted[]; experience?: { asked: string; years: number | null; met: boolean | null } | null } | null;
+  stage: string | null; needs_details: boolean;
+  /** confirmed: a candidate already. found: one address was read. several / missing: somebody has to choose or type it. null: still being read. */
+  email_status: "confirmed" | "found" | "several" | "missing" | null; emails: string[]; editable: boolean; known_candidate: string | null; match: { percent: number | null; calculation: string; required: Wanted[]; preferred: Wanted[]; experience?: { asked: string; years: number | null; met: boolean | null } | null } | null;
 };
 export type ApplicationDetail = Application & {
   result: Result | null;
+  employee_record?: number | null;
   resume?: JobResume | null;
   history: { from_stage: string | null; to_stage: string; actor: string | null; note: string | null; at: string }[];
   scorecard: ScoreRow[]; interviews: Interview[];
@@ -116,7 +137,8 @@ export type Dashboard = {
   new_applications: number; interviews_scheduled: number; invitations: Record<string, number>;
   jobs: number; open_jobs: number; candidates: number; applications: number; stages: Record<string, number>;
   by_job: { job_id: number; job: string; applications: number }[];
-  resumes: { reading: number; details: number; review: number; ready: number; all: number };
+  resumes: { reading: number; details: number; confirm: number; review: number; ready: number; all: number };
+  emails?: Record<"confirmed" | "found" | "several" | "missing", number>;
   weeks: { start: string; label: string; applied: number; assessed: number }[];
   assessments: { published: number; open: number; upcoming: number };
 };
@@ -166,4 +188,25 @@ function splitCells(line: string): string[] {
   }
   out.push(cell.trim());
   return out;
+}
+
+/** What a resume needs from a person now. */
+export function resumeStep(r: Pick<JobResume, "status" | "email_status" | "name" | "error" | "known_candidate"> & { skills_to_check?: number }): { label: string; tone: "green" | "amber" | "blue" | "slate" | "red"; can: "confirm" | "fix" | null } {
+  if (["queued", "processing"].includes(r.status)) return { label: "Being read", tone: "slate", can: null };
+  if (r.email_status === "confirmed") return r.skills_to_check ? { label: `${r.skills_to_check} skills to check`, tone: "blue", can: null } : { label: "Added", tone: "green", can: null };
+  if (r.status === "failed") return { label: "Could not be read", tone: "red", can: "fix" };
+  if (r.email_status === "missing") return { label: "E-mail required", tone: "red", can: "fix" };
+  if (r.email_status === "several") return { label: "Choose the e-mail", tone: "amber", can: "fix" };
+  if (r.error || !r.name) return { label: r.error ? "Needs attention" : "Name required", tone: "amber", can: "fix" };
+  return { label: "Ready to confirm", tone: "blue", can: "confirm" };
+}
+
+export type SkillCell = { skill: string; resume: boolean | null; evidence: string | null; percent: number | null; rating: number | null };
+/** One row per applicant, one cell per skill the job asks for. */
+export function skillMatrix(job: Pick<Job, "skills">, people: JobResults["candidates"], resumes: Pick<JobResume, "application_id" | "match">[]): { application_id: number; candidate: string; cells: SkillCell[] }[] {
+  const read = new Map(resumes.filter((r) => r.application_id && r.match).map((r) => [r.application_id, new Map([...r.match!.required, ...r.match!.preferred].map((s) => [s.skill, s]))]));
+  return people.map((p) => ({ application_id: p.application_id, candidate: p.candidate, cells: job.skills.map((s) => {
+    const cv = read.get(p.application_id), hit = cv?.get(s.skill);
+    return { skill: s.skill, resume: cv ? !!hit?.found : null, evidence: hit?.evidence ?? null, percent: p.skills.find((x) => x.skill === s.skill)?.percent ?? null, rating: p.ratings[s.skill] ?? null };
+  }) }));
 }

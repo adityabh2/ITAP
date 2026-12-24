@@ -15,7 +15,7 @@ import {
   AlertTriangle, Camera, CheckCircle2, ChevronLeft, ChevronRight, CircleAlert, Clock, Flag, Keyboard, Loader2, Lock, Maximize, Mic, ShieldCheck, WifiOff,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { Badge, Button, Card, Dialog, ErrorBox, Loading } from "@/components/ui";
 import { ApiError, get, post } from "@/services/api-client";
 import { cn, fmtDateTime, fmtDuration, titleCase } from "@/utils";
@@ -149,6 +149,19 @@ export default function ExamRunner() {
 
   useEffect(() => () => stopStream(streamRef.current), []);
 
+  // A candidate pressed Start on their own page, which already said all of this: go straight on, once.
+  const go = (useLocation().state as { go?: boolean } | null)?.go;
+  const went = useRef(false);
+  useEffect(() => {
+    const b = briefing.data;
+    if (!candidate || !go || went.current || !b || !standing || phase !== "briefing") return;
+    went.current = true;
+    const now = Date.parse(b.server_now);
+    if (now < Date.parse(b.opens_at) || now >= Date.parse(b.closes_at) || (!standing.inProgress && standing.attemptsAllowed != null && standing.attemptsUsed >= standing.attemptsAllowed)) return;
+    if (b.mode === "proctored") setPhase("devices"); else void start();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [briefing.data, standing, candidate, go, phase]);
+
   if (briefing.isLoading || !standing) return <Loading />;
   if (briefing.error) return <Centered><ErrorBox error={briefing.error} /><Button variant="secondary" className="mt-4" onClick={() => nav(home)}>{candidate ? label : "Back to my assessments"}</Button></Centered>;
   const b = briefing.data!;
@@ -164,10 +177,11 @@ export default function ExamRunner() {
       <Centered>
         <Card className="w-full max-w-lg p-8 text-center">
           <CheckCircle2 className="mx-auto h-10 w-10 text-accent-600" />
-          <h1 className="mt-3 text-lg font-semibold">Examination submitted</h1>
+          <h1 className="mt-3 text-lg font-semibold">{candidate ? "Your examination has been submitted successfully." : "Examination submitted"}</h1>
           <p className="mt-2 text-sm text-slate-600">{REASONS[a?.submit_reason ?? "manual"] ?? "Your attempt is closed."}</p>
           {a?.submitted_at && <p className="mt-1 text-xs text-slate-500">Recorded by the server at {fmtDateTime(a.submitted_at, { timeStyle: "medium" })}</p>}
-          <p className="mt-4 text-xs text-slate-500">Answers can no longer be changed. {candidate ? "The hiring team can now see your result." : "Results appear under My results according to the publication policy."}</p>
+          {candidate && a && <p className="mt-4 text-sm text-slate-700">Submission reference <b className="select-all tabular-nums text-slate-900">{`TLV-${String(a.id).padStart(6, "0")}`}</b></p>}
+          <p className="mt-4 text-xs text-slate-500">Answers can no longer be changed. {candidate ? "The recruitment team will contact you by e-mail." : "Results appear under My results according to the publication policy."}</p>
           <div className="mt-6 flex justify-center gap-2">
             {a && !candidate && <Button asChild><Link to={`/my/results/${a.id}`}>View result</Link></Button>}
             <Button variant="secondary" asChild><Link to={home}>{label}</Link></Button>
@@ -249,6 +263,7 @@ function BriefingView({ b, standing, error, starting, onStart }: { b: Briefing; 
               <b>This is a proctored examination.</b> Your camera and microphone must stay on. Tab switching, leaving fullscreen and device interruptions are recorded
               {b.violation_policy?.tab_switch && <> (tab switching: {policySentence(b.violation_policy.tab_switch, readAutoSubmit(b))})</>}.
               {readAutoSubmit(b) === false && <> This assessment is never submitted automatically for a violation; a final warning flags the attempt for review by a person.</>}
+              {" "}TALVO watches this browser page only; it does not lock your computer or look at your files.
               {" "}You review the privacy notice, consent and check your devices on the next step{running ? " before resuming" : ""}.
               {b.security && (b.security.block_copy_paste || b.security.block_right_click) && <> Copy, paste and right-click are blocked as a deterrent only; attempts may be logged.</>}
               {" "}Camera checks only raise flags for a human reviewer; they never decide anything on their own.
@@ -314,7 +329,10 @@ function Runner({ initial, stream: initialStream, resumed, onDone, onStreamChang
   /** Set by the device effect: attach a new stream / re-announce device state to the server. */
   const attachStream = useRef<(s: MediaStream) => void>(() => {});
   const resyncDevices = useRef<() => void>(() => {});
+  /** The server believes fullscreen was left: say again that it is on, or ask for it. */
+  const fullscreenRefused = useRef<() => void>(() => {});
   const [needFullscreen, setNeedFullscreen] = useState(false);
+  const fsBlocked = useRef(false);
   const token = useRef<string | null | undefined>(initial.session_token);
   // Answer saves carry a monotonic `seq` so a slow, older save can never overwrite a newer one on the server. It is
   // the server-corrected time since the attempt started (centiseconds), so it also keeps growing across a reload.
@@ -405,7 +423,7 @@ function Runner({ initial, stream: initialStream, resumed, onDone, onStreamChang
     try {
       for (;;) {
         if (lockedRef.current || supersededRef.current) return;
-        if (deviceBlocked.current) { holdSave(qid); return; }
+        if (deviceBlocked.current || fsBlocked.current) { holdSave(qid); return; }
         const sel = desired.current[qid];
         setSaveState((s) => ({ ...s, [qid]: "saving" }));
         try {
@@ -421,6 +439,7 @@ function Runner({ initial, stream: initialStream, resumed, onDone, onStreamChang
             return;
           }
         } catch (e) {
+          if (e instanceof ApiError && e.code === "fullscreen_required") { holdSave(qid); fullscreenRefused.current(); return; }
           if (isDevicesRequired(e)) { devicesRefused(qid, (e as ApiError).message); return; }
           if (handleError(e)) return;
           if (e instanceof ApiError && e.status === 409) setWarning({ title: "Answer not saved", body: e.message });
@@ -464,7 +483,7 @@ function Runner({ initial, stream: initialStream, resumed, onDone, onStreamChang
   const supersededRef = useRef(false);
   useEffect(() => { supersededRef.current = superseded; }, [superseded]);
   const choose = (q: Question, optionId: number) => {
-    if (locked || supersededRef.current || deviceBlocked.current) return;
+    if (locked || supersededRef.current || deviceBlocked.current || fsBlocked.current) return;
     const current = selection[q.id] ?? q.answer.selected;
     const next = q.qtype === "multiple"
       ? (current.includes(optionId) ? current.filter((x) => x !== optionId) : [...current, optionId])
@@ -679,8 +698,24 @@ function Runner({ initial, stream: initialStream, resumed, onDone, onStreamChang
       report({ event_type: "window_focus" }, { throttleMs: 1500 });
     };
     const onFs = () => {
-      if (document.fullscreenElement) { setNeedFullscreen(false); report({ event_type: "fullscreen_enter" }); return; }
-      if (sec?.require_fullscreen && !lockedRef.current) { setNeedFullscreen(true); report({ event_type: "fullscreen_exit" }); }
+      if (document.fullscreenElement) {
+        fsBlocked.current = false;
+        setNeedFullscreen(false);
+        // Answers held back while fullscreen was off are saved once the server knows it is on again.
+        void report({ event_type: "fullscreen_enter" }).then(() => {
+          if (deviceBlocked.current || !heldSaves.current.size) return;
+          const ids = [...heldSaves.current];
+          heldSaves.current.clear();
+          ids.forEach((id) => flushRef.current(id));
+        });
+        return;
+      }
+      if (sec?.require_fullscreen && !lockedRef.current) { fsBlocked.current = true; setNeedFullscreen(true); report({ event_type: "fullscreen_exit" }); }
+    };
+    let refusals = 0;
+    fullscreenRefused.current = () => {
+      if (!document.fullscreenElement) { fsBlocked.current = true; setNeedFullscreen(true); }  // already recorded: never counted twice
+      else if (refusals++ < 3) onFs();
     };
     // Offline events cannot be sent while offline: record the time and report both on reconnect.
     const onOffline = () => { offlineAt = new Date().toISOString(); };
@@ -712,7 +747,7 @@ function Runner({ initial, stream: initialStream, resumed, onDone, onStreamChang
     document.addEventListener("keydown", onKey);
     window.addEventListener("popstate", onPop);
     window.addEventListener("pagehide", onUnload);
-    if (sec?.require_fullscreen && !document.fullscreenElement) setNeedFullscreen(true);
+    if (sec?.require_fullscreen && !document.fullscreenElement) { fsBlocked.current = true; setNeedFullscreen(true); }
     return () => {
       window.clearTimeout(blurTimer);
       document.removeEventListener("visibilitychange", onVis);

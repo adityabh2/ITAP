@@ -14,8 +14,8 @@ export function PendingRegistrationsCard() {
   if (!q.data?.total) return null;  // nothing waiting (or still loading): the dashboard stays as it is
   return (
     <Card>
-      <CardHeader icon={<UserCheck />} title="Access requests" description="These employees cannot sign in until you approve them."
-        actions={<><Badge tone="amber">{q.data.total} waiting</Badge><Link to="/admin/onboarding?view=requests" className="text-xs font-semibold text-accent-700 hover:underline">All requests</Link></>} />
+      <CardHeader icon={<UserCheck />} title="New enrollments" description="These employees cannot sign in until you approve them."
+        actions={<><Badge tone="amber">{q.data.total} waiting</Badge><Link to="/admin/onboarding?view=requests" className="text-xs font-semibold text-accent-700 hover:underline">All enrollments</Link></>} />
       <ul className="divide-y divide-slate-100">
         {q.data.items.map((r) => (
           <li key={r.id} className="flex flex-wrap items-center gap-3 px-5 py-3">

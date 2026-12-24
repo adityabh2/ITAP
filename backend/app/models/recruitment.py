@@ -80,7 +80,8 @@ class CandidateReview(IdMixin, TimestampMixin, Base):
 
 
 class CandidateCredential(IdMixin, Base):
-    """A username and temporary password for one application's examination. Only the hash is kept."""
+    """A username and one-time access code for one application's examination. Only the hash is kept, and it opens the
+    examination once: `used_at` is set by the sign-in that used it."""
     __tablename__ = "candidate_credentials"
     application_id: Mapped[int] = fk("candidate_applications.id", ondelete="CASCADE", nullable=False)
     instance_id: Mapped[int] = fk("assessment_instances.id", ondelete="CASCADE", nullable=False)
@@ -90,6 +91,8 @@ class CandidateCredential(IdMixin, Base):
     reissue: Mapped[bool] = mapped_column(Boolean, default=False)  # replaced earlier credentials
     issued_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # None: until the examination closes
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     email_job_id: Mapped[int | None] = fk("email_notification_jobs.id", ondelete="SET NULL")
     created_by: Mapped[int | None] = fk("users.id", ondelete="SET NULL")

@@ -190,6 +190,22 @@ def test_camera_and_microphone_must_stay_on_to_answer(f, admin, px):
     save(q0, 200)
 
 
+def test_answers_wait_while_fullscreen_is_left(f, admin, px):
+    """Overlays can be removed in a browser, so the server holds answers back too: after a short grace period, until the page is back."""
+    emp, qids = px
+    st, _ = _start(f, admin, emp, qids, security={"require_fullscreen": True})
+    aid, hdr, q = st["attempt"]["id"], {"X-Exam-Session": st["session_token"]}, st["questions"][0]
+
+    def save(expect):
+        return f.api("PUT", f"/attempts/{aid}/answers", emp, expect, headers=hdr, json={"attempt_question_id": q["id"], "selected_option_ids": [q["options"][0]["id"]]})
+    _ev(f, emp, aid, "fullscreen_exit")
+    save(200)
+    clock.set_now(ist(2026, 12, 7, 18, 0, 30))
+    assert save(423).json()["code"] == "fullscreen_required"
+    _ev(f, emp, aid, "fullscreen_enter")
+    save(200)
+
+
 def test_normal_exam_never_needs_devices(f, admin, px):
     emp, qids = px
     st, _ = _start(f, admin, emp, qids, mode="normal")

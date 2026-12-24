@@ -18,9 +18,12 @@ WEEKS = 8
 
 
 def _state():
-    """What a resume needs next: reading | details (a person has to fill something in) | review (skills to check) | ready."""
+    """What a resume needs next: reading | details (a person has to fill something in) | confirm (name and one address
+    were read; a person says yes) | review (skills to check) | ready."""
     unchecked = select(ResumeSkill.id).where(ResumeSkill.resume_id == Resume.id, ResumeSkill.status == "pending").exists()
     return case((Resume.status.in_(("queued", "processing")), "reading"),
+                (and_(Resume.candidate_id.is_(None), Resume.status == "ready", Resume.error.is_(None), Resume.data["email_status"].as_string() == "found",
+                      func.coalesce(Resume.data["full_name"].as_string(), "").not_in(("", "null"))), "confirm"),
                 (or_(Resume.status == "failed", Resume.candidate_id.is_(None)), "details"), (unchecked, "review"), else_="ready")
 
 
@@ -32,7 +35,14 @@ def _files(cu: CurrentUser, job_id: int | None = None):
 def counts(db: Session, cu: CurrentUser, job_id: int | None = None) -> dict:
     state = _state()
     by = dict(db.execute(_files(cu, job_id).with_only_columns(state, func.count()).group_by(state)).all())
-    return {**{k: by.get(k, 0) for k in ("reading", "details", "review", "ready")}, "all": sum(by.values())}
+    return {**{k: by.get(k, 0) for k in ("reading", "details", "confirm", "review", "ready")}, "all": sum(by.values())}
+
+
+def email_counts(db: Session, cu: CurrentUser) -> dict:
+    """What the reader found of an e-mail address, over every resume it has finished with."""
+    state = case((Resume.candidate_id.is_not(None), "confirmed"), else_=func.coalesce(Resume.data["email_status"].as_string(), "missing"))
+    by = dict(db.execute(_files(cu).where(Resume.status.not_in(("queued", "processing"))).with_only_columns(state, func.count()).group_by(state)).all())
+    return {k: by.get(k, 0) for k in ("confirmed", "found", "several", "missing")}
 
 
 def listed(db: Session, cu: CurrentUser, job_id: int | None, state: str | None, q: str | None, page: int | None, page_size: int | None) -> dict:
@@ -127,6 +137,6 @@ def activity(db: Session, cu: CurrentUser) -> dict:
     now = clock.now()
     sent = list(db.execute(select(AssessmentInstance.id, AssessmentInstance.opens_at, AssessmentInstance.closes_at).where(
         AssessmentInstance.id.in_(apps.with_only_columns(CandidateApplication.instance_id).where(CandidateApplication.instance_id.is_not(None))))))
-    return {"resumes": counts(db, cu), "weeks": [{**w, "start": w["start"].date().isoformat(), "label": f"{w['start']:%d %b}"} for w in weeks],
+    return {"resumes": counts(db, cu), "emails": email_counts(db, cu), "weeks": [{**w, "start": w["start"].date().isoformat(), "label": f"{w['start']:%d %b}"} for w in weeks],
             "assessments": {"published": len(sent), "open": sum(clock.aware(o) <= now < clock.aware(c) for _, o, c in sent),
                             "upcoming": sum(clock.aware(o) > now for _, o, _ in sent)}}

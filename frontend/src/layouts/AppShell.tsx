@@ -86,10 +86,11 @@ function SideNav({ groups, can, compact, place, idPrefix }: { groups: MenuGroup[
 }
 
 function Crumbs({ place, can }: { place: Place | null; can: Can }) {
+  const path = useLocation().pathname;
   if (!place) return null;
   const { group, item, page } = place;
   const related = page && page !== item.path ? PAGE_INFO[page]?.label : null;
-  const last = related ?? (page ? null : "Details");
+  const last = related ?? (page ? null : path.startsWith("/admin/assess/") ? "New examination" : "Details");
   const sep = <ChevronRight aria-hidden className="h-3.5 w-3.5 shrink-0 text-slate-300" />;
   return (
     <nav aria-label="Breadcrumb" className="hidden min-w-0 md:block">

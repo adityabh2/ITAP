@@ -1,6 +1,7 @@
 """Candidates' resumes for a job: read like any other resume, then compared with what the job asks for.
 
-Reading a resume adds the person to the job as an applicant and nothing more. The comparison is arithmetic on the job's own
+Reading a resume adds nobody: a person confirms the name and the e-mail address first, and that puts the candidate on the job.
+A resume with several addresses, or none, needs somebody to choose or type the right one. The comparison is arithmetic on the job's own
 skill list, shown with its working; it never moves, ranks out, rejects or hires anybody."""
 import re
 
@@ -9,8 +10,9 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from ...core.security import CurrentUser, current_user_for
+from ...core.security import CurrentUser
 from ...models import Candidate, CandidateApplication, JobOpening, JobSkillRequirement, Resume, ResumeSkill, Skill, User
+from ...services.audit import audit
 from ..onboarding import resumes
 from .applications import EMAIL, add_candidates
 from .common import get_job_or_404, org_of
@@ -18,6 +20,9 @@ from .schemas import CandidateIn, CandidatesIn
 
 PREFERRED_COUNTS = 0.5
 HOW = "Each required skill counts by its weight; a preferred skill counts half of its weight. Only skills found in the resume and not removed by a reviewer count."
+
+
+EMPLOYEE = "This e-mail belongs to an employee. Employees are assessed with an internal examination."
 
 
 class DetailsIn(BaseModel):
@@ -71,22 +76,59 @@ def matches(db: Session, files: list[Resume]) -> dict[int, dict]:
 def _attach(db: Session, f: Resume, cu: CurrentUser, name: str, email: str, phone: str | None) -> None:
     """Put the person on the job as an applicant, once, and hang the resume on them."""
     if db.scalar(select(User.id).where(func.lower(User.email) == email.lower(), User.status != "candidate")):
-        raise HTTPException(409, "This e-mail belongs to an employee. Employees are assessed with an internal examination.")
+        raise HTTPException(409, EMPLOYEE)
     years = (f.data or {}).get("experience_years")
     add_candidates(db, cu, f.job_id, CandidatesIn(candidates=[CandidateIn(full_name=name, email=email, phone=phone, experience=f"{years:g} years" if years else None)]))
     f.candidate_id = db.scalar(select(Candidate.id).where(Candidate.organization_id == f.organization_id, Candidate.email == email.strip().lower()))
 
 
 def resume_read(db: Session, f: Resume) -> None:
-    """The worker finished a candidate's file. Without a clear name and e-mail a person fills them in."""
+    """The worker finished a candidate's file. It waits for a person; only a reason not to add them is worked out here."""
+    mail = (f.data or {}).get("email")
+    if f.status == "ready" and not f.candidate_id and mail and _staff(db, [mail]):
+        f.error = EMPLOYEE
+
+
+def _staff(db: Session, emails: list[str]) -> set[str]:
+    return set(db.scalars(select(func.lower(User.email)).where(func.lower(User.email).in_(emails), User.status != "candidate")))
+
+
+class ConfirmIn(BaseModel):
+    ids: list[int] = Field(min_length=1, max_length=500)
+
+
+def confirm(db: Session, cu: CurrentUser, body: ConfirmIn) -> dict:
+    """Add the people behind these resumes as candidates, with the details that were read. Only resumes with a name and exactly one
+    address are taken; the others say what they need. Each file is its own step, so one problem never undoes the rest."""
+    results = []
+    for rid in dict.fromkeys(body.ids):
+        f = get(db, cu, rid)
+        d, name = f.data or {}, f.filename
+        if f.candidate_id:
+            result, message = "already", "Already a candidate"
+        elif _email_status(f) != "found" or not d.get("full_name"):
+            result, message = "needs_details", "Check the name and choose or type the e-mail address first"
+        else:
+            try:
+                _attach(db, f, cu, d["full_name"][:200], d["email"], (d.get("phone") or "")[:40] or None)
+                f.error = None
+                db.commit()
+                result, message = "added", None
+            except HTTPException as e:
+                db.rollback()
+                result, message = "refused", str(e.detail)
+        results.append({"id": rid, "filename": name, "result": result, "message": message})
+    return {"results": results, "added": sum(r["result"] == "added" for r in results)}
+
+
+def _email_status(f: Resume) -> str | None:
+    """confirmed | found | several | missing, or None while the file is being read. Resumes read by an earlier version kept one address."""
     d = f.data or {}
-    user = db.get(User, f.uploaded_by) if f.uploaded_by else None
-    if f.status != "ready" or f.candidate_id or user is None or not d.get("full_name") or not EMAIL.match(d.get("email") or ""):
-        return
-    try:
-        _attach(db, f, current_user_for(db, user), d["full_name"][:200], d["email"], (d.get("phone") or "")[:40] or None)
-    except HTTPException as e:
-        f.error = str(e.detail)  # readable, but a person has to decide what to do with it
+    if f.candidate_id:
+        return "confirmed"
+    if f.status in ("queued", "processing"):
+        return None
+    return d.get("email_status") or ("found" if EMAIL.match(d.get("email") or "") else "missing")
 
 
 def get(db: Session, cu: CurrentUser, rid: int) -> Resume:
@@ -102,6 +144,8 @@ def _out(db: Session, files: list[Resume]) -> list[dict]:
     people = {c.id: c for c in db.scalars(select(Candidate).where(Candidate.id.in_({f.candidate_id for f in files if f.candidate_id} | {-1})))}
     apps = {(c, j): (i, stage) for i, c, j, stage in db.execute(select(CandidateApplication.id, CandidateApplication.candidate_id, CandidateApplication.job_id,
             CandidateApplication.stage).where(CandidateApplication.candidate_id.in_(list(people) or [-1])))}
+    waiting = {f.data["email"].lower() for f in files if not f.candidate_id and (f.data or {}).get("email")}
+    known = {c.email: c.full_name for c in db.scalars(select(Candidate).where(Candidate.email.in_(waiting), Candidate.organization_id == files[0].organization_id))} if waiting else {}
     out = []
     for f in files:
         d, c = f.data or {}, people.get(f.candidate_id)
@@ -109,7 +153,9 @@ def _out(db: Session, files: list[Resume]) -> list[dict]:
         out.append({**resumes.resume_out(db, f), "job_id": f.job_id, "candidate_id": f.candidate_id, "name": c.full_name if c else d.get("full_name"),
                     "email": c.email if c else d.get("email"), "phone": (c.phone if c else None) or d.get("phone"), "experience_years": d.get("experience_years"),
                     "application_id": app[0] if app else None, "stage": app[1] if app else None, "match": m.get(f.id),
-                    "needs_details": f.status == "failed" or (f.status == "ready" and f.candidate_id is None)})
+                    "email_status": _email_status(f), "emails": d.get("emails") or ([d["email"]] if d.get("email") else []), "editable": c is None or c.user_id is None,
+                    "known_candidate": None if c else known.get((d.get("email") or "").lower()),
+                    "needs_details": f.candidate_id is None and (f.status == "failed" or (f.status == "ready" and (_email_status(f) != "found" or not d.get("full_name") or bool(f.error))))})
     return out
 
 
@@ -151,13 +197,27 @@ def upload(db: Session, cu: CurrentUser, job_id: int, files: list[tuple[str, byt
 
 
 def details(db: Session, cu: CurrentUser, rid: int, body: DetailsIn) -> dict:
-    """Name and e-mail typed in by a person, for a file that did not say them clearly or could not be read."""
+    """A person confirms or corrects the name, e-mail and phone. Before the candidate is invited they can still be corrected."""
     f = get(db, cu, rid)
-    if f.candidate_id:
-        raise HTTPException(409, "This resume already belongs to a candidate")
     if f.status in ("queued", "processing"):
         raise HTTPException(409, "This resume is still being read")
-    _attach(db, f, cu, body.full_name, body.email, body.phone)
+    mail = body.email.strip().lower()
+    if not EMAIL.match(mail):
+        raise HTTPException(422, "Enter a valid e-mail address")
+    if f.candidate_id:
+        c = db.get(Candidate, f.candidate_id)
+        if c.user_id:
+            raise HTTPException(409, "This candidate was already invited. Revoke the sign-in and add them again with the right address.")
+        if mail != c.email:
+            if _staff(db, [mail]):
+                raise HTTPException(409, EMPLOYEE)
+            if db.scalar(select(Candidate.id).where(Candidate.organization_id == c.organization_id, Candidate.email == mail, Candidate.id != c.id)):
+                raise HTTPException(409, "Another candidate already has this e-mail address")
+        old = {"full_name": c.full_name, "email": c.email, "phone": c.phone}
+        c.full_name, c.email, c.phone = " ".join(body.full_name.split()), mail, (body.phone or "").strip() or None
+        audit(db, cu.id, "recruitment.candidate.correct", "candidate", c.id, old, {"full_name": c.full_name, "email": c.email, "phone": c.phone})
+    else:
+        _attach(db, f, cu, body.full_name, mail, body.phone)
     f.error = None if f.status == "ready" else f.error
     db.commit()
     return one(db, cu, rid)
@@ -171,7 +231,6 @@ def read_again(db: Session, cu: CurrentUser, rid: int) -> dict:
 
 def delete(db: Session, cu: CurrentUser, rid: int) -> dict:
     """Remove a resume and what was read from it. The candidate and their application stay."""
-    from ...services.audit import audit
     f = get(db, cu, rid)
     resumes.forget(db, f)
     audit(db, cu.id, "resume.delete", "resume", rid)

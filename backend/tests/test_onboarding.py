@@ -89,4 +89,4 @@ def test_the_picker_offers_the_skill_catalogue(f, admin, db):
     assert names("/expertise/suggestions?q=dock") == {**first, "results": ["Docker"], "exact": False}
     assert names("/expertise/suggestions?q=docker")["exact"] is True
     f.api("PUT", "/me/expertise", who, 200, json={"topics": ["docker"]})
-    assert names("/expertise/suggestions?q=docker")["results"] == ["docker"]  # listed once, in the spelling that was typed
+    assert names("/expertise/suggestions?q=docker")["results"] == ["Docker"]  # listed once, in the spelling of the catalogue

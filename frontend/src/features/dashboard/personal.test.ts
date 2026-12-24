@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { flagNoticeText, learningSlices, skillExtremes, trendLabel } from "./personal";
+import { flagNoticeText, learningSlices, skillExtremes, trendLabel, profileSteps } from "./personal";
 
 describe("trendLabel", () => {
   it("describes the change in plain words", () => {
@@ -44,5 +44,14 @@ describe("skillExtremes", () => {
     expect(skillExtremes(s)).toEqual({ strongest: "B", weakest: "A" });
     expect(skillExtremes([{ skill: "A", latest: 40 }] as any)).toEqual({ strongest: "A", weakest: null });
     expect(skillExtremes([])).toEqual({ strongest: null, weakest: null });
+  });
+});
+
+describe("profileSteps", () => {
+  it("counts a level for every skill, and years for at least one", () => {
+    const open = (topics: any[], me: any = { department: "Cloud", designation: "Engineer" }) => profileSteps(me, topics).filter((s) => !s.done).map((s) => s.label);
+    expect(open([], null)).toEqual(["Department", "Designation", "Skills", "Level of each skill", "Years of experience"]);
+    expect(open([{ level: 2, years: 0 }, { level: null }])).toEqual(["Level of each skill"]);
+    expect(open([{ level: 2, years: 3 }])).toEqual([]);
   });
 });

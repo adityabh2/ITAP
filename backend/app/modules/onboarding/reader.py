@@ -190,16 +190,36 @@ def _listed(rows: list[Line], section: str, limit: int) -> list[str]:
     return [BULLET.sub("", r.text)[:250] for r in rows if r.section == section][:limit]
 
 
+_ROLE = re.compile(r"^(?:info|hr|jobs?|careers?|contact|support|sales|admin|office|enquir(?:y|ies)|no-?reply|hello|recruit\w*)\b", re.I)
+
+
+def addresses(text: str, name: str | None) -> list[str]:
+    """Every e-mail address in the text, the most likely one of the person first: near the top, like their name, not a department's.
+    A resume also names referees and employers, so with more than one a person has to choose."""
+    parts = [p.casefold() for p in re.findall(r"[^\W\d_]{3,}", name or "")]
+    found: dict[str, float] = {}
+    for i, m in enumerate(EMAIL.finditer(text)):
+        mail = m.group().lower().rstrip(".")
+        if mail not in found:
+            local = mail.split("@")[0]
+            found[mail] = 3 * any(p in local for p in parts) - 3 * bool(_ROLE.match(local)) + (m.start() < 600) - i / 100
+    return sorted(found, key=lambda k: -found[k])[:10]
+
+
 def read(text: str, today: date) -> dict:
     """Personal and professional details. What the resume does not say stays empty; nothing is guessed."""
     rows = lines_of(text)
-    email = (m.group().lower().rstrip(".") if (m := EMAIL.search(text)) else None)
+    first = (m.group().lower().rstrip(".") if (m := EMAIL.search(text)) else None)
+    name = _name(rows, first)
+    emails = addresses(text, name)
+    email = emails[0] if emails else None
     phone = next((_flat(m.group()) for m in PHONE.finditer(EMAIL.sub(" ", text[:3000]))
                   if 10 <= len(re.sub(r"\D", "", m.group())) <= 15 and not RANGE.search(m.group())), None)
     location = next((m.group(2).strip()[:150] for r in rows[:40] if (m := LABEL.match(r.text)) and "name" not in m.group(1).lower()), None)
     projects = list(dict.fromkeys(r.context for r in rows if r.section == "projects" and r.context))
     code = CODE.search(text)
-    return {"full_name": _name(rows, email), "email": email, "phone": phone, "location": location,
+    return {"full_name": name, "email": email, "emails": emails,
+            "email_status": "missing" if not emails else "found" if len(emails) == 1 else "several", "phone": phone, "location": location,
             "employee_code": code.group(1) if code else None, "experience_years": _years(rows, text, today), "jobs": _jobs(rows),
             "projects": [re.sub(r"^project\s*(?:name|title|\d*)\s*[:\-]\s*", "", p, flags=re.I)[:200] for p in projects][:15],
             "education": _listed(rows, "education", 8), "certifications": _listed(rows, "certifications", 12)}

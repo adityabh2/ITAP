@@ -1,8 +1,59 @@
 # TALVO: Acceptance Report
 
-## Final product redesign (24 Dec 2026)
+## Ultimate final product (25 Dec 2026)
 
-The work is on the local `main` branch. It is not on the live server.
+The work is on the local `main` branch. It is not on the live server. What was found and changed is in `IMPLEMENTATION_AUDIT.md`.
+
+**Tested** = built, and automated tests or a walk through the browser passed. **Partly tested** = built; the missing check is named.
+
+### 1. Status by section of the brief
+
+| Section | Item | Status |
+|---|---|---|
+| 2 | Audit | Done |
+| 3, 4 | Roles, two workspaces, administrators not examined by default | Tested |
+| 5, 6 | Employee enrollment: code, proven e-mail, profile, skills, HR decision | Partly tested: automated from start to first sign-in; in the browser the first page and HR's list were opened |
+| 7 to 9 | HR uploads resumes, confirms each name and address, candidates never register | Tested, four invented people confirmed in the browser |
+| 10, 11 | Sign-in that works once; the candidate sees only their examination | Tested, one examination taken in the browser from sign-in to reference number |
+| 12 | Hired candidate to employee in one controlled step | Partly tested: automated; in the browser the dialog was opened, not sent |
+| 13 | Quick Create in three steps | Tested |
+| 14 | Weekly, two-week and monthly schedules; six dates, skip, pause, edit, end | Tested; a two-week rule was made and one date skipped in the browser |
+| 15 to 17 | AI optional, generated questions reviewed by a person | Existing tests pass; the real AI service was not called |
+| 18 | Proctoring | Partly tested: automated only in this release. No real camera or microphone |
+| 19 | Dashboards by role with real figures and charts | Tested for administrator, recruiter, employee and proctoring |
+| 20 | Animated look with depth, light and dark, phone, reduced motion | Partly tested: 14 administrator pages have no sideways scrolling at 375 px; four dark pages looked at; the reduced-motion rule is loaded but was not switched on in a browser |
+| 21 | E-mails | Automated with a stand-in mail server; no real delivery |
+| 22, 23 | No double work by background jobs, security | Tested |
+| 24 | End-to-end tests | The server flows are covered by automated tests; there is no Playwright run |
+
+### 2. Automated tests
+
+| Check | Result |
+|---|---|
+| Backend, SQLite | 841 passed, 0 failed, 6 skipped (they need PostgreSQL) |
+| Backend, PostgreSQL 17 | 842 passed, 0 failed, 5 skipped; those 5 need an empty database and passed separately |
+| Two tests added after those runs began (draft rule, e-mail figures) | their files passed on both databases |
+| Frontend | 296 passed, type check 0 errors, production build succeeded. One sentence was added to the examination page afterwards; type check, that area's tests and the build were repeated |
+| Backend lint | clean |
+| Migration 0032 on PostgreSQL 17 | up, down and up again with rows present: every existing row kept; no difference between tables and models |
+
+### 3. Found by the browser check and fixed
+
+My Home failed to open for employees (new in this work, never live). The candidate's Start button came up to 30 seconds late. A banner figure was cut
+off on phones. Two dashboards showed their title twice.
+
+### 4. Not tested
+
+Real camera and microphone, real e-mail delivery, the real AI service, 1,000 people at once, a screen-reader audit, Playwright runs.
+
+### 5. Going live
+
+Migration 0032 adds empty columns and one table and changes no existing record. The pipeline makes no database backup: make one first.
+The old registration form is gone; `/enroll` replaces it. New candidate sign-ins work once; tell recruiters.
+
+---
+
+# Earlier: Final product redesign (24 Dec 2026, live)
 
 Status words: **Tested** = built, and automated tests or a walk through the browser passed. **Partly tested** = built; the missing
 check is named.

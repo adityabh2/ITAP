@@ -1,7 +1,7 @@
 /** Route table. Pages are lazy-loaded; hubs come from the navigation model. */
 import { lazy, type ComponentType, type ReactNode } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
-import { MANAGE, MY, RECRUITMENT, REDIRECTS, entryVisible, homePathFor, type NavEntry } from "@/app/navigation";
+import { MANAGE, MY, RECRUITMENT, REDIRECTS, entryVisible, homePathFor, isAssessedPage, layoutKindFor, type NavEntry } from "@/app/navigation";
 import { Loading } from "@/components/ui";
 import { useAuth } from "@/contexts/AuthContext";
 import Hub, { PageFrame } from "@/layouts/Hub";
@@ -15,14 +15,13 @@ const p = (f: () => Promise<{ default: ComponentType<any> }>) => lazy(f);
 const Login = p(() => import("@/features/authentication/Login"));
 const FirstPassword = p(() => import("@/features/authentication/FirstPassword"));
 const Onboarding = p(() => import("@/features/authentication/Onboarding"));
-const Register = p(() => import("@/features/authentication/Register"));
+const Enroll = p(() => import("@/features/authentication/Enroll"));
 const Activate = p(() => import("@/features/authentication/Activate"));
 const VerifyEmail = p(() => import("@/features/authentication/VerifyEmail"));
 const ForgotPassword = p(() => import("@/features/authentication/ForgotPassword"));
 const CandidateHome = p(() => import("@/features/recruitment/CandidatePortal"));
 const CandidateLogin = p(() => import("@/features/recruitment/CandidatePortal").then((m) => ({ default: m.CandidateLogin })));
 const JobDetail = p(() => import("@/features/recruitment/JobDetail"));
-const CandidateAccess = p(() => import("@/features/recruitment/CandidatePortal").then((m) => ({ default: m.CandidateAccess })));
 // Full-screen exam and detail screens opened from inside the hubs
 const ExamRunner = p(() => import("@/features/examinations/ExamRunner"));
 const ResultDetail = p(() => import("@/features/examinations/ResultDetail"));
@@ -37,6 +36,7 @@ const WorkDetail = p(() => import("@/features/work/WorkDetail"));
 const CycleDetail = p(() => import("@/features/performance/CycleDetail"));
 const ReviewDetail = p(() => import("@/features/performance/ReviewDetail"));
 const AssessmentStudio = p(() => import("@/features/assessments/wizard/AssessmentStudio"));
+const QuickCreate = p(() => import("@/features/assessments/QuickCreate"));
 const ExamBuilder = p(() => import("@/features/assessments/studio/ExamBuilder"));
 const TemplateLibrary = p(() => import("@/features/assessments/studio/TemplateLibrary"));
 const SecurityIncident = p(() => import("@/features/security/IncidentPage"));
@@ -44,7 +44,7 @@ const ModulePage = p(() => import("@/features/modules/ModulePage"));
 const ModuleReader = p(() => import("@/features/learning/ModuleReader"));
 
 function RequireAuth({ children }: { children: ReactNode }) {
-  const { me, loading } = useAuth();
+  const { me, loading, can, participates } = useAuth();
   const loc = useLocation();
   if (loading) return <Loading />;
   if (!me && (loc.pathname === "/candidate" || wasCandidate())) return <Navigate to="/candidate/login" replace />;
@@ -60,6 +60,8 @@ function RequireAuth({ children }: { children: ReactNode }) {
   // Then an employee says which department and designation they have and what they work with. An examination has a
   // closing time, so this never stands in front of one.
   if (me.onboarding_required && !loc.pathname.startsWith("/exam/")) return <Onboarding />;
+  // Somebody who runs TALVO and is not assessed has no employee pages. Old links lead to their own start page.
+  if (!participates && isAssessedPage(loc.pathname) && layoutKindFor(can) !== "employee") return <Navigate to="/" replace />;
   return <>{children}</>;
 }
 
@@ -111,13 +113,14 @@ export default function AppRoutes() {
   return (
     <Routes>
       <Route path="/login" element={<Login />} />
-      <Route path="/register" element={<Register />} />
+      <Route path="/enroll" element={<Enroll />} />
+      <Route path="/register" element={<Navigate to="/enroll" replace />} />
       <Route path="/activate" element={<Activate mode="activation" />} />
       <Route path="/reset-password" element={<Activate mode="reset" />} />
       <Route path="/verify-email" element={<VerifyEmail />} />
       <Route path="/forgot-password" element={<ForgotPassword />} />
       <Route path="/candidate/login" element={<CandidateLogin />} />
-      <Route path="/candidate/access" element={<CandidateAccess />} />
+      <Route path="/candidate/access" element={<Navigate to="/candidate/login" replace />} />
       <Route path="/candidate" element={<RequireAuth><CandidateHome /></RequireAuth>} />
       {/* The exam runner is full-screen, outside the app chrome. */}
       <Route path="/exam/:instanceId" element={<RequireAuth><ExamRunner /></RequireAuth>} />
@@ -125,6 +128,7 @@ export default function AppRoutes() {
         <Route index element={<Home />} />
         {/* Guided assessment creation (static segment wins over the Assessments hub's :tab). */}
         <Route path="admin/assess/new" element={<AssessmentStudio />} />
+        <Route path="admin/assess/quick" element={<QuickCreate />} />
         <Route path="admin/assess/create" element={<ExamBuilder />} />
         <Route path="admin/assess/templates" element={<TemplateLibrary />} />
         <Route path="admin/assess/modules/:id" element={<ModulePage />} />

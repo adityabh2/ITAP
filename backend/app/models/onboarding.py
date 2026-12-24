@@ -14,6 +14,7 @@ class OnboardingRecord(IdMixin, TimestampMixin, Base):
     email: Mapped[str | None] = mapped_column(String(255), index=True)  # stored lower-cased
     employee_code: Mapped[str | None] = mapped_column(String(64), index=True)
     phone: Mapped[str | None] = mapped_column(String(32))
+    application_id: Mapped[int | None] = mapped_column(Integer, index=True)  # hired through recruitment (migration 0032)
     department_id: Mapped[int | None] = fk("departments.id", ondelete="SET NULL")
     designation_id: Mapped[int | None] = fk("designations.id", ondelete="SET NULL")
     manager_id: Mapped[int | None] = fk("users.id", ondelete="SET NULL")
@@ -76,7 +77,7 @@ class AssessmentRule(IdMixin, TimestampMixin, Base):
     __tablename__ = "assessment_rules"
     organization_id: Mapped[int] = fk("organizations.id", nullable=False)
     name: Mapped[str] = mapped_column(String(150))
-    trigger: Mapped[str] = mapped_column(String(12))  # joining | weekly | monthly
+    trigger: Mapped[str] = mapped_column(String(12))  # joining | weekly | fortnightly | monthly
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true(), nullable=False)
     needs_approval: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true(), nullable=False)
     targets: Mapped[dict] = mapped_column(JSON, default=dict)
@@ -113,3 +114,20 @@ class AssessmentRunPerson(IdMixin, Base):
     run_id: Mapped[int] = fk("assessment_runs.id", ondelete="CASCADE", nullable=False)
     user_id: Mapped[int] = fk("users.id", ondelete="CASCADE", nullable=False)
     included: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true(), nullable=False)
+
+
+class Enrollment(IdMixin, TimestampMixin, Base):
+    """An employee enrolling with their employee code, until they send their profile. Holds hashes, never the code itself."""
+    __tablename__ = "enrollments"
+    email: Mapped[str] = mapped_column(String(255), index=True)
+    employee_code: Mapped[str] = mapped_column(String(64))
+    on_roster: Mapped[bool] = mapped_column(Boolean, default=False)
+    user_id: Mapped[int | None] = fk("users.id", ondelete="CASCADE")
+    record_id: Mapped[int | None] = fk("onboarding_records.id", ondelete="SET NULL")
+    ticket_hash: Mapped[str] = mapped_column(String(128), unique=True)
+    code_hash: Mapped[str | None] = mapped_column(String(128))
+    tries: Mapped[int] = mapped_column(Integer, default=0)
+    code_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

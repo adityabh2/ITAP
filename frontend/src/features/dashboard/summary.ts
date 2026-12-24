@@ -12,6 +12,7 @@ export type Summary = {
     upcoming: number; average: number | null; evaluated: number; attention: number };
   previous: { start: string; end: string; conducted: number; completed: number; average: number | null; evaluated: number };
   activity: Record<"scheduled" | "available" | "in_progress" | "completed" | "missed", number>;
+  distribution: { label: string; count: number }[]; pass_fail: { passed: number; failed: number };
   weekly: Period[]; monthly: Period[];
   departments: { department: string; average: number | null; evaluated: number; assigned: number; completed: number; completion: number | null }[];
   skills: SkillBand[];

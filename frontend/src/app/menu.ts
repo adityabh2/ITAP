@@ -100,6 +100,7 @@ export const ADMIN_MENU: MenuGroup[] = [
       { label: "Candidates", path: "/admin/recruitment/candidates", icon: Users, description: "Everyone who applied. Candidates are never counted as employees." },
       { label: "Resume Management", path: "/admin/recruitment/resumes", icon: FileStack, description: "Every uploaded resume: what was read from it, what still needs a person, and the job it is for." },
       { label: "Resume Analysis", path: "/admin/recruitment/resume-analysis", icon: ScanSearch, description: "What the resumes say together: skills, fit and gaps. Figures help you decide; they never decide." },
+      { label: "Candidate Skills", path: "/admin/recruitment/skills", icon: Target, description: "Each skill a job asks for, by candidate: what the resume says, what the examination shows and how people rated it." },
     ],
   },
   {
@@ -110,7 +111,7 @@ export const ADMIN_MENU: MenuGroup[] = [
   },
   {
     key: "r-evaluate", workspace: "recruitment", label: "Evaluation", icon: ListChecks, items: [
-      { label: "Shortlisting", path: "/admin/recruitment/shortlisting", icon: ListChecks, description: "Evaluated candidates side by side. You decide who goes on." },
+      { label: "Candidate Evaluation", path: "/admin/recruitment/evaluation", icon: ListChecks, description: "Evaluated candidates side by side. You decide who goes on." },
       { label: "Recruitment Pipeline", path: "/admin/recruitment/pipeline", icon: KanbanSquare, description: "Every application by stage." },
       { label: "Reports", path: "/admin/recruitment/reports", icon: BarChart3, description: "Hiring figures by job, ready to export." },
     ],
@@ -185,9 +186,12 @@ export function locate(path: string, groups: MenuGroup[]): Place | null {
 
 export const MY_GROUP: MenuGroup = { key: "me", label: "My own pages", icon: User, items: EMPLOYEE_MENU };
 
+/** What is left for somebody who runs TALVO and takes no examinations. */
+const ACCOUNT_GROUP: MenuGroup = { key: "me", label: "My account", icon: User, items: EMPLOYEE_MENU.filter((i) => ["/notifications", "/my/profile"].includes(i.path)) };
+
 /** Every section the person may use, in both workspaces, in the order shown. Employees have no headings. */
-export function menuFor(can: Can, manages: boolean): MenuGroup[] {
-  return manages ? [...adminMenu(can), MY_GROUP] : [{ ...MY_GROUP, label: "" }];
+export function menuFor(can: Can, manages: boolean, participates = true): MenuGroup[] {
+  return manages ? [...adminMenu(can), participates ? MY_GROUP : ACCOUNT_GROUP] : [{ ...MY_GROUP, label: "" }];
 }
 
 // ---------------------------------------------------------------- the two workspaces

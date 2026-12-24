@@ -1,7 +1,9 @@
 """Request bodies of the recruitment endpoints."""
-from datetime import datetime
+from datetime import date, datetime
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
+
+from ...schemas.common import Email
 
 
 class JobSkillIn(BaseModel):
@@ -98,5 +100,19 @@ class RecruitmentAssessmentIn(BaseModel):
 
 
 class CandidateLoginIn(BaseModel):
-    username: str = Field(min_length=1, max_length=40)
+    email: str = Field("", max_length=255)
+    username: str = Field("", max_length=40)  # a personal link carries this instead of the address
     password: str = Field(min_length=1, max_length=200)
+
+    @model_validator(mode="after")
+    def _one(self):
+        if not (self.email or self.username).strip():
+            raise ValueError("Enter your e-mail address")
+        return self
+
+
+class HireIn(BaseModel):
+    """A hired candidate becomes an onboarding record. HR gives the work e-mail and code there, or here."""
+    email: Email | None = None
+    employee_code: str | None = Field(None, max_length=64)
+    joining_date: date | None = None

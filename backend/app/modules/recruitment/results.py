@@ -175,8 +175,11 @@ def candidate_home(db: Session, cu: CurrentUser) -> dict:
             status = "Not open yet"
         else:
             status = "In progress" if st == "in_progress" else "Ready to start"
-        out.append({"job": job.title if job else None, "assessment": exam.name if exam else None,
-                    "instance_id": inst.id if inst else None, "status": status,
+        att = db.get(Attempt, prog[a.id]["attempt_id"]) if (prog.get(a.id) or {}).get("attempt_id") else None
+        out.append({"reference": f"TLV-{att.id:06d}" if att and status == "Completed" else None,
+                    "submitted_at": clock.aware(att.submitted_at).isoformat() if att and att.submitted_at else None,
+                    "job": job.title if job else None, "assessment": exam.name if exam else None,
+                    "instructions": exam.description if exam and not (exam.description or "").startswith("Recruitment assessment for") else None, "instance_id": inst.id if inst else None, "status": status,
                     "opens_at": inst.opens_at.isoformat() if inst else None, "closes_at": inst.closes_at.isoformat() if inst else None,
                     "duration_minutes": (version.settings or {}).get("duration_minutes") if version else None,
                     "mode": version.mode if version else None,

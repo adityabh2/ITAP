@@ -9,6 +9,7 @@ from fastapi import HTTPException
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
+from ...core import clock
 from ...core.permissions import ensure_can_view_user, scoped_user_ids
 from ...core.security import CurrentUser
 from ...models import (Department, DepartmentCompetency, DepartmentTopic, DesignationCompetency, EmployeeProfile, ExpertiseTopic,
@@ -46,6 +47,7 @@ def resolve(db: Session, names: list[str], actor_id: int | None, suggested: bool
             continue
         t = db.scalar(select(ExpertiseTopic).where(ExpertiseTopic.key == key))
         if t is None:
+            name = db.scalar(select(Skill.name).where(func.lower(Skill.name) == key).limit(1)) or name  # the catalogue's spelling
             t = ExpertiseTopic(name=name, key=key, suggested=suggested, created_by=actor_id)
             db.add(t)
             db.flush()
@@ -54,13 +56,13 @@ def resolve(db: Session, names: list[str], actor_id: int | None, suggested: bool
 
 
 def topics_of(db: Session, user_id: int) -> dict:
-    rows = db.execute(select(ExpertiseTopic, UserTopic.level).join(UserTopic, UserTopic.topic_id == ExpertiseTopic.id)
+    rows = db.execute(select(ExpertiseTopic, UserTopic.level, UserTopic.years, UserTopic.note).join(UserTopic, UserTopic.topic_id == ExpertiseTopic.id)
                       .where(UserTopic.user_id == user_id).order_by(ExpertiseTopic.key))
-    return {"topics": [{**_topic_out(t), "level": level} for t, level in rows]}
+    return {"topics": [{**_topic_out(t), "level": level, "years": years, "note": note} for t, level, years, note in rows]}
 
 
 def set_topics(db: Session, cu: CurrentUser, user_id: int, names: list[str],
-               levels: dict[str, int | None] | None = None) -> dict:
+               levels: dict[str, int | None] | None = None, details: dict | None = None, commit: bool = True) -> dict:
     """Replaces the person's list; a topic without an entry in `levels` keeps the level it had. Their own list needs no permission and no approval."""
     u = get_or_404(db, User, user_id, "Employee")
     if u.status == "deleted":
@@ -77,10 +79,15 @@ def set_topics(db: Session, cu: CurrentUser, user_id: int, names: list[str],
     for tid, t in want.items():
         if t.key in given:
             have[tid].level = given[t.key]
+    for k, d in (details or {}).items():
+        tid = next((i for i, t in want.items() if t.key == clean(k).casefold()), None)
+        if tid is not None:
+            have[tid].years, have[tid].note = d.years, clean(d.note or "") or None
     if user_id != cu.id and before != set(want):
         audit(db, cu.id, "employee.expertise_set", "user", user_id,
               new={"topics": sorted(t.name for t in want.values())})
-    db.commit()
+    if commit:
+        db.commit()
     return topics_of(db, user_id)
 
 
@@ -228,3 +235,49 @@ def people_with(db: Session, cu: CurrentUser, names: list[str]) -> list[dict]:
     for p in people.values():
         p["matched"].sort(key=str.casefold)
     return sorted(people.values(), key=lambda p: (-len(p["matched"]), p["full_name"].casefold()))
+
+
+# ------------------------------------------------------------------------------------- skills the catalogue does not have
+
+def not_in_catalogue(db: Session) -> list[dict]:
+    """Skills employees declared that the catalogue does not know and nobody has decided about, most used first."""
+    from ..onboarding.resumes import catalogue, suggest
+    names, people = catalogue(db), _counts(db)
+    known = {n for n, in db.execute(select(func.lower(Skill.name)))}  # switched-off skills too: they were decided about
+    rows = [t for t in db.scalars(select(ExpertiseTopic).where(ExpertiseTopic.reviewed_at.is_(None))) if t.key not in known and people.get(t.id)]
+    rows.sort(key=lambda t: (-people[t.id], t.key))
+    return [{**_topic_out(t, people[t.id]), "similar": suggest(t.name, names)} for t in rows[:200]]
+
+
+def to_catalogue(db: Session, cu: CurrentUser, topic_id: int, skill_id: int | None) -> dict:
+    """Add the topic as a catalogue skill, or say which existing skill it is: everyone who chose it then has that one."""
+    from ..onboarding.resumes import _new_skill
+    t = get_or_404(db, ExpertiseTopic, topic_id, "Skill")
+    if skill_id is None:
+        _new_skill(db, cu, t.name)
+        t.reviewed_at = clock.now()
+    else:
+        s = db.get(Skill, skill_id)
+        if s is None or not s.is_active:
+            raise HTTPException(422, "Choose an active skill from the catalogue")
+        real = resolve(db, [s.name], cu.id)[0]
+        if real.id != t.id:
+            has = set(db.scalars(select(UserTopic.user_id).where(UserTopic.topic_id == real.id)))
+            for ut in db.scalars(select(UserTopic).where(UserTopic.topic_id == t.id)):
+                if ut.user_id in has:
+                    db.delete(ut)
+                else:
+                    ut.topic_id = real.id
+        t.reviewed_at = clock.now()
+    audit(db, cu.id, "expertise.to_catalogue", "expertise_topic", t.id, new={"topic": t.name, "skill_id": skill_id})
+    db.commit()
+    return {"ok": True}
+
+
+def keep_out(db: Session, cu: CurrentUser, topic_id: int) -> dict:
+    """Not a skill for the catalogue. The people who wrote it keep it on their own list."""
+    t = get_or_404(db, ExpertiseTopic, topic_id, "Skill")
+    t.reviewed_at = clock.now()
+    audit(db, cu.id, "expertise.keep_out", "expertise_topic", t.id, new={"topic": t.name})
+    db.commit()
+    return {"ok": True}

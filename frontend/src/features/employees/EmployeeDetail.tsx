@@ -147,7 +147,7 @@ function EditDialog({ open, onOpenChange, emp }: { open: boolean; onOpenChange: 
   const init = () => ({
     full_name: emp.full_name ?? "", employee_code: emp.employee_code ?? "", department_id: emp.department_id ? String(emp.department_id) : "",
     designation_id: emp.designation_id ? String(emp.designation_id) : "", manager_id: emp.manager_id ? String(emp.manager_id) : "",
-    joining_date: emp.joining_date ?? "", phone: emp.phone ?? "",
+    joining_date: emp.joining_date ?? "", phone: emp.phone ?? "", participates: emp.participates == null ? "" : emp.participates ? "yes" : "no",
   });
   const [f, setF] = useState(init);
   const [base, setBase] = useState(init);
@@ -167,7 +167,7 @@ function EditDialog({ open, onOpenChange, emp }: { open: boolean; onOpenChange: 
     save.mutate({
       full_name: f.full_name.trim(), employee_code: f.employee_code.trim() || null,
       department_id: f.department_id ? Number(f.department_id) : null, designation_id: f.designation_id ? Number(f.designation_id) : null,
-      manager_id: f.manager_id ? Number(f.manager_id) : null, joining_date: f.joining_date || null, phone: f.phone.trim() || null,
+      manager_id: f.manager_id ? Number(f.manager_id) : null, joining_date: f.joining_date || null, phone: f.phone.trim() || null, participates: f.participates ? f.participates === "yes" : null,
     });
   };
   const num = (v: string) => (v ? Number(v) : null);
@@ -190,10 +190,12 @@ function EditDialog({ open, onOpenChange, emp }: { open: boolean; onOpenChange: 
           value={num(f.designation_id)} onChange={(v) => set({ designation_id: str(v) })} />
         <SearchField label="Manager" options={managerOpts} value={num(f.manager_id)} onChange={(v) => set({ manager_id: str(v) })} />
       </div>
-      <MoreOptions label="More details" open={!!(f.joining_date || f.phone) || undefined}>
+      <MoreOptions label="More details" open={!!(f.joining_date || f.phone || f.participates) || undefined}>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Field label="Joining date"><Input type="date" value={f.joining_date} onChange={(e) => set({ joining_date: e.target.value })} /></Field>
           <Field label="Phone"><Input value={f.phone} onChange={(e) => set({ phone: e.target.value })} /></Field>
+          <Field label="Takes examinations" className="sm:col-span-2" hint="People with an administrative role are left out of examinations for a department or for everyone, unless you say yes here. Naming somebody in an examination always works.">
+            <Select value={f.participates} onChange={(e) => set({ participates: e.target.value })}><option value="">Decided by their role</option><option value="yes">Yes</option><option value="no">No</option></Select></Field>
         </div>
       </MoreOptions>
     </Dialog>

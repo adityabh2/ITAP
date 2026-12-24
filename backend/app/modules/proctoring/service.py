@@ -157,6 +157,19 @@ def devices_off(db: Session, attempt: Attempt) -> list[str]:
     return off
 
 
+FULLSCREEN_GRACE = 10  # seconds between leaving and answers being refused
+
+
+def left_fullscreen(db: Session, attempt: Attempt) -> bool:
+    """Did the exam page leave fullscreen and not come back? Only for examinations that ask for it."""
+    sec = merged_settings(attempt.settings).get("security") or {}
+    if attempt.mode != "proctored" or not sec.get("require_fullscreen"):
+        return False
+    last = db.scalar(select(ProctoringEvent).where(ProctoringEvent.attempt_id == attempt.id, ProctoringEvent.event_type.in_(("fullscreen_exit", "fullscreen_enter")))
+                     .order_by(ProctoringEvent.id.desc()).limit(1))
+    return last is not None and last.event_type == "fullscreen_exit" and (clock.now() - clock.aware(last.at)).total_seconds() > FULLSCREEN_GRACE
+
+
 def record_proctoring_event(db: Session, attempt: Attempt, event_type: str, source: str = "browser",
                             confidence: float | None = None, explanation: str | None = None,
                             details: dict | None = None, duration_ms: int | None = None) -> dict:

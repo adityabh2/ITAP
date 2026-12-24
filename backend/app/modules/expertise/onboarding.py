@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from ...core.security import CurrentUser
 from ...models import Department, Designation, EmployeeProfile, UserTopic
 from . import service
-from .schemas import MAX_TOPICS, Levels
+from .schemas import MAX_TOPICS, Details, Levels
 
 EXEMPT_PERMISSION = "employees.manage"
 
@@ -22,6 +22,7 @@ class OnboardingIn(BaseModel):
     designation_id: int | None = None
     topics: list[str] = Field(default_factory=list, max_length=MAX_TOPICS)
     levels: Levels = Field(default_factory=dict, max_length=MAX_TOPICS)
+    details: Details = Field(default_factory=dict, max_length=MAX_TOPICS)
 
 
 def _options(db: Session) -> tuple[list[dict], list[dict]]:
@@ -39,6 +40,9 @@ def missing(db: Session, user_id: int, permissions) -> list[str]:
     from ...models import User
     person = db.get(User, user_id)
     if person is not None and person.status == "candidate":  # external candidates have no employee profile to fill
+        return []
+    from ...services.scheduler import participants
+    if not participants(db, {user_id}):  # runs TALVO and is not assessed: nothing to fill in
         return []
     prof = db.scalar(select(EmployeeProfile).where(EmployeeProfile.user_id == user_id))
     out = []
@@ -85,7 +89,7 @@ def complete(db: Session, cu: CurrentUser, body: OnboardingIn) -> dict:
     if "department" in need or "designation" in need:
         set_placement(db, cu.id, dept, desig, prof.manager_id if prof else None, cu.id, keep_manager=True)
     if names:
-        service.set_topics(db, cu, cu.id, names, body.levels)  # commits
+        service.set_topics(db, cu, cu.id, names, body.levels, body.details)  # commits
     else:
         db.commit()
     return state(db, cu)

@@ -11,7 +11,7 @@ type Cmd = { id: string; label: string; group: string; icon: LucideIcon; hint?: 
 
 /** Ctrl/⌘+K: jump to any screen or run a quick action. */
 export default function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
-  const { can, logout } = useAuth();
+  const { can, participates, logout } = useAuth();
   const { theme, toggle } = useTheme();
   const nav = useNavigate();
   const [q, setQ] = useState("");
@@ -31,7 +31,7 @@ export default function CommandPalette({ open, onOpenChange }: { open: boolean; 
   const all = useMemo<Cmd[]>(() => {
     const go = (to: string) => () => { nav(to); onOpenChange(false); };
     const out: Cmd[] = [];
-    const groups = menuFor(can, layoutKindFor(can) !== "employee");
+    const groups = menuFor(can, layoutKindFor(can) !== "employee", participates);
     const both = workspacesOf(groups).length > 1;
     for (const g of groups) {
       for (const item of g.items) {
@@ -45,13 +45,13 @@ export default function CommandPalette({ open, onOpenChange }: { open: boolean; 
     if (can("assessments.manage")) {
       // One standard way to create an examination; the advanced studio stays available as its own, clearly named action.
       out.unshift({ id: "advanced-studio", label: "Create with more options", group: "Actions", icon: Plus, run: go("/admin/assess/new"), keywords: "advanced studio fixed questions adaptive own module papers" });
-      out.unshift({ id: "new-assessment", label: "Create Internal Examination", group: "Actions", icon: Plus, run: go("/admin/assess/create"), keywords: "create new assessment exam test examination campaign" });
+      out.unshift({ id: "new-assessment", label: "Create Internal Examination", group: "Actions", icon: Plus, run: go("/admin/assess/quick"), keywords: "quick create new assessment exam test examination campaign" });
     }
     if (can("recruitment.manage")) out.unshift({ id: "new-recruitment", label: "Create Recruitment Assessment", group: "Actions", icon: Plus, run: go("/admin/recruitment/create"), keywords: "create candidate assessment test hiring" });
     out.push({ id: "theme", label: theme === "dark" ? "Switch to light theme" : "Switch to dark theme", group: "Actions", icon: theme === "dark" ? Sun : Moon, run: () => { toggle(); onOpenChange(false); }, keywords: "dark light mode" });
     out.push({ id: "logout", label: "Sign out", group: "Actions", icon: LogOut, run: () => { logout(); nav("/login"); onOpenChange(false); }, keywords: "logout exit" });
     return out;
-  }, [can, theme, toggle, logout, nav, onOpenChange]);
+  }, [can, participates, theme, toggle, logout, nav, onOpenChange]);
 
   const list = useMemo(() => {
     const words = q.toLowerCase().split(/\s+/).filter(Boolean);

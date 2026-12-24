@@ -130,7 +130,7 @@ def emp_out(db: Session, u: User, p: EmployeeProfile | None, lookups: dict | Non
     return {
         "id": u.id, "email": u.email, "full_name": u.full_name, "status": u.status,
         "email_verified": u.email_verified, "last_login_at": u.last_login_at.isoformat() if u.last_login_at else None,
-        "employee_code": p.employee_code if p else None,
+        "employee_code": p.employee_code if p else None, "participates": p.participates if p else None,
         "department_id": p.department_id if p else None, "department": lk["dept"].get(p.department_id) if p else None,
         "designation_id": p.designation_id if p else None, "designation": lk["desig"].get(p.designation_id) if p else None,
         "manager_id": p.manager_id if p else None, "manager": lk["users"].get(p.manager_id) if p else None,
@@ -325,20 +325,20 @@ def update_employee(db: Session, cu: CurrentUser, user_id: int, body: EmployeeUp
     _not_deleted(u)
     p = _profile(db, user_id)
     data = body.model_dump(exclude_unset=True)
-    old = {"full_name": u.full_name, "employee_code": p.employee_code, "joining_date": p.joining_date, "phone": p.phone}
+    old = {"full_name": u.full_name, "employee_code": p.employee_code, "joining_date": p.joining_date, "phone": p.phone, "participates": p.participates}
     if "employee_code" in data and data["employee_code"] and db.scalar(select(EmployeeProfile.id).where(
             EmployeeProfile.employee_code == data["employee_code"], EmployeeProfile.user_id != user_id)):
         raise HTTPException(409, "Employee ID already in use")
     if "full_name" in data:
         u.full_name = data["full_name"].strip()
-    for f in ("employee_code", "joining_date", "phone"):
+    for f in ("employee_code", "joining_date", "phone", "participates"):
         if f in data:
             setattr(p, f, data[f])
     if {"department_id", "designation_id", "manager_id"} & set(data):
         set_placement(db, user_id, data.get("department_id", p.department_id), data.get("designation_id", p.designation_id),
                       data.get("manager_id", p.manager_id), cu.id)
     audit(db, cu.id, "employee.update", "user", user_id, old,
-          {"full_name": u.full_name, "employee_code": p.employee_code, "joining_date": p.joining_date, "phone": p.phone})
+          {"full_name": u.full_name, "employee_code": p.employee_code, "joining_date": p.joining_date, "phone": p.phone, "participates": p.participates})
     db.commit()
     return emp_out(db, u, p)
 
@@ -614,11 +614,11 @@ def import_employees(db: Session, cu: CurrentUser, filename: str, raw: bytes, dr
 
 # ---------------------------------------------------------------- moving an employee (department / manager)
 
-def _eligible(targets: dict, dept: int | None, desig: int | None, uid: int) -> bool:
+def _eligible(targets: dict, dept: int | None, desig: int | None, uid: int, takes_part: bool = True) -> bool:
     """Mirror of services.scheduler.eligible_user_ids for one hypothetical placement."""
     D, G, U = (targets or {}).get("department_ids") or [], (targets or {}).get("designation_ids") or [], \
         (targets or {}).get("user_ids") or []
-    in_d, in_g, in_u = dept in D, desig in G, uid in U
+    in_d, in_g, in_u = takes_part and dept in D, takes_part and desig in G, uid in U
     return (in_d and in_g) or in_u if D and G else in_d or in_g or in_u
 
 
@@ -653,10 +653,12 @@ def move_preview(db: Session, cu: CurrentUser, user_id: int, body: MoveIn) -> di
     old_line = _names(db, manager_chain(db, user_id))
     new_line = _names(db, ([new_mgr] + manager_chain(db, new_mgr)) if new_mgr else [])
     heads = {d.id: d.head_user_id for d in db.scalars(select(Department))}
+    from ...services.scheduler import participants  # local: scheduler imports this package's helpers
+    part = bool(participants(db, {user_id}))
     assessments = []
     for a in db.scalars(select(Assessment).where(Assessment.status == "published")):
-        before = _eligible(a.targets, p.department_id, p.designation_id, user_id)
-        after = _eligible(a.targets, new_dept, new_desig, user_id)
+        before = _eligible(a.targets, p.department_id, p.designation_id, user_id, part)
+        after = _eligible(a.targets, new_dept, new_desig, user_id, part)
         if before != after:
             assessments.append({"id": a.id, "name": a.name, "effect": "joins" if after else "leaves"})
     open_assignments = db.scalar(select(func.count()).select_from(AssessmentAssignment).where(
@@ -779,21 +781,25 @@ def list_registrations(db: Session, cu: CurrentUser, status: str | None, q: str 
         stmt = stmt.where(RegistrationRequest.created_at >= s)
     if e := parse_day(end, end=True):
         stmt = stmt.where(RegistrationRequest.created_at < e)
+    from ..auth.enrollment import topics_for_review
     p = PageParams(page, page_size, cap=REGISTRATIONS_CAP)
     total = count(db, stmt) if p.paged else None
     depts = {d.id: d.name for d in db.scalars(select(Department))}
     stmt = stmt.order_by(*order_by(sort, REGISTRATION_SORTS, "-created", RegistrationRequest.id))
     found = list(db.execute(stmt.add_columns(_request_status()).offset(p.offset).limit(p.limit)))
     owners = _code_owners(db, {r.employee_code.lower() for r, _, _ in found if r.employee_code})
+    skills = topics_for_review(db, [u.id for _, u, _ in found])
     placed = {x.user_id: x for x in db.scalars(select(EmployeeProfile).where(EmployeeProfile.user_id.in_([u.id for _, u, _ in found] or [-1])))}
-    titles = {d.id: d.name for d in db.scalars(select(Designation).where(Designation.id.in_({x.designation_id for x in placed.values() if x.designation_id} or {-1})))}
+    titles = {d.id: d.name for d in db.scalars(select(Designation).where(Designation.id.in_(
+        {x.designation_id for x in placed.values()} | {r.requested_designation_id for r, _, _ in found} | {-1})))}
     out = []
     for req, u, state in found:
         prof, owner = placed.get(u.id), owners.get((req.employee_code or "").lower())
         out.append({**row(req), "full_name": u.full_name, "email": u.email, "user_status": u.status, "email_verified": u.email_verified, "stage": state,
                     "requested_department": depts.get(req.requested_department_id) or req.requested_department_name,
-                    "department_id": (prof and prof.department_id) or req.requested_department_id, "designation_id": prof.designation_id if prof else None,
-                    "designation": titles.get(prof.designation_id) if prof else None,
+                    "department_id": (prof and prof.department_id) or req.requested_department_id, "designation_id": (prof and prof.designation_id) or req.requested_designation_id,
+                    "designation": titles.get((prof and prof.designation_id) or req.requested_designation_id),
+                    "skills": skills.get(u.id, []),
                     # Compared with the records HR already keeps: the account was there before the request, or the code is somebody else's.
                     "known_employee": u.created_at < req.created_at - timedelta(seconds=5) and u.status in ("invited", "pending_activation"),
                     "code_belongs_to": owner[1] if owner and owner[0] != u.id else None})
@@ -812,6 +818,20 @@ def approve(db: Session, cu: CurrentUser, req_id: int, body: ApproveIn) -> dict:
             raise HTTPException(409, f"Employee code {code} belongs to {owner[1]}. Correct the code, or ask the person for theirs.")
         req.employee_code = code
         _profile(db, req.user_id).employee_code = code
+    wanted = req.requested_designation_name
+    if body.add_designation and wanted and not body.designation_id:
+        if not any(cu.has(p) for p in ("designations.manage", "departments.manage", "employees.manage")):
+            raise HTTPException(403, "Only HR can add a designation. Choose one from the list.")
+        d = db.scalar(select(Designation).where(func.lower(Designation.name) == wanted.lower()))
+        if d is None:
+            d = Designation(organization_id=cu.user.organization_id, name=wanted)
+            db.add(d)
+            db.flush()
+            audit(db, cu.id, "designation.create", "designation", d.id, new={"name": wanted, "from": "enrollment"})
+        d.is_active = True
+        body.designation_id = d.id
+    if wanted and not body.designation_id and not (_profile(db, req.user_id).designation_id or req.requested_designation_id):
+        raise HTTPException(409, f"Choose a designation, or add “{wanted}” to the list")
     # An administrator may approve someone who has not verified their e-mail (the message may never have arrived).
     req.decision_note = body.note
     approve_registration(db, req, cu.id, body.department_id, body.designation_id, body.manager_id)

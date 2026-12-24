@@ -4,18 +4,19 @@
  * released to the person are used, and nothing here is about anybody else.
  */
 import { useQuery } from "@tanstack/react-query";
-import { Award, Bell, BookOpen, CalendarClock, CheckCircle2, ClipboardCheck, GraduationCap, Info, ListTodo, PlayCircle, Sparkles, Target } from "lucide-react";
+import { Award, Bell, BookOpen, CalendarClock, CheckCircle2, Circle, ClipboardCheck, GraduationCap, Info, ListTodo, PlayCircle, Sparkles, Target } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { TrendArea } from "@/components/charts";
-import { ChartCard, KpiTile, SkillBars } from "@/components/dashboard";
+import { ChartCard, Hero3D, KpiTile, SkillBars } from "@/components/dashboard";
 import { SkillChips, useKnownSkills } from "@/features/skills/SkillSources";
-import { Badge, Button, Card, CardHeader, EmptyState, ErrorBox, PageHeader, SkeletonText } from "@/components/ui";
+import { Badge, Button, Card, CardHeader, EmptyState, ErrorBox, SkeletonText } from "@/components/ui";
 import { Countdown } from "@/components/shared/Countdown";
 import { useAuth } from "@/contexts/AuthContext";
 import { get } from "@/services/api-client";
 import { cn, fmtDate, fmtDateTime } from "@/utils";
-import { flagNoticeText, personalApi } from "./personal";
+import type { Topic } from "@/features/expertise/topics";
+import { flagNoticeText, personalApi, profileSteps } from "./personal";
 
 type Progress = { summary: { average: number | null; evaluated: number }; monthly: { start: string; label: string; average: number | null; count: number }[] };
 type Note = { id: number; title: string; body?: string | null; link?: string | null; at: string; read_at?: string | null };
@@ -41,6 +42,8 @@ export default function MyDashboard() {
   const progress = useQuery({ queryKey: ["my-progress"], queryFn: () => get<Progress>("/dashboard/me/progress") });
   const activity = useQuery({ queryKey: ["my-activity", 5], queryFn: () => personalApi.activity(1, 5) });
   const notes = useQuery({ queryKey: ["notifications", "home"], queryFn: () => get<{ unread: number; items: Note[] }>("/notifications?limit=5") });
+
+  const topics = useQuery({ queryKey: ["my-expertise"], queryFn: () => get<{ topics: Topic[] }>("/me/expertise") });
 
   const s = summary.data;
   const serverNow = assess.data?.server_now;
@@ -82,12 +85,23 @@ export default function MyDashboard() {
   const monthly = (progress.data?.monthly ?? []).filter((m) => m.average != null);
   const bars = [...(skills.data ?? [])].sort((a, b) => b.attempts - a.attempts).slice(0, 7);
   const known = useKnownSkills(!skills.isLoading && !bars.length);
+  const steps = profileSteps(me, topics.data?.topics ?? []), missing = steps.filter((x) => !x.done), next = missing.find((x) => x.to);
   const role = [me?.designation, me?.department].filter(Boolean).join(", ");
 
   return (
     <div className="space-y-5">
-      <PageHeader title={`${greeting()}, ${me?.user.full_name?.split(" ")[0] ?? ""}`}
-        description={loadingTodos ? role : `${role ? `${role}. ` : ""}${todos.length ? `${todos.length} thing${todos.length === 1 ? "" : "s"} to do.` : "You are all caught up."}`} />
+      <Hero3D title={`${greeting()}, ${me?.user.full_name?.split(" ")[0] ?? ""}`}
+        text={loadingTodos ? role : `${role ? `${role}. ` : ""}${todos.length ? `${todos.length} thing${todos.length === 1 ? "" : "s"} to do.` : "You are all caught up."}`}
+        ring={missing.length ? { value: Math.round(((steps.length - missing.length) / steps.length) * 100), label: "of your profile is done" } : { value: s?.average_percent, label: "average score" }}
+        facts={s ? [{ label: "examinations to take", value: s.pending_assessments, to: "/my/exams" }, { label: "completed", value: s.total_assessments, to: "/my/progress/results" }] : []}
+        actions={topics.isSuccess && next?.to ? <Button asChild><Link to={next.to}>{next.action}</Link></Button> : todos[0]?.urgent ? todos[0].action : undefined} />
+
+      {topics.isSuccess && missing.length > 0 && <Card className="flex flex-wrap items-center gap-x-8 gap-y-3 px-5 py-4">
+        <h2 className="text-sm font-semibold text-slate-900">Complete your profile</h2>
+        <ul className="flex flex-1 flex-wrap gap-x-6 gap-y-2 text-sm">{steps.map((x) => <li key={x.label} className="flex items-center gap-2">
+          {x.done ? <CheckCircle2 aria-label="Done" className="h-4 w-4 text-emerald-600" /> : <Circle aria-label="Missing" className="h-4 w-4 text-slate-400" />}
+          {x.done ? <span className="text-slate-500">{x.label}</span> : x.to ? <Link to={x.to} className="font-medium text-accent-700 hover:underline">{x.label}</Link> : <span className="text-slate-700">{x.label} (HR sets it)</span>}</li>)}</ul>
+      </Card>}
 
       {summary.error ? <ErrorBox error={summary.error} onRetry={() => summary.refetch()} /> : (
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">

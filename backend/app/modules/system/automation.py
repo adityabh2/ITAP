@@ -44,7 +44,7 @@ WHEN = {
     "expire_attempts": "Someone's time is up", "evaluate_submitted": "An attempt is waiting for its result", "build_campaigns": "An examination is made for many people",
     "generate_module_questions": "A module asks for questions", "process_materials": "Learning material is uploaded", "module_exam_supply": "A module examination is coming up",
     "sweep_device_grace": "A camera or microphone stops during a proctored examination", "sweep_heartbeats": "A proctored examination page goes silent", "learning_snapshots": "Once a month",
-    "task_and_review_reminders": "Once a day", "purge_evidence": "Evidence passes its retention date", "refresh_reviews": "A monthly review is open",
+    "task_and_review_reminders": "Once a day", "purge_evidence": "Evidence passes its retention date", "purge_enrollments": "An enrollment is left unfinished for a day", "refresh_reviews": "A monthly review is open",
 }
 LABELS = {
     "expire_attempts": "Expire attempts", "sweep_device_grace": "Apply device grace periods", "sweep_heartbeats": "Notice silent examination pages",
@@ -52,7 +52,7 @@ LABELS = {
     "publish_instances": "Publish assessments", "close_instances": "Close sessions", "send_emails": "Send e-mails",
     "generate_module_questions": "Generate module questions", "run_schedules": "Generate scheduled sessions",
     "module_exam_supply": "Module exam question supply",
-    "task_and_review_reminders": "Task and review reminders", "purge_evidence": "Purge expired evidence",
+    "task_and_review_reminders": "Task and review reminders", "purge_evidence": "Purge expired evidence", "purge_enrollments": "Forget unfinished enrollments",
     "read_resumes": "Read resumes", "create_accounts": "Create approved accounts", "process_materials": "Read learning material",
     "prepare_assessments": "Prepare assessments", "exam_notices": "Send examination notices", "learning_snapshots": "Monthly learning snapshots",
     "refresh_reviews": "Refresh monthly reviews", "build_campaigns": "Build large examinations",

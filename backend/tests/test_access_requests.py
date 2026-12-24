@@ -1,18 +1,18 @@
-"""An employee asks for access with their code and work e-mail. The request always reaches the people who approve, the
+"""An employee who is not on HR's records asks for access. The request always reaches the people who approve, the
 account is made ready only by their approval, and the sign-in details go to the person by e-mail."""
 import pytest
 from sqlalchemy import func, select
 
 from app.core.crypto import decrypt_str
-from app.models import AuditLog, EmailNotificationJob, EmailProviderSettings, EmployeeProfile, Notification, RegistrationRequest, User
+from app.models import AuditLog, EmailNotificationJob, EmployeeProfile, Notification, RegistrationRequest, User
+
+from .enrolling import enroll, mail_on
 
 ASK = {"full_name": "Nora New", "email": "nora@test.local", "employee_code": "EMP-7"}
 
 
-def _ask(client, expect=201, **kw):
-    r = client.post("/api/auth/access-request", json={**ASK, **kw})
-    assert r.status_code == expect, r.text
-    return r.json()
+def _ask(client, db, email=ASK["email"], employee_code=ASK["employee_code"], **kw):
+    return enroll(client, db, email, employee_code, exception=True, **{"full_name": ASK["full_name"], **kw})
 
 
 @pytest.fixture()
@@ -25,7 +25,7 @@ def _list(f, hr, status="open"):
 
 
 def test_a_request_reaches_hr_and_approval_sends_a_temporary_password(f, client, db, hr):
-    assert _ask(client) == {"status": "pending_approval"}
+    assert _ask(client, db) == {"status": "pending"}
     row = _list(f, hr)[0]
     assert (row["full_name"], row["employee_code"], row["stage"], row["known_employee"], row["code_belongs_to"]) == ("Nora New", "EMP-7", "pending", False, None)
     assert db.scalar(select(Notification.link).where(Notification.user_id == hr.id)) == "/admin/onboarding?view=requests"
@@ -46,13 +46,13 @@ def test_a_request_reaches_hr_and_approval_sends_a_temporary_password(f, client,
 
 
 def test_asking_twice_makes_one_request_and_one_account(f, client, db, hr):
-    _ask(client)
-    _ask(client, email="NORA@test.local")
+    _ask(client, db)
+    _ask(client, db, email="NORA@test.local")
     assert db.scalar(select(func.count()).select_from(RegistrationRequest)) == 1
     assert db.scalar(select(func.count()).select_from(User).where(User.email == ASK["email"])) == 1
     f.api("POST", f"/registrations/{_list(f, hr)[0]['id']}/approve", hr, 200, json={})
     assert f.api("POST", f"/registrations/{_list(f, hr, 'approved')[0]['id']}/approve", hr, 409, json={}).json()
-    _ask(client, 409)
+    assert client.post("/api/auth/enroll/start", json={"employee_code": "EMP-7", "email": ASK["email"]}).status_code == 409
 
 
 def test_somebody_hr_already_added_is_recognised_not_duplicated(f, admin, client, db, hr):
@@ -60,7 +60,7 @@ def test_somebody_hr_already_added_is_recognised_not_duplicated(f, admin, client
     u = db.get(User, made["id"])
     u.created_at = u.created_at.replace(year=u.created_at.year - 1)
     db.commit()
-    _ask(client)
+    _ask(client, db)
     row = _list(f, hr)[0]
     assert row["user_id"] == made["id"] and row["known_employee"] is True and row["code_belongs_to"] is None
     f.api("POST", f"/registrations/{row['id']}/approve", hr, 200, json={})
@@ -69,7 +69,7 @@ def test_somebody_hr_already_added_is_recognised_not_duplicated(f, admin, client
 
 def test_a_code_that_belongs_to_somebody_else_is_shown_to_hr_only_and_must_be_corrected(f, admin, client, db, hr):
     f.api("POST", "/employees", admin, 201, json={"full_name": "Omar Old", "email": "omar@test.local", "employee_code": "emp-7"})
-    assert _ask(client) == {"status": "pending_approval"}  # the sender learns nothing
+    assert _ask(client, db) == {"status": "pending"}  # the sender learns nothing
     row = _list(f, hr)[0]
     assert row["code_belongs_to"] == "Omar Old"
     assert "Omar Old" in f.api("POST", f"/registrations/{row['id']}/approve", hr, 409, json={}).json()["detail"]
@@ -78,13 +78,13 @@ def test_a_code_that_belongs_to_somebody_else_is_shown_to_hr_only_and_must_be_co
 
 
 def test_review_question_answer_and_rejection(f, client, db, hr):
-    _ask(client)
+    _ask(client, db)
     rid = _list(f, hr)[0]["id"]
     f.api("POST", f"/registrations/{rid}/review", hr, 200)
     assert _list(f, hr, "under_review")
     f.api("POST", f"/registrations/{rid}/ask", hr, 200, json={"note": "Which office do you work in?"})
     assert db.scalar(select(func.count()).select_from(EmailNotificationJob).where(EmailNotificationJob.template_code == "access_more_info")) == 1
-    _ask(client, full_name="Nora New, Pune")
+    _ask(client, db, full_name="Nora New, Pune")
     row = _list(f, hr, "pending")[0]
     assert row["id"] == rid and row["full_name"] == "Nora New, Pune"
     f.api("POST", f"/registrations/{rid}/reject", hr, 200, json={"note": "Not an employee"})
@@ -96,8 +96,8 @@ def test_a_department_head_decides_only_requests_for_their_department(f, admin, 
     head = f.user("head@test.local", "Dev Head", roles=("department_head",))
     mine = f.api("POST", "/departments", admin, 201, json={"name": "Mine", "head_user_id": head.id}).json()["id"]
     other = f.api("POST", "/departments", admin, 201, json={"name": "Other"}).json()["id"]
-    _ask(client, department_id=other)
-    _ask(client, email="mia@test.local", employee_code=None, department_id=mine)
+    _ask(client, db, department_id=other)
+    _ask(client, db, email="mia@test.local", employee_code="EMP-8", department_id=mine)
     assert [r["email"] for r in _list(f, head)] == ["mia@test.local"]
     foreign = next(r["id"] for r in _list(f, hr) if r["email"] == ASK["email"])
     f.api("POST", f"/registrations/{foreign}/approve", head, 404, json={})
@@ -106,12 +106,12 @@ def test_a_department_head_decides_only_requests_for_their_department(f, admin, 
 
 def test_switched_off_means_no_requests(f, admin, client):
     f.api("PUT", "/organization/settings", admin, 200, json={"allow_self_registration": False})
-    _ask(client, 403)
+    assert client.post("/api/auth/enroll/start", json={"employee_code": "EMP-7", "email": ASK["email"]}).status_code == 403
 
 
 def test_without_mail_the_approver_gets_the_password_once_to_pass_on(f, client, db, hr):
     """Nothing is sent when no mail server is set up: the approver must hear that, not "on their way"."""
-    _ask(client)
+    _ask(client, db)
     out = f.api("POST", f"/registrations/{_list(f, hr)[0]['id']}/approve", hr, 200, json={}).json()
     assert out["emailed"] is False
     assert client.post("/api/auth/login", json={"email": ASK["email"], "password": out["temp_password"]}).status_code == 200
@@ -119,8 +119,7 @@ def test_without_mail_the_approver_gets_the_password_once_to_pass_on(f, client, 
 
 
 def test_with_mail_the_approver_never_sees_the_password(f, client, db, hr):
-    db.add(EmailProviderSettings(host="smtp.test.local", port=587, sender_email="no@test.local", is_enabled=True))
-    db.commit()
-    _ask(client)
+    mail_on(db)
+    _ask(client, db)
     out = f.api("POST", f"/registrations/{_list(f, hr)[0]['id']}/approve", hr, 200, json={}).json()
     assert out == {"ok": True, "emailed": True, "temp_password": None}

@@ -71,8 +71,6 @@ def test_unknown_email_still_runs_bcrypt(f, client, monkeypatch):
 def test_password_byte_limit(f, client, db):
     from app.core.security import hash_password, verify_password
     long_pw = "Aa1" + "é" * 35  # 73 bytes in UTF-8, only 38 characters
-    r = client.post("/api/auth/register", json={"full_name": "X", "email": "x@test.local", "password": long_pw})
-    assert r.status_code in (403, 422)  # self-registration may be off; when on, the length is refused
     from app.core.security import validate_password_strength
     with pytest.raises(Exception) as e:
         validate_password_strength(long_pw)

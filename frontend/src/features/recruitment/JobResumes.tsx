@@ -12,7 +12,7 @@ import { cn } from "@/utils";
 import { ResumeUpload } from "@/features/onboarding/ResumeUpload";
 import { SkillReview, type SkillChange } from "@/features/onboarding/SkillReview";
 import type { ResumeData } from "@/features/onboarding/model";
-import { RECRUITMENT_KEYS, STAGE_LABELS, type JobResume, type Wanted } from "./model";
+import { RECRUITMENT_KEYS, resumeStep, STAGE_LABELS, type JobResume, type Wanted } from "./model";
 
 type Listing = { job: string; job_experience: string | null; resumes: JobResume[]; reading: number };
 
@@ -34,7 +34,7 @@ export function ResumeDialog({ id, manage, onClose }: { id: number; manage: bool
     refetchInterval: (s) => (["queued", "processing"].includes(s.state.data?.status ?? "") ? 3000 : false) });
   const r = q.data;
   const [d, setD] = useState<{ full_name: string; email: string; phone: string } | null>(null);
-  const v = d ?? { full_name: r?.name ?? "", email: r?.email ?? "", phone: r?.phone ?? "" };
+  const v = d ?? { full_name: r?.name ?? "", email: r?.email ?? (r?.email_status === "several" ? r.emails[0] : "") ?? "", phone: r?.phone ?? "" };
   const act = useAction(({ run }: { run: () => Promise<unknown> }) => run(), { invalidate: RECRUITMENT_KEYS });
   const base = `/recruitment/resumes/${id}`;
   return (
@@ -46,15 +46,17 @@ export function ResumeDialog({ id, manage, onClose }: { id: number; manage: bool
       {q.isLoading ? <Loading /> : q.error || !r ? <ErrorBox error={q.error} onRetry={() => q.refetch()} /> : (
         <div className="space-y-5">
           {r.error && <p role="alert" className="rounded-control border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-sm text-amber-800">{r.error}</p>}
-          {r.needs_details && manage && (
+          {manage && r.editable && !["queued", "processing"].includes(r.status) && (
             <div className="rounded-control border border-slate-200 p-4">
-              <p className="mb-3 text-sm text-slate-700">Fill in the name and e-mail to add this person to the job.</p>
+              <p className="mb-3 text-sm text-slate-700">{r.candidate_id ? "You can correct these until the candidate is invited." : r.email_status === "several" ? "The resume shows several e-mail addresses. Choose the candidate's own." : r.email_status === "missing" ? "No e-mail address was found. Ask the candidate for it; nobody can be invited without one." : r.known_candidate ? `${r.known_candidate} is already a candidate with this address. Confirming adds this job to the same person.` : "Check what was read, then confirm. That adds them as a candidate."}</p>
+              {r.emails.length > 1 && <div role="radiogroup" aria-label="Candidate's e-mail" className="mb-3 flex flex-wrap gap-2">{r.emails.map((m, i) => (
+                <button key={m} type="button" role="radio" aria-checked={v.email === m} onClick={() => setD({ ...v, email: m })} className={cn("rounded-full border px-3 py-1.5 text-sm transition-colors", v.email === m ? "border-accent-600 bg-accent-50 font-medium text-accent-800" : "border-slate-200 text-slate-700 hover:border-slate-300")}>{m}{i === 0 && <span className="font-normal text-slate-500"> · likely</span>}</button>))}</div>}
               <div className="grid gap-3 sm:grid-cols-3">
                 <Field label="Full name"><Input value={v.full_name} onChange={(e) => setD({ ...v, full_name: e.target.value })} /></Field>
                 <Field label="E-mail"><Input type="email" value={v.email} onChange={(e) => setD({ ...v, email: e.target.value })} /></Field>
                 <Field label="Phone"><Input value={v.phone} onChange={(e) => setD({ ...v, phone: e.target.value })} /></Field>
               </div>
-              <div className="mt-3 flex justify-end"><Button size="sm" loading={act.isPending} disabled={!v.full_name.trim() || !v.email.includes("@")} onClick={() => act.mutate({ run: () => put(`${base}/details`, { full_name: v.full_name.trim(), email: v.email.trim(), phone: v.phone.trim() || null }) })}>Add candidate</Button></div>
+              <div className="mt-3 flex justify-end"><Button size="sm" loading={act.isPending} disabled={!v.full_name.trim() || !v.email.includes("@") || (!!r.candidate_id && !d)} onClick={() => act.mutate({ run: () => put(`${base}/details`, { full_name: v.full_name.trim(), email: v.email.trim(), phone: v.phone.trim() || null }) })}>{r.candidate_id ? "Save corrections" : "Confirm candidate"}</Button></div>
             </div>
           )}
           <KeyValue items={[["Experience", r.experience_years != null ? `${r.experience_years} years` : "Not stated"], ["Phone", r.phone]]} />
@@ -64,6 +66,15 @@ export function ResumeDialog({ id, manage, onClose }: { id: number; manage: bool
       )}
     </Dialog>
   );
+}
+
+type Confirmed = { added: number; results: { id: number; filename: string; result: string; message: string | null }[] };
+/** Adds the people behind these resumes in one go. Only those with a name and exactly one address are ever offered. */
+export function ConfirmReady({ ids, onDone }: { ids: number[]; onDone?: () => void }) {
+  const go = useAction(() => post<Confirmed>("/recruitment/resumes/confirm", { ids }), { invalidate: RECRUITMENT_KEYS, onSuccess: onDone,
+    success: (r: Confirmed) => { const left = r.results.filter((x) => !["added", "already"].includes(x.result)); return `${r.added} ${r.added === 1 ? "candidate" : "candidates"} added${left.length ? `. ${left.length} not added: ${left[0].message}` : ""}`; } });
+  if (!ids.length) return null;
+  return <Button size="sm" loading={go.isPending} onClick={() => go.mutate(undefined)}><Check className="h-3.5 w-3.5" /> Confirm {ids.length} {ids.length === 1 ? "candidate" : "candidates"}</Button>;
 }
 
 export function JobResumes({ jobId, manage, active }: { jobId: number; manage: boolean; active: boolean }) {
@@ -76,9 +87,9 @@ export function JobResumes({ jobId, manage, active }: { jobId: number; manage: b
   const add = manage && active && <Button size="sm" variant="secondary" onClick={() => setUpload(true)}><FileUp className="h-3.5 w-3.5" /> Upload resumes</Button>;
   return (
     <Card className="mb-4">
-      <CardHeader title="Resumes" description="Best match with this job's skills first. A match helps you read in order; it decides nothing." actions={rows.length > 0 && add} />
+      <CardHeader title="Resumes" description="Best match with this job's skills first. A match helps you read in order; it decides nothing." actions={rows.length > 0 && <span className="flex flex-wrap gap-2">{manage && active && <ConfirmReady ids={rows.filter((r) => resumeStep(r).can === "confirm").map((r) => r.id)} />}{add}</span>} />
       {q.isLoading ? <Loading /> : q.error ? <div className="p-4"><ErrorBox error={q.error} onRetry={() => q.refetch()} /></div> : !rows.length ? (
-        <EmptyState title="No resumes yet" description="Upload many at once. Each becomes a candidate of this job, compared with the skills it asks for." action={add} />
+        <EmptyState title="No resumes yet" description="Upload many at once. TALVO reads the name, e-mail and skills of each; you confirm who becomes a candidate." action={add} />
       ) : (
         <>
           {!!q.data?.reading && <p role="status" className="animate-pulse border-b border-slate-100 px-5 py-2 text-xs text-slate-600">Reading {q.data.reading} {q.data.reading === 1 ? "resume" : "resumes"}</p>}
@@ -89,7 +100,7 @@ export function JobResumes({ jobId, manage, active }: { jobId: number; manage: b
                   <span className="block truncate text-xs text-slate-500">{[r.email, r.experience_years != null ? `${r.experience_years} years` : null].filter(Boolean).join(" · ") || "No e-mail found"}</span></span>
                 <span className="w-44">{r.match?.percent != null ? <><span className="mb-1 flex justify-between text-xs"><span className="text-slate-500">{r.match.required.filter((s) => s.found).length} of {r.match.required.length} required</span><b className="tabular-nums text-slate-900">{r.match.percent}%</b></span><ProgressBar value={r.match.percent} /></>
                   : <span className="text-xs text-slate-500">{["queued", "processing"].includes(r.status) ? "Reading" : "No match worked out"}</span>}</span>
-                <span className="w-36 text-right">{r.needs_details ? <Badge tone="amber">{r.status === "failed" ? "Not readable" : "Needs details"}</Badge> : r.stage ? <Badge tone="slate">{STAGE_LABELS[r.stage] ?? r.stage}</Badge> : null}</span>
+                <span className="w-36 text-right">{r.stage ? <Badge tone="slate">{STAGE_LABELS[r.stage] ?? r.stage}</Badge> : <Badge tone={resumeStep(r).tone}>{resumeStep(r).label}</Badge>}</span>
               </button></li>
             ))}
           </ul>

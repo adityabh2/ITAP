@@ -3,7 +3,8 @@ import { useId } from "react";
 import { Link } from "react-router-dom";
 import { AlertTriangle, Activity, ClipboardCheck, Eye, MicOff, PauseCircle, Users, VideoOff, WifiOff } from "lucide-react";
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { Card, CountUp, EmptyState, ErrorBox, Loading, PageHeader, StatCard, StatGrid, Table, TBody, Td, Th, THead } from "@/components/ui";
+import { Hero3D } from "@/components/dashboard";
+import { Card, CountUp, EmptyState, ErrorBox, Loading, StatCard, StatGrid, Table, TBody, Td, Th, THead } from "@/components/ui";
 import { BarList, tooltipStyle } from "@/components/charts";
 import { useListParams } from "@/hooks/useListParams";
 import { cn, fmtDate, fmtDateTime } from "@/utils";
@@ -22,8 +23,11 @@ export default function SecurityDashboard() {
   const d = q.data;
   return (
     <div>
-      <PageHeader title="Proctoring" description="Examinations being taken now, what needs a decision, and what happened in the period you choose." />
-      <SignalsNote className="mb-4" />
+      <Hero3D inPage title={!d ? "" : d.kpis.active_attempts ? `${d.kpis.active_attempts} ${d.kpis.active_attempts === 1 ? "person is" : "people are"} taking an examination` : "Nobody is taking an examination now"}
+        text={!d ? undefined : d.kpis.open_incidents ? `${d.kpis.open_incidents} ${d.kpis.open_incidents === 1 ? "incident needs" : "incidents need"} a decision.` : "No incident is waiting for a decision."}
+        ring={{ value: d && d.kpis.resolved + d.kpis.open_incidents ? Math.round((d.kpis.resolved / (d.kpis.resolved + d.kpis.open_incidents)) * 100) : null, label: "incidents resolved" }}
+        facts={d ? [{ label: "taking one now", value: d.kpis.active_attempts, to: "/admin/security/live" }, { label: "paused now", value: d.kpis.paused_now, to: "/admin/security/live" }] : []} />
+      <SignalsNote className="my-4" />
       <Card className="mb-4"><FilterBar lp={lp} show={["dates", "department"]} defaults={def} /></Card>
       {q.isLoading ? <Loading /> : q.error ? <ErrorBox error={q.error} onRetry={() => q.refetch()} /> : !d ? null : (
         <div className={cn("space-y-4 transition-opacity", q.isPlaceholderData && "opacity-60")}>

@@ -1,4 +1,4 @@
-"""Sign-in, self-registration, e-mail verification, activation / password-reset links and password changes.
+"""Sign-in, e-mail verification, activation / password-reset links and password changes.
 
 Transactions: endpoint functions commit. Helpers used by other features (approve_registration, issue_link) only
 add to the caller's transaction.
@@ -15,12 +15,13 @@ from ...core.permissions import PERMISSIONS
 from ...core.rate_limit import clear_account, record_login_failure
 from ...core.security import (CurrentUser, create_access_token, hash_password, hash_token, load_roles_permissions,
                               new_token, validate_password_strength, verify_password)
-from ...models import (Department, Designation, EmployeeInvitation, EmployeeProfile, Organization,
+from ...models import (Department, Designation, EmployeeInvitation, EmployeeProfile, OnboardingRecord, Organization,
                        OrganizationSettings, Permission, RegistrationRequest, Role, RolePermission, User, UserRole)
 from ...services.audit import audit
+from ...services.scheduler import takes_part
 from ...utils import row
-from ..notifications.service import can_send_email, frontend_link, notify, queue_email
-from .schemas import AccessRequestIn, ActivateIn, ChangePasswordIn, LoginIn, RegisterIn
+from ..notifications.service import frontend_link, notify, queue_email
+from .schemas import ActivateIn, ChangePasswordIn, LoginIn
 
 STATUS_MESSAGES = {"pending_verification": "Please verify your e-mail address first",
                    "pending_approval": "Your registration is awaiting approval",
@@ -52,7 +53,9 @@ def me_payload(db: Session, user: User) -> dict:
         "permissions": sorted(perms),
         "organization": {"name": org.name, "timezone": org.timezone} if org else None,
         # The client signs out after this much inactivity too (server: core.security.enforce_idle; 0 = off).
-        "session": {"idle_minutes": settings.idle_minutes},
+        "session": {"idle_minutes": 0 if user.status == "candidate" else settings.idle_minutes},
+        # False for people who only run TALVO: they get no employee pages of their own.
+        "participates": user.status != "candidate" and takes_part(db, user.id),
         # An employee without a department, designation or topics completes them first (expertise/onboarding.py).
         "onboarding_required": bool(_onboarding_missing(db, user.id, perms)),
     }
@@ -99,56 +102,8 @@ def registration_options(db: Session) -> dict:
     return {
         "allow_self_registration": bool(s and s.allow_self_registration),
         "require_registration_code": bool(s and s.require_registration_code),
-        "require_employee_id": bool(s and s.require_employee_id),
-        "departments": [{"id": d.id, "name": d.name} for d in depts],
+                "departments": [{"id": d.id, "name": d.name} for d in depts],
     }
-
-
-def register(db: Session, body: RegisterIn, ip: str | None) -> dict:
-    s = db.scalar(select(OrganizationSettings))
-    if not s or not s.allow_self_registration:
-        raise HTTPException(403, "Self-registration is disabled. Ask your administrator for an invitation.")
-    if s.require_registration_code and (body.registration_code or "").strip() != (s.registration_code or ""):
-        raise HTTPException(403, "Invalid organization registration code")
-    if s.require_employee_id and not (body.employee_code or "").strip():
-        raise HTTPException(422, "Employee ID is required")
-    if not body.full_name.strip():
-        raise HTTPException(422, "Full name is required")
-    validate_password_strength(body.password)
-    if db.scalar(select(User.id).where(func.lower(User.email) == body.email.lower())):
-        raise HTTPException(409, "An account with this e-mail already exists")
-    if body.employee_code and db.scalar(select(EmployeeProfile.id).where(EmployeeProfile.employee_code == body.employee_code)):
-        raise HTTPException(409, "This employee ID is already registered")
-    if body.department_id and not db.scalar(select(Department.id).where(Department.id == body.department_id,
-                                                                          Department.is_active.is_(True))):
-        raise HTTPException(422, "Unknown department")
-    org = db.scalar(select(Organization))
-    # Verifying by e-mail only makes sense when e-mail can be sent. Without mail delivery the verification link would
-    # never arrive and the person could never sign in, so the registration goes to an administrator for approval.
-    verify = bool(s.require_email_verification) and can_send_email(db)
-    user = User(organization_id=org.id, email=body.email.lower(), full_name=body.full_name.strip(),
-                password_hash=hash_password(body.password),
-                status="pending_verification" if verify else "pending_approval")
-    db.add(user)
-    db.flush()
-    # The department is only a request; an approver confirms it. Employees can never create departments.
-    db.add(EmployeeProfile(user_id=user.id, employee_code=body.employee_code or None))
-    db.add(RegistrationRequest(user_id=user.id, requested_department_id=body.department_id,
-                               requested_department_name=(body.requested_department_name or None),
-                               employee_code=body.employee_code))
-    emp_role = db.scalar(select(Role).where(Role.code == "employee"))
-    db.add(UserRole(user_id=user.id, role_id=emp_role.id))
-    if verify:
-        raw, h = new_token()
-        db.add(EmployeeInvitation(user_id=user.id, token_hash=h, purpose="verify_email",
-                                  expires_at=clock.now() + timedelta(hours=48)))
-        queue_email(db, "verify_email", user, {"link": frontend_link(f"/verify-email?token={raw}")},
-                    dedupe_key=f"email:verify:{user.id}:{h[:12]}")
-    else:
-        after_verified(db, user, s, verified=False)
-    audit(db, None, "auth.register", "user", user.id, new={"email": user.email, "status": user.status}, ip=ip)
-    db.commit()
-    return {"status": user.status}
 
 
 def _tell_approvers(db: Session, user: User, req: RegistrationRequest) -> None:
@@ -157,56 +112,8 @@ def _tell_approvers(db: Session, user: User, req: RegistrationRequest) -> None:
                                .where(Permission.code == "registrations.approve")))
     approvers |= set(db.scalars(select(UserRole.user_id).join(Role, Role.id == UserRole.role_id).where(Role.code == "super_admin")))
     for uid in approvers:
-        notify(db, uid, "account", f"Access request waiting for approval: {user.full_name}",
+        notify(db, uid, "account", f"Enrollment waiting for approval: {user.full_name}",
                link="/admin/onboarding?view=requests", dedupe_key=f"regreq:{req.id}:{uid}")
-
-
-def request_access(db: Session, body: AccessRequestIn, ip: str | None) -> dict:
-    """Save an employee's request for access and put it in front of HR. Somebody HR already added is recognised by
-    their e-mail, so the request belongs to that account and no second one is made. An employee code that is on file
-    for somebody else is not revealed to the sender; the person who approves sees it. Asking twice changes nothing."""
-    s = db.scalar(select(OrganizationSettings))
-    if not s or not s.allow_self_registration:
-        raise HTTPException(403, "Access requests are switched off. Ask your HR team for an invitation.")
-    if s.require_registration_code and (body.registration_code or "").strip() != (s.registration_code or ""):
-        raise HTTPException(403, "The organisation code is not correct")
-    code, name = (body.employee_code or "").strip() or None, body.full_name.strip()
-    if s.require_employee_id and not code:
-        raise HTTPException(422, "Enter your employee code")
-    if not name:
-        raise HTTPException(422, "Enter your full name")
-    if body.department_id and not db.scalar(select(Department.id).where(Department.id == body.department_id, Department.is_active.is_(True))):
-        raise HTTPException(422, "Unknown department")
-    user = db.scalar(select(User).where(func.lower(User.email) == body.email.lower()))
-    req = db.scalar(select(RegistrationRequest).where(RegistrationRequest.user_id == user.id).order_by(
-        RegistrationRequest.id.desc()).limit(1)) if user else None
-    if req is not None and req.status in RegistrationRequest.OPEN:
-        if req.status == "more_info":  # the answer to HR's question: back to the front of the list
-            req.status, req.employee_code = "pending", code or req.employee_code
-            req.requested_department_id = body.department_id or req.requested_department_id
-            user.full_name = name
-            _tell_approvers(db, user, req)
-            audit(db, None, "auth.access_request.updated", "user", user.id, new={"employee_code": req.employee_code}, ip=ip)
-            db.commit()
-        return {"status": "pending_approval"}
-    if user is not None and user.status not in ("invited", "pending_activation"):
-        raise HTTPException(409, "An account with this e-mail already exists. Sign in, or use Forgot password.")
-    if user is None:
-        org = db.scalar(select(Organization))
-        user = User(organization_id=org.id, email=body.email.lower(), full_name=name, password_hash=None, status="pending_approval")
-        db.add(user)
-        db.flush()
-        free = code and not db.scalar(select(EmployeeProfile.id).where(func.lower(EmployeeProfile.employee_code) == code.lower()))
-        db.add(EmployeeProfile(user_id=user.id, employee_code=code if free else None))
-        db.add(UserRole(user_id=user.id, role_id=db.scalar(select(Role.id).where(Role.code == "employee"))))
-    req = RegistrationRequest(user_id=user.id, requested_department_id=body.department_id, employee_code=code)
-    db.add(req)
-    db.flush()
-    queue_email(db, "registration_received", user, {}, dedupe_key=f"email:regrecv:{user.id}:{req.id}")
-    _tell_approvers(db, user, req)
-    audit(db, None, "auth.access_request", "user", user.id, new={"email": user.email, "employee_code": code}, ip=ip)
-    db.commit()
-    return {"status": "pending_approval"}
 
 
 def after_verified(db: Session, user: User, s: OrganizationSettings, verified: bool = True) -> None:
@@ -236,11 +143,13 @@ def approve_registration(db: Session, req: RegistrationRequest, actor_id: int | 
     prof = db.scalar(select(EmployeeProfile).where(EmployeeProfile.user_id == user.id))
     # What HR recorded before the request stays unless the approver chooses something else.
     set_placement(db, user.id, department_id or (prof and prof.department_id) or req.requested_department_id,
-                  designation_id or (prof and prof.designation_id), manager_id or (prof and prof.manager_id), actor_id)
+                  designation_id or (prof and prof.designation_id) or req.requested_designation_id, manager_id or (prof and prof.manager_id), actor_id)
     if user.password_hash:
         queue_email(db, "account_approved", user, {"link": frontend_link("/login")}, dedupe_key=f"email:approved:{user.id}")
     else:  # asked for access without choosing a password: a temporary one is sent, replaced at the first sign-in
         apply_temp_password(db, user, new_password())
+    for r in db.scalars(select(OnboardingRecord).where(OnboardingRecord.user_id == user.id, OnboardingRecord.status != "account_created")):
+        r.status, r.error, r.approved_by, r.approved_at, r.activated_at = "account_created", None, r.approved_by or actor_id, r.approved_at or clock.now(), clock.now()
     notify(db, user.id, "account", "Welcome to TALVO", "Your account has been approved.",
            dedupe_key=f"approved:{user.id}")
     audit(db, actor_id, "registration.approve", "user", user.id, new={"department_id": department_id})

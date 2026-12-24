@@ -1,15 +1,17 @@
 """Authentication endpoints. The unauthenticated POSTs are rate limited per client (core.rate_limit)."""
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, File, Form, Request, UploadFile
+from fastapi.concurrency import run_in_threadpool
 from sqlalchemy.orm import Session
 
 from ...api.dependencies import CurrentUser, get_current_user, get_db, require
 from ...core.rate_limit import check_auth_rate
 from ...schemas.common import OkResponse
 from ...utils import client_ip
-from . import service
+from ..onboarding.resumes import MAX_BYTES
+from . import enrollment, service
 from ..recruitment.schemas import CandidateLoginIn
-from .schemas import (AccessRequestIn, AccessTokenOut, ActivateIn, ChangePasswordIn, ForgotIn, LoginIn, LoginOut, MeOut, RegisterIn,
-                      RegistrationOptionsOut, StatusOut, TokenIn)
+from .schemas import (AccessTokenOut, ActivateIn, ChangePasswordIn, ForgotIn, LoginIn, LoginOut, MeOut, RegistrationOptionsOut, StatusOut,
+                      TokenIn)
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -44,17 +46,43 @@ def registration_options(db: Session = Depends(get_db)):
     return service.registration_options(db)
 
 
-@router.post("/register", status_code=201, response_model=StatusOut)
-def register(body: RegisterIn, request: Request, db: Session = Depends(get_db)):
-    check_auth_rate(request, "register", body.email)
-    return service.register(db, body, client_ip(request))
+@router.post("/enroll/start")
+def enroll_start(body: enrollment.StartIn, request: Request, db: Session = Depends(get_db)):
+    """An employee names their employee code and work e-mail. A code goes to the e-mail; HR decides later."""
+    check_auth_rate(request, "enroll", body.email)
+    check_auth_rate(request, "enroll-code", body.employee_code)  # guessing addresses for one code is slowed down too
+    return enrollment.start(db, body, client_ip(request))
 
 
-@router.post("/access-request", status_code=201, response_model=StatusOut)
-def request_access(body: AccessRequestIn, request: Request, db: Session = Depends(get_db)):
-    """An employee asks for access with their employee code and work e-mail. HR decides; nobody is let in by this."""
-    check_auth_rate(request, "register", body.email)
-    return service.request_access(db, body, client_ip(request))
+@router.post("/enroll/resend")
+def enroll_resend(body: enrollment.TicketIn, request: Request, db: Session = Depends(get_db)):
+    check_auth_rate(request, "enroll-resend")
+    return enrollment.resend(db, body.ticket)
+
+
+@router.post("/enroll/verify")
+def enroll_verify(body: enrollment.VerifyIn, request: Request, db: Session = Depends(get_db)):
+    check_auth_rate(request, "enroll-verify")
+    return enrollment.verify(db, body)
+
+
+@router.post("/enroll/profile")
+def enroll_profile(body: enrollment.TicketIn, db: Session = Depends(get_db)):
+    return enrollment.profile(db, body.ticket)
+
+
+@router.post("/enroll/resume")
+async def enroll_resume(request: Request, ticket: str = Form(max_length=200), file: UploadFile = File(...), db: Session = Depends(get_db)):
+    """Skill suggestions from a resume. The file is read and dropped: nothing of it is stored."""
+    check_auth_rate(request, "enroll-resume")
+    data = await file.read(MAX_BYTES + 1)
+    return await run_in_threadpool(enrollment.suggest_skills, db, ticket, file.filename or "", data)
+
+
+@router.post("/enroll/finish", status_code=201, response_model=StatusOut)
+def enroll_finish(body: enrollment.FinishIn, request: Request, db: Session = Depends(get_db)):
+    """The profile goes to HR. Nobody is signed in by this."""
+    return enrollment.finish(db, body, client_ip(request))
 
 
 @router.post("/verify-email", response_model=StatusOut)
@@ -62,21 +90,11 @@ def verify_email(body: TokenIn, db: Session = Depends(get_db)):
     return service.verify_email(db, body.token)
 
 
-@router.post("/candidate-access")
-def candidate_access(body: TokenIn, request: Request, db: Session = Depends(get_db)):
-    """A recruitment candidate opens their personal assessment link and gets a restricted session."""
-    from ...core.security import create_access_token
-    from ..recruitment.assessment import enter
-    check_auth_rate(request, "activate")
-    user, instance_id = enter(db, body.token)
-    return {"access_token": create_access_token(user, inst=instance_id), "token_type": "bearer", "me": service.me_payload(db, user)}
-
-
 @router.post("/candidate-login")
 def candidate_login(body: CandidateLoginIn, request: Request, db: Session = Depends(get_db)):
-    """A recruitment candidate signs in with the username and temporary password issued for one examination."""
+    """A recruitment candidate signs in with their e-mail address and the one-time secret issued for one examination."""
     from ..recruitment.credentials import login as candidate_sign_in
-    user, token = candidate_sign_in(db, body.username, body.password, request)
+    user, token = candidate_sign_in(db, body.email or body.username, body.password, request)
     return {"access_token": token, "token_type": "bearer", "me": service.me_payload(db, user)}
 
 

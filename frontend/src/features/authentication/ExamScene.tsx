@@ -1,4 +1,5 @@
 import { Check } from "lucide-react";
+import { useTilt } from "@/hooks/useTilt";
 
 const OPTIONS = ["58%", "74%", "46%", "66%"];
 
@@ -7,8 +8,11 @@ const OPTIONS = ["58%", "74%", "46%", "66%"];
  * Decoration only (hidden from screen readers), without any figure, name or question that could pass for real data.
  */
 export function ExamScene() {
+  const ref = useTilt<HTMLDivElement>(8, "window");
   return (
-    <div className="scene" aria-hidden>
+    <div className="scene" aria-hidden ref={ref}>
+     <div className="scene-world">
+      <span className="scene-back" /><span className="scene-back" />
       <div className="scene-paper">
         <div className="flex items-center justify-between">
           <div className="space-y-2.5"><span className="scene-bar w-44" /><span className="scene-bar w-28 opacity-60" /></div>
@@ -35,6 +39,7 @@ export function ExamScene() {
           <span className="flex h-3 items-center gap-[3px]"><i className="scene-mic" /><i className="scene-mic" /><i className="scene-mic" /><i className="scene-mic" /></span>
         </div>
       </div>
+     </div>
     </div>
   );
 }

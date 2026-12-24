@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 
 from ...api.dependencies import CurrentUser, get_db, require
 from . import service
-from .schemas import ActiveIn, NoticesIn, PeopleIn, RuleIn
+from .schemas import ActiveIn, NoticesIn, PeopleIn, RuleIn, SkipIn, WhenIn
 
 router = APIRouter(prefix="/assessment-automation", tags=["assessment-automation"])
 MANAGE = "assessments.manage"
@@ -28,6 +28,17 @@ def rules(cu: CurrentUser = Depends(require(MANAGE, "settings.manage")), db: Ses
 @router.post("/rules", status_code=201)
 def create(body: RuleIn, cu: CurrentUser = Depends(require(MANAGE)), db: Session = Depends(get_db)):
     return service.create_rule(db, cu, body)
+
+
+@router.post("/rules/preview")
+def preview(body: WhenIn, cu: CurrentUser = Depends(require(MANAGE)), db: Session = Depends(get_db)):
+    """The next six dates of a rule that is being written."""
+    return service.preview(db, body)
+
+
+@router.post("/rules/{rule_id}/skip")
+def skip(rule_id: int, body: SkipIn, cu: CurrentUser = Depends(require(MANAGE)), db: Session = Depends(get_db)):
+    return service.skip(db, cu, rule_id, body)
 
 
 @router.put("/rules/{rule_id}")

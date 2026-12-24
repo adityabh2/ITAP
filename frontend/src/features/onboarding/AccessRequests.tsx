@@ -6,11 +6,12 @@
 import { useEffect, useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { AlertTriangle, BadgeCheck, Inbox, Search, SearchX } from "lucide-react";
-import { Badge, Button, Card, DataPagination, Dialog, EmptyState, ErrorBox, Field, Input, Loading, Select, Table, TBody, Td, Textarea, Th, THead } from "@/components/ui";
+import { Badge, Button, Card, Checkbox, DataPagination, Dialog, EmptyState, ErrorBox, Field, Input, Loading, Select, Table, TBody, Td, Textarea, Th, THead } from "@/components/ui";
 import { get, post, qs } from "@/services/api-client";
 import { useAction, useDepartments, useDesignations, useEmployeeOptions } from "@/hooks/useApi";
 import { useListParams, useSearchParam } from "@/hooks/useListParams";
 import type { Page } from "@/features/organization/listing";
+import { skillLine } from "@/features/expertise/topics";
 import { TempPasswordReveal } from "@/features/employees/TempPassword";
 import { cn, fmtDateTime } from "@/utils";
 
@@ -18,14 +19,16 @@ export type AccessStage = "pending" | "under_review" | "more_info" | "approved" 
 export type AccessRequest = {
   id: number; user_id: number; full_name: string; email: string; employee_code: string | null; stage: AccessStage; created_at: string; decision_note: string | null;
   requested_department: string | null; department_id: number | null; designation_id: number | null; designation: string | null; known_employee: boolean; code_belongs_to: string | null;
+  /** From the enrollment: the skills they declared, whether HR's records already list them, and a title that is not in the list yet. */
+  skills?: { name: string; level: number | null; years: number | null; note: string | null }[]; on_roster?: boolean | null; requested_designation_name?: string | null;
 };
 type Decision = { ok: boolean; emailed?: boolean; temp_password?: string | null };
 export type AccessCounts = Record<AccessStage | "open" | "all", number>;
 export const ACCESS_KEYS = [["registrations"], ["employees"], ["employee-options"], ["dashboard-home"], ["onboarding"]];
 
 const STAGE: Record<AccessStage, { label: string; tone: "amber" | "blue" | "green" | "red" | "slate" }> = {
-  pending: { label: "Pending approval", tone: "amber" }, under_review: { label: "Under review", tone: "blue" }, more_info: { label: "More information required", tone: "slate" },
-  approved: { label: "Approved", tone: "blue" }, activated: { label: "Account activated", tone: "green" }, rejected: { label: "Rejected", tone: "red" },
+  pending: { label: "Submitted", tone: "amber" }, under_review: { label: "Under review", tone: "blue" }, more_info: { label: "More information required", tone: "slate" },
+  approved: { label: "Approved", tone: "blue" }, activated: { label: "Active", tone: "green" }, rejected: { label: "Rejected", tone: "red" },
 };
 const TABS: { key: "open" | "all" | AccessStage; label: string }[] = [
   { key: "open", label: "To decide" }, { key: "approved", label: "Approved" }, { key: "activated", label: "Activated" }, { key: "rejected", label: "Rejected" }, { key: "all", label: "All" }];
@@ -70,12 +73,12 @@ export function AccessRequests() {
       </div>
       {q.isLoading ? <Loading /> : q.error ? <div className="p-4"><ErrorBox error={q.error} onRetry={() => q.refetch()} /></div> : !rows.length ? (
         <EmptyState icon={lp.get("q") ? <SearchX /> : <Inbox />} title={lp.get("q") ? "No request matches" : tab.key === "open" ? "No requests to decide" : "Nothing here yet"}
-          description={lp.get("q") ? undefined : "Employees send a request from the sign-in page."}
+          description={lp.get("q") ? undefined : "Employees enroll from the sign-in page and wait here for your decision."}
           action={lp.get("q") ? <Button variant="secondary" onClick={() => setSearch("")}>Clear search</Button> : undefined} />
       ) : (
         <div className={q.isPlaceholderData ? "opacity-60 transition-opacity" : undefined}>
           <Table>
-            <THead><Th>Person</Th><Th>Employee code</Th><Th>Department</Th><Th>Employee record</Th><Th>Status</Th><Th>Asked</Th><Th /></THead>
+            <THead><Th>Person</Th><Th>Employee code</Th><Th>Role</Th><Th>Employee record</Th><Th>Status</Th><Th>Asked</Th><Th /></THead>
             <TBody>
               {rows.map((r) => {
                 const c = recordCheck(r);
@@ -83,7 +86,7 @@ export function AccessRequests() {
                   <tr key={r.id}>
                     <Td className="max-w-[16rem]"><span className="block truncate font-medium text-slate-900">{r.full_name}</span><span className="block truncate text-xs text-slate-500">{r.email}</span></Td>
                     <Td className="tabular-nums">{r.employee_code ?? "—"}</Td>
-                    <Td>{r.requested_department ?? "—"}</Td>
+                    <Td className="max-w-[14rem]"><span className="block truncate">{r.designation ?? r.requested_designation_name ?? "—"}</span><span className="block truncate text-xs text-slate-500">{r.requested_department}{r.skills?.length ? `${r.requested_department ? " · " : ""}${r.skills.length} ${r.skills.length === 1 ? "skill" : "skills"}` : ""}</span></Td>
                     <Td className="text-xs">{isOpen(r) ? <span className={cn("flex items-center gap-1.5", c.ok ? "text-emerald-700" : r.code_belongs_to ? "text-red-700" : "text-slate-600")}>
                       {c.ok ? <BadgeCheck aria-hidden className="h-3.5 w-3.5 shrink-0" /> : r.code_belongs_to ? <AlertTriangle aria-hidden className="h-3.5 w-3.5 shrink-0" /> : null}{c.text}</span> : "—"}</Td>
                     <Td><Badge tone={STAGE[r.stage].tone}>{STAGE[r.stage].label}</Badge></Td>
@@ -104,6 +107,8 @@ export function AccessRequests() {
 
 export function ReviewDialog({ req, onClose }: { req: AccessRequest | null; onClose: () => void }) {
   const [f, setF] = useState({ code: req?.employee_code ?? "", dept: req?.department_id ? String(req.department_id) : "", desig: req?.designation_id ? String(req.designation_id) : "", mgr: "" });
+  const wanted = req?.requested_designation_name ?? null;
+  const [add, setAdd] = useState(false);
   const [mode, setMode] = useState<"approve" | "ask" | "reject">("approve");
   const [note, setNote] = useState("");
   const [err, setErr] = useState<string>();
@@ -131,7 +136,7 @@ export function ReviewDialog({ req, onClose }: { req: AccessRequest | null; onCl
   const c = recordCheck({ ...req, code_belongs_to: f.code.trim() === (req.employee_code ?? "") ? req.code_belongs_to : null });
   const go = () => {
     if (mode === "approve") {
-      return send.mutate({ path: "approve", body: { employee_code: f.code.trim() || null, department_id: f.dept ? Number(f.dept) : null, designation_id: f.desig ? Number(f.desig) : null, manager_id: f.mgr ? Number(f.mgr) : null } });
+      return send.mutate({ path: "approve", body: { employee_code: f.code.trim() || null, department_id: f.dept ? Number(f.dept) : null, designation_id: f.desig ? Number(f.desig) : null, add_designation: !!wanted && !f.desig && add, manager_id: f.mgr ? Number(f.mgr) : null } });
     }
     if (note.trim().length < 3) return setErr(mode === "ask" ? "Write what you need to know" : "Add a short reason");
     send.mutate({ path: mode, body: { note: note.trim() } });
@@ -157,6 +162,11 @@ export function ReviewDialog({ req, onClose }: { req: AccessRequest | null; onCl
             <Field label="Designation"><Select value={f.desig} onChange={(e) => setF({ ...f, desig: e.target.value })}><option value="">Not set</option>{desigs.data?.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</Select></Field>
             <Field label="Manager"><Select value={f.mgr} onChange={(e) => setF({ ...f, mgr: e.target.value })}><option value="">Not set</option>{people.data?.map((p) => <option key={p.id} value={p.id}>{p.full_name}</option>)}</Select></Field>
           </div>
+          {wanted && !f.desig && <div className="rounded-control border border-slate-200 px-4 py-3"><p className="text-sm text-slate-700">They wrote <b className="font-medium text-slate-900">{wanted}</b>, which is not in your designations. Choose one above, or:</p>
+            <Checkbox label={`Add “${wanted}” to the designations`} checked={add} onChange={setAdd} /></div>}
+          {!!req.skills?.length && <div><div className="label">Skills they declared</div>
+            <ul className="divide-y divide-slate-100 rounded-control border border-slate-200 text-sm">{req.skills.map((s) => { const line = skillLine(s); return <li key={s.name} className="px-3 py-2"><b className="font-medium text-slate-900">{s.name}</b>{line && <span className="text-slate-500"> · {line}</span>}{s.note && <span className="block text-xs text-slate-600">{s.note}</span>}</li>; })}</ul>
+            <p className="mt-1.5 text-xs text-slate-500">Their own words. Examinations and reviewers verify them later.</p></div>}
           <p className="text-xs text-slate-500">They get a username and a temporary password, and choose their own password when they first sign in.</p>
         </div>
       ) : (

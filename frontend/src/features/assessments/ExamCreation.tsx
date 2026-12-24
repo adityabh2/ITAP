@@ -34,12 +34,12 @@ export default function ExamCreation() {
         </Card>
       )}
       <div className="rise-in grid grid-cols-1 gap-5 lg:grid-cols-2">
-        <Choice to="/admin/assess/create" icon={<Users />} title="Create Internal Examination" steps={["Details", "Audience", "Questions", "Schedule", "Publish"]}
-          text="For employees: departments, designations or chosen people. Questions come from what each person needs to know." />
+        <Choice to="/admin/assess/quick" icon={<Users />} title="Create Internal Examination" steps={["Audience", "Skills & questions", "Schedule"]}
+          text="For employees, once or repeating. Three short steps; proctoring and the rest are already set." />
         {can("recruitment.manage") && <Choice to="/admin/recruitment/create" icon={<Briefcase />} title="Create Recruitment Assessment" steps={["Job", "Candidates", "Resume skills", "Questions", "Schedule", "Preview", "Publish"]}
           text="For candidates of a job. Questions follow the job's skills and, if you choose, skills found in their resumes." />}
       </div>
-      <p className="flex flex-wrap items-center gap-x-2 text-sm text-slate-500"><LayoutTemplate aria-hidden className="h-4 w-4" /> Starting from a saved setup? <Link to="/admin/assess/templates" className="font-medium text-accent-700 hover:underline">Browse templates</Link></p>
+      <p className="flex flex-wrap items-center gap-x-2 text-sm text-slate-500"><LayoutTemplate aria-hidden className="h-4 w-4" /> Need more control? <Link to="/admin/assess/create" className="font-medium text-accent-700 hover:underline">Full builder</Link> <Link to="/admin/assess/new" className="font-medium text-accent-700 hover:underline">Advanced Studio</Link> <Link to="/admin/assess/templates" className="font-medium text-accent-700 hover:underline">Browse templates</Link></p>
     </div>
   );
 }

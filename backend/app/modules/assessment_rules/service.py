@@ -6,7 +6,7 @@ through the same code as the builder, under a key of its own, so pressing twice 
 People who join later belong to a later run: an examination that is finished, or already prepared, never gains anyone."""
 import calendar
 import logging
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 from fastapi import HTTPException
@@ -25,7 +25,7 @@ from ..assessments.templates import ensure_system
 from ..notifications.service import notify
 from ..question_allocation import profile
 from ..question_allocation.service import _manager_ids as manager_ids
-from .schemas import NoticesIn, RuleIn
+from .schemas import NoticesIn, RuleIn, SkipIn, WhenIn
 
 log = logging.getLogger("itap.rules")
 MANAGE, ADMIN = "assessments.manage", "settings.manage"
@@ -73,16 +73,17 @@ def _check_rule(db: Session, cu: CurrentUser, body: RuleIn) -> None:
 
 def _store(rule: AssessmentRule, body: RuleIn) -> None:
     rule.name, rule.trigger, rule.needs_approval, rule.targets = body.name.strip(), body.trigger, body.needs_approval, body.targets()
-    rule.config = body.model_dump(exclude={"name", "trigger", "needs_approval", *AUDIENCE})
+    skip = (rule.config or {}).get("skip") or []  # occasions somebody skipped stay skipped when the rule is edited
+    rule.config = {**body.model_dump(mode="json", exclude={"name", "trigger", "needs_approval", "is_active", *AUDIENCE}), "skip": skip}
 
 
 def create_rule(db: Session, cu: CurrentUser, body: RuleIn) -> dict:
     _check_rule(db, cu, body)
-    rule = AssessmentRule(organization_id=cu.user.organization_id, active_from=clock.now(), created_by=cu.id)
+    rule = AssessmentRule(organization_id=cu.user.organization_id, active_from=clock.now(), created_by=cu.id, is_active=body.is_active)
     _store(rule, body)
     db.add(rule)
     db.flush()
-    audit(db, cu.id, "assessment_rule.create", "assessment_rule", rule.id, new=body.model_dump())
+    audit(db, cu.id, "assessment_rule.create", "assessment_rule", rule.id, new=body.model_dump(mode="json"))
     db.commit()
     return rule_out(db, [rule])[0]
 
@@ -95,7 +96,7 @@ def edit_rule(db: Session, cu: CurrentUser, rule_id: int, body: RuleIn) -> dict:
         raise HTTPException(409, "This rule has already prepared examinations, so its occasion cannot change. Make a new rule instead.")
     old = {"name": rule.name, "needs_approval": rule.needs_approval, "targets": rule.targets, "config": rule.config}
     _store(rule, body)
-    audit(db, cu.id, "assessment_rule.edit", "assessment_rule", rule.id, old, body.model_dump())
+    audit(db, cu.id, "assessment_rule.edit", "assessment_rule", rule.id, old, body.model_dump(mode="json"))
     db.commit()
     return rule_out(db, [rule])[0]
 
@@ -125,35 +126,103 @@ def delete_rule(db: Session, cu: CurrentUser, rule_id: int) -> dict:
     return {"ok": True}
 
 
-def _next(rule: AssessmentRule, tz: ZoneInfo, now: datetime) -> tuple[datetime, str]:
-    """(local opening time, period key) of the next weekly or monthly examination."""
-    c, local = rule.config, now.astimezone(tz)
+PERIOD = {"weekly": "week", "fortnightly": "fortnight", "monthly": "month"}
+UPCOMING = 6
+
+
+def occasions(trigger: str, c: dict, tz: ZoneInfo, now: datetime, n: int = UPCOMING) -> list[datetime]:
+    """The next `n` local opening times, skipped ones included. Every two weeks is exactly 14 days, counted from the first date, so an
+    edit, a pause or a month with 31 days never shifts it. The clock time stays the same when summer time starts or ends."""
+    if trigger not in PERIOD or n < 1:
+        return []
     h, m = map(int, c["time"].split(":"))
-    if rule.trigger == "weekly":
-        day = local.date() + timedelta(days=(c["weekday"] - local.weekday()) % 7)
+    first = date.fromisoformat(c["starts_on"]) if c.get("starts_on") else None
+    last = date.fromisoformat(c["ends_on"]) if c.get("ends_on") else None
+    today = now.astimezone(tz).date()
+    from_day = max(first, today) if first else today
+
+    def days():
+        if trigger == "monthly":
+            y, mo = from_day.year, from_day.month
+            while True:
+                yield date(y, mo, min(c["month_day"], calendar.monthrange(y, mo)[1]))
+                y, mo = (y + 1, 1) if mo == 12 else (y, mo + 1)
+        step = 14 if trigger == "fortnightly" else 7
+        day = first + timedelta(days=-(-(from_day - first).days // 14) * 14) if trigger == "fortnightly" else from_day + timedelta(days=(c["weekday"] - from_day.weekday()) % 7)
+        while True:
+            yield day
+            day += timedelta(days=step)
+    out: list[datetime] = []
+    for day in days():
+        if last and day > last:
+            break
         opens = datetime(day.year, day.month, day.day, h, m, tzinfo=tz)
-        return (opens if opens > local else opens + timedelta(days=7)), "week"
-    y, mo = local.year, local.month
-    while True:
-        opens = datetime(y, mo, min(c["month_day"], calendar.monthrange(y, mo)[1]), h, m, tzinfo=tz)
-        if opens > local:
-            return opens, "month"
-        y, mo = (y + 1, 1) if mo == 12 else (y, mo + 1)
+        if day >= from_day and opens > now:
+            out.append(opens)
+        if len(out) == n or day.year > from_day.year + 5:
+            break
+    return out
+
+
+def _next(rule: AssessmentRule, tz: ZoneInfo, now: datetime) -> tuple[datetime, str] | None:
+    """(local opening time, period) of the next examination that is not skipped, or None when the rule has come to its end."""
+    skip = set(rule.config.get("skip") or [])
+    opens = next((o for o in occasions(rule.trigger, rule.config, tz, now, UPCOMING + len(skip)) if o.date().isoformat() not in skip), None)
+    return (opens, PERIOD[rule.trigger]) if opens else None
+
+
+def _upcoming(rule: AssessmentRule, tz: ZoneInfo, now: datetime, runs: dict[str, AssessmentRun]) -> list[dict]:
+    skip = set(rule.config.get("skip") or [])
+    out = []
+    for o in occasions(rule.trigger, rule.config, tz, now):
+        day = o.date().isoformat()
+        run = runs.get(f"{PERIOD[rule.trigger]}-{day}")
+        out.append({"day": day, "opens_at": o.isoformat(), "skipped": day in skip, "run_id": run.id if run else None, "status": run.status if run else None})
+    return out
+
+
+def preview(db: Session, body: WhenIn) -> dict:
+    """The next occasions of a rule that is being written. Saves nothing."""
+    tz = _tz(db)
+    return {"timezone": str(tz), "upcoming": [{"day": o.date().isoformat(), "opens_at": o.isoformat()} for o in occasions(
+        body.trigger, body.model_dump(mode="json"), tz, clock.now())]}
+
+
+def skip(db: Session, cu: CurrentUser, rule_id: int, body: SkipIn) -> dict:
+    """Leave out one occasion, or take it back in. The rhythm of the rule does not move."""
+    rule, tz, day = get_or_404(db, AssessmentRule, rule_id, "Rule"), _tz(db), body.day.isoformat()
+    if day not in {o.date().isoformat() for o in occasions(rule.trigger, rule.config, tz, clock.now(), 60)}:
+        raise HTTPException(422, "This rule has no examination on that day")
+    run = db.scalar(select(AssessmentRun).where(AssessmentRun.rule_id == rule.id, AssessmentRun.period_key == f"{PERIOD[rule.trigger]}-{day}").with_for_update())
+    if run is not None and run.status in ("approved", "published"):
+        raise HTTPException(409, "This examination is already published. Cancel it in the calendar instead.")
+    was = [d for d in rule.config.get("skip") or [] if d >= clock.now().astimezone(tz).date().isoformat() and d != day]
+    rule.config = {**rule.config, "skip": sorted([*was, day] if body.skipped else was)}
+    if run is not None and body.skipped and run.status in WAITING:
+        run.status, run.decided_by, run.decided_at = "dismissed", cu.id, clock.now()
+    elif run is not None and not body.skipped and run.status == "dismissed":  # prepared, then skipped: look at it again
+        run.decided_by = run.decided_at = None
+        _verify(db, rule, run, cu)
+    audit(db, cu.id, "assessment_rule.skip" if body.skipped else "assessment_rule.unskip", "assessment_rule", rule.id, new={"day": day})
+    db.commit()
+    return rule_out(db, [rule])[0]
 
 
 def rule_out(db: Session, rules: list[AssessmentRule]) -> list[dict]:
     tz, now = _tz(db), clock.now()
     names = {k: dict(db.execute(select(m.id, m.name)).all()) for k, m in (("d", Department), ("g", Designation), ("s", Skill))}
     templates = dict(db.execute(select(ExamTemplate.key, ExamTemplate.name)).all())
-    last = {}
+    last, by_period = {}, {}
     for run in db.scalars(select(AssessmentRun).where(AssessmentRun.rule_id.in_([r.id for r in rules] or [-1])).order_by(AssessmentRun.id)):
         last[run.rule_id] = run
+        by_period.setdefault(run.rule_id, {})[run.period_key] = run
     who = dict(db.execute(select(User.id, User.full_name).where(User.id.in_({r.created_by for r in rules if r.created_by} | {-1}))).all())
     out = []
     for r in rules:
         t = r.targets
         people = sitters(db, t)[0]
-        opens = _next(r, tz, now)[0] if r.trigger != "joining" else None
+        coming = _next(r, tz, now) if r.trigger != "joining" else None
+        opens = coming[0] if coming else None
         waiting = len(_joiners(db, r, people)[1]) if r.trigger == "joining" and r.is_active else 0
         run = last.get(r.id)
         out.append({"id": r.id, "name": r.name, "trigger": r.trigger, "is_active": r.is_active, "needs_approval": r.needs_approval, "targets": t,
@@ -164,6 +233,7 @@ def rule_out(db: Session, rules: list[AssessmentRule]) -> list[dict]:
                     "skills": [names["s"].get(i, "?") for i in r.config["skill_ids"]], "created_by": who.get(r.created_by),
                     "next_opens_at": opens.isoformat() if opens and r.is_active else None,
                     "next_prepared_at": (opens - timedelta(days=r.config["prepare_days"])).isoformat() if opens and r.is_active else None,
+                    "upcoming": _upcoming(r, tz, now, by_period.get(r.id, {})), "finished": r.trigger != "joining" and opens is None,
                     "waiting_for_profile": waiting, "last_run": {"id": run.id, "status": run.status, "opens_at": iso(run.opens_at)} if run else None})
     return out
 
@@ -253,7 +323,10 @@ def _due(db: Session, rule: AssessmentRule, tz: ZoneInfo, now: datetime) -> tupl
         opens = datetime(day.year, day.month, day.day, h, m, tzinfo=tz)
         opens = opens if opens > now else opens + timedelta(days=1)
     else:
-        opens, kind = _next(rule, tz, now)
+        coming = _next(rule, tz, now)
+        if coming is None:
+            return None
+        opens, kind = coming
         key, ready = f"{kind}-{opens.date().isoformat()}", people
         if now < opens - timedelta(days=rule.config["prepare_days"]) and (opens - now) > timedelta(hours=1):
             return None

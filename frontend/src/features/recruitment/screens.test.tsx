@@ -35,7 +35,7 @@ beforeEach(() => {
     "/notifications": { unread: 0, items: [] }, "/recruitment/jobs": [job], "/recruitment/jobs/4": job, "/recruitment/assessments": [exam],
     "/recruitment/applications": { items: [app], total: 1, page: 1, page_size: 25 },
     "/campaigns": [], "/recruitment/hiring-managers": [{ id: 5, full_name: "Hari Manager", email: "h@test.local" }],
-    "/recruitment/dashboard": { resumes: { reading: 0, details: 1, review: 2, ready: 4, all: 7 }, assessments: { published: 1, open: 1, upcoming: 0 },
+    "/recruitment/dashboard": { emails: { confirmed: 6, found: 0, several: 0, missing: 1 }, resumes: { reading: 0, confirm: 0, details: 1, review: 2, ready: 4, all: 7 }, assessments: { published: 1, open: 1, upcoming: 0 },
       weeks: [{ start: "2026-12-07", label: "07 Dec", applied: 3, assessed: 1 }], new_applications: 2, interviews_scheduled: 1, invitations: { generated: 3, sent: 2, failed: 1, queued: 0, not_set_up: 0, revoked: 0 }, jobs: 1, open_jobs: 1, candidates: 3, applications: 3, by_job: [],
       stages: Object.fromEntries(["applied", "invited", "assessment_pending", "in_progress", "submitted", "evaluated", "shortlisted", "rejected", "interview", "hired", "withdrawn", "closed"].map((s) => [s, s === "invited" ? 2 : s === "evaluated" ? 1 : 0])) },
     "/recruitment/jobs/4/results": { job: "DevOps Engineer", candidates: [{ application_id: 7, candidate: "Asha Rao", email: "asha@example.org", stage: "evaluated",
@@ -71,7 +71,7 @@ describe("menus", () => {
   it("a recruiter gets the recruitment workspace only, without a switch", async () => {
     open("/");
     await screen.findByText("Not finished yet", undefined, slow);
-    expect(menu().slice(0, 10)).toEqual(["Recruitment Dashboard", "Jobs", "Candidates", "Resume Management", "Resume Analysis", "Assessment Creation", "Examination Results", "Shortlisting", "Recruitment Pipeline", "Reports"]);
+    expect(menu().slice(0, 11)).toEqual(["Recruitment Dashboard", "Jobs", "Candidates", "Resume Management", "Resume Analysis", "Candidate Skills", "Assessment Creation", "Examination Results", "Candidate Evaluation", "Recruitment Pipeline", "Reports"]);
     expect(screen.queryByRole("group", { name: "Workspace" })).toBeNull();
     // Sign-in details that never reached the candidate are called out, with a link to where they are sent again.
     expect(screen.getByText(/did not get their sign-in details/).closest("a")?.getAttribute("href")).toBe("/admin/recruitment/invitations");
@@ -112,15 +112,15 @@ describe("recruiter screens", () => {
     fireEvent.click(screen.getAllByRole("button", { name: "Shortlist" })[0]);
     await waitFor(() => expect(calls).toContainEqual({ method: "POST", path: "/recruitment/applications/7/stage", body: { stage: "shortlisted" } }));
   }, 30000);
-  it("new sign-in details ask first, then are shown once", async () => {
+  it("a new sign-in asks first, then is shown once", async () => {
     open("/admin/recruitment/candidates");
     await screen.findByText("Failed", undefined, slow);
     answers["/recruitment/applications/7"] = { ...detail, ...app };
     fireEvent.click(screen.getByRole("button", { name: /Asha Rao/ }));
-    fireEvent.click(await screen.findByRole("button", { name: "New sign-in details" }, slow));
+    fireEvent.click(await screen.findByRole("button", { name: "New sign-in" }, slow));
     expect(calls.some((c) => c.path.endsWith("/credentials"))).toBe(false);
-    fireEvent.click(await screen.findByRole("button", { name: "Give new details" }));
-    await screen.findByText("TV-CND-8K4P7Q2M");
+    fireEvent.click(await screen.findByRole("button", { name: "Give a new sign-in" }));
+    await screen.findByText("example-only");
     expect(screen.getByText(/cannot be shown again/)).toBeTruthy();
   }, 30000);
 });
@@ -206,24 +206,24 @@ describe("problem", () => {
 });
 
 describe("candidate sign-in", () => {
-  it("sends the username and password, and shows the server's refusal", async () => {
+  it("sends the e-mail address and the one-time password, and shows the server's refusal", async () => {
     localStorage.clear();
     answers["POST /auth/candidate-login"] = { __status: 401, detail: "Incorrect username or password" };
     open("/candidate/login");
-    fireEvent.change(await screen.findByLabelText("Username", undefined, slow), { target: { value: " TV-CND-8K4P7Q2M " } });
-    fireEvent.change(screen.getByLabelText("Password"), { target: { value: "example-only" } });
-    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    fireEvent.change(await screen.findByLabelText("E-mail address", undefined, slow), { target: { value: " asha@example.org " } });
+    fireEvent.change(screen.getByLabelText("One-time password or access code"), { target: { value: "example-only" } });
+    fireEvent.click(screen.getByRole("button", { name: "Open my examination" }));
     await screen.findByText("Incorrect username or password");
-    expect(calls).toContainEqual({ method: "POST", path: "/auth/candidate-login", body: { username: "TV-CND-8K4P7Q2M", password: "example-only" } });
+    expect(calls).toContainEqual({ method: "POST", path: "/auth/candidate-login", body: { email: "asha@example.org", password: "example-only" } });
   }, 30000);
   it("a candidate cannot open any other page, and a finished session returns to the candidate sign-in", async () => {
     roles = ["candidate"]; perms = [];
     answers["/candidate/home"] = { name: "Asha Rao", email: "asha@example.org", server_now: "2026-12-07T10:05:00Z", applications: [] };
     open("/admin/people/employees");
-    await screen.findByText(/shows only your own assessment/, undefined, slow);
+    await screen.findByText(/shows only your own examination/, undefined, slow);
     cleanup();
     localStorage.clear();
     open("/candidate");
-    await screen.findByText("Sign in with the username and password from your invitation.", undefined, slow);
+    await screen.findByText(/Use the e-mail address your invitation was sent to/, undefined, slow);
   }, 30000);
 });

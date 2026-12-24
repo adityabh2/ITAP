@@ -194,3 +194,11 @@ Don't
 - `FlowSteps`: every step-by-step form uses it. `reached` locks later steps; `complete` lets any step open and ticks finished ones.
 - Sign-in styles (`auth-*`) live in `styles/sign-in.css` only. The animated scene is decoration and hidden from screen readers.
 - Motion: CSS animations stop with `prefers-reduced-motion` (one rule in `premium.css`).
+
+## 6. Added 25 Dec 2026 (depth)
+
+- 3D is CSS only (`styles/depth.css`); no library was added. `Hero3D` is the banner of the four dashboards: a ring with one real percentage and
+  up to two real figures. Use `inPage` when the page already has its heading above.
+- `useTilt` leans a card towards the mouse pointer, never on touch. Figures are tilted only while pointed at, so text stays sharp.
+- `DateStrip` shows dates as small calendar sheets; with `onSkip` each one is a button.
+- With `prefers-reduced-motion` every animation and transition stops; the resting state is complete.

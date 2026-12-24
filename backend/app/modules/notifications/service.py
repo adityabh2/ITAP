@@ -4,6 +4,7 @@ worker never send the same message twice. SMTP delivery itself is in ``integrati
 Transactions: helper functions used by other features (notify, queue_email) only add rows to the caller's
 transaction; the endpoint functions and the worker job (process_email_queue) commit their own work.
 """
+import hashlib
 import re
 from datetime import datetime, timedelta
 
@@ -80,27 +81,33 @@ DEFAULT_TEMPLATES: dict[str, tuple[str, str, str, list[str]]] = {
     "rating_published": ("Monthly rating published", "Your {{month}} performance review is published",
                          "Hello {{name}},\n\nYour monthly review for {{month}} has been published. Rating: {{rating}}.\n",
                          ["name", "month", "rating"]),
+    "enrollment_code": ("Employee enrollment code", "Your TALVO code: {{code}}",
+                        "Hello,\n\nYour code to confirm this work e-mail is {{code}}. It works for {{minutes}} minutes.\n\n"
+                        "If you did not start an employee enrollment, ignore this message. Nobody will ask you for this code.\n", ["code", "minutes"]),
     "candidate_access": ("Recruitment assessment access", "Your TALVO Recruitment Assessment Access",
                          "Hello {{name}},\n\nYou are invited to take an assessment for the position: {{job}}.\n\n"
                          "Assessment: {{assessment}}\nOpens: {{opens_at}}\nCloses: {{closes_at}}\nTime allowed: {{duration}} minutes\n"
-                         "Mode: {{mode}}\n\nSign in here: {{link}}\nUsername: {{username}}\nPassword: {{password}}\n\n"
-                         "How it works:\n- Sign in with the username and password above. They are yours alone: do not share them.\n"
+                         "Mode: {{mode}}\n\nSign in here: {{link}}\n{{access}}\n\n"
+                         "Please note:\n- This sign-in works ONCE and until {{expires_at}}. Use it on the computer you will take the assessment on.\n"
+                         "- It is yours alone: do not share or forward it.\n"
                          "- Start at any time while the assessment is open. The timer starts when you start.\n"
-                         "- Your answers are saved as you go. If your connection drops, sign in again and carry on.\n"
-                         "- When the time is up, your saved answers are handed in automatically.\n",
-                         ["name", "job", "assessment", "opens_at", "closes_at", "duration", "mode", "link", "username", "password"]),
+                         "- Your answers are saved as you go. If the page or your connection drops, open the same browser again and carry on.\n"
+                         "- If you cannot get back in, reply to the recruiter and ask for a new sign-in. Your answers are kept.\n",
+                         ["name", "job", "assessment", "opens_at", "closes_at", "duration", "mode", "link", "access", "expires_at", "username", "password"]),
     "candidate_reminder": ("Recruitment assessment reminder", "Reminder: your TALVO assessment for {{job}}",
                            "Hello {{name}},\n\nYou have not started your assessment for the position: {{job}}.\n\n"
                            "Assessment: {{assessment}}\nOpens: {{opens_at}}\nCloses: {{closes_at}}\nTime allowed: {{duration}} minutes\n\n"
-                           "Sign in here: {{link}}\nUsername: {{username}}\n\nThe password is in the message you received earlier. If you cannot "
-                           "find it, reply to the recruiter and ask for new sign-in details.\n",
+                           "Your one-time sign-in is in the message you received earlier. If you cannot find it, reply to the recruiter and ask "
+                           "for a new one.\n",
                            ["name", "job", "assessment", "opens_at", "closes_at", "duration", "link", "username"]),
     "development_updated": ("Development plan updated", "Development plan update: {{title}}",
                             "Hello {{name}},\n\nYour development plan was updated: {{title}}.\n", ["name", "title"]),
 }
 
-ONE_TIME_SECRETS = {"candidate_access"}  # messages whose encrypted password is removed as soon as they are sent
+ONE_TIME_SECRETS = {"candidate_access", "enrollment_code"}  # messages whose encrypted password is removed as soon as they are sent
 
+# Earlier wordings of our own, recognised by their fingerprint: replaced only where nobody edited them.
+OLD_BODIES = {"candidate_access": "685afaee68d5434a", "candidate_reminder": "e90573c218e49cee"}
 OLD_NAMES = ("ITAP", "Merit", "SkillOrbit")  # earlier product names, still found in stored templates
 _VAR = re.compile(r"{{\s*(\w+)\s*}}")
 
@@ -127,6 +134,8 @@ def ensure_templates(db: Session) -> None:
         t = existing.get(code)
         if t is None:
             db.add(EmailTemplate(code=code, name=name, subject=subject, body=body, variables=variables))
+        elif hashlib.sha256((t.body or "").encode()).hexdigest()[:16] == OLD_BODIES.get(code):
+            t.body, t.variables = body, variables
         elif (t.subject, t.body) != (subject, body) and any(
                 (t.subject, t.body) == (subject.replace("TALVO", old), body.replace("TALVO", old)) for old in OLD_NAMES):
             # Product renamed (SkillOrbit -> Merit -> ITAP -> TALVO): refresh templates nobody has edited; customised ones are kept.

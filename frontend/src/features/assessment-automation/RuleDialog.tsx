@@ -7,6 +7,7 @@ import { useTemplateList } from "@/features/assessments/studio/api";
 import { useAction, useDepartments, useDesignations, useEmployeeOptions, useSkills } from "@/hooks/useApi";
 import { post, put } from "@/services/api-client";
 import { DAYS, draftFrom, NEW_RULE, REMINDERS, ruleProblem, TRIGGERS, type Rule, type RuleDraft } from "./model";
+import { UpcomingDates } from "./UpcomingDates";
 
 const numberOr = (v: string) => (v === "" ? null : Number(v));
 
@@ -34,16 +35,20 @@ export function RuleDialog({ rule, onClose }: { rule: Rule | "new"; onClose: () 
 
         <fieldset className="space-y-3">
           <legend className="mb-2 text-sm font-semibold text-slate-900">When</legend>
-          <ChoiceGroup label="When" className="grid gap-2 sm:grid-cols-3">
+          <ChoiceGroup label="When" className="grid gap-2 sm:grid-cols-2">
             {TRIGGERS.map((t) => <ChoiceCard key={t.key} title={t.label} selected={d.trigger === t.key} onClick={() => set({ trigger: t.key })}>{t.hint}</ChoiceCard>)}
           </ChoiceGroup>
           <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
             {d.trigger === "weekly" && <Field label="Weekday"><Select value={d.weekday} onChange={(e) => set({ weekday: Number(e.target.value) })}>{DAYS.map((x, i) => <option key={x} value={i}>{x}</option>)}</Select></Field>}
             {d.trigger === "monthly" && <Field label="Day of the month" hint={d.month_day > 28 ? "Shorter months use their last day" : undefined}><Select value={d.month_day} onChange={(e) => set({ month_day: Number(e.target.value) })}>{Array.from({ length: 31 }, (_, i) => <option key={i} value={i + 1}>{i + 1}</option>)}</Select></Field>}
+            {d.trigger !== "joining" && <Field label="First date" hint={d.trigger === "fortnightly" ? "The 14 days are counted from here" : "Empty: from now on"}><Input type="date" value={d.starts_on ?? ""} onChange={(e) => set({ starts_on: e.target.value || null })} /></Field>}
+            {d.trigger !== "joining" && <Field label="Last date" hint="Empty: no end"><Input type="date" min={d.starts_on ?? undefined} value={d.ends_on ?? ""} onChange={(e) => set({ ends_on: e.target.value || null })} /></Field>}
             {d.trigger === "joining" && <Field label="Days after joining"><Input type="number" min={0} max={60} value={d.open_after_days} onChange={(e) => set({ open_after_days: Number(e.target.value) })} /></Field>}
             <Field label="Opens at"><Input type="time" value={d.time} onChange={(e) => e.target.value && set({ time: e.target.value })} /></Field>
             <Field label="Stays open (hours)"><Input type="number" min={1} max={336} value={d.window_hours} onChange={(e) => set({ window_hours: Number(e.target.value) })} /></Field>
           </div>
+          {d.trigger !== "joining" && <UpcomingDates when={(d.trigger === "fortnightly" && !d.starts_on) || (d.starts_on && d.ends_on && d.ends_on < d.starts_on) ? null
+            : { trigger: d.trigger, weekday: d.weekday, month_day: d.month_day, time: d.time, starts_on: d.starts_on, ends_on: d.ends_on }} />}
         </fieldset>
 
         <fieldset className="space-y-3">

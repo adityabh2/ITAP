@@ -127,10 +127,10 @@ def problems(db: Session, records: list[OnboardingRecord]) -> dict[int, list[dic
             add("department_id", "missing", "Department is missing")
         if active_g and r.designation_id not in active_g:
             add("designation_id", "missing", "Designation is missing")
-        if r.email in users:
+        if r.email in users and users[r.email][0] != r.user_id:  # their own enrollment is not a duplicate
             uid, name = users[r.email]
             add("email", "duplicate", f"{name} already has an account with this e-mail", user_id=uid)
-        if r.employee_code in taken:
+        if r.employee_code in taken and taken[r.employee_code][0] != r.user_id:
             uid, name = taken[r.employee_code]
             add("employee_code", "duplicate", f"Employee code {r.employee_code} belongs to {name}", user_id=uid)
         for tid, email, code, name in twins:
@@ -553,10 +553,20 @@ def make_account(db: Session, rid: int) -> bool:
     """Create the approved person's account with a temporary password and queue the e-mail that carries it, all or nothing.
     The row is locked and checked first, so a second click or a second worker never makes a second account. Commits."""
     r = db.scalar(select(R).where(R.id == rid).with_for_update(skip_locked=True).execution_options(populate_existing=True))
-    if r is None or r.status != "approved" or r.user_id is not None:
+    if r is None or r.status != "approved":
         db.rollback()
         return False
     try:
+        if r.user_id is not None:  # the person enrolled themselves while HR prepared the record: approve that account
+            from ...models import RegistrationRequest
+            from ..auth.service import approve_registration
+            req = db.scalar(select(RegistrationRequest).where(RegistrationRequest.user_id == r.user_id, RegistrationRequest.status.in_(RegistrationRequest.OPEN)).order_by(
+                RegistrationRequest.id.desc()).limit(1))
+            if req is not None:
+                approve_registration(db, req, r.approved_by, r.department_id, r.designation_id, r.manager_id)
+            r.status, r.error, r.activated_at = "account_created", None, clock.now()
+            db.commit()
+            return True
         approver = db.get(User, r.approved_by) if r.approved_by else None
         if approver is None or approver.status != "active":
             raise HTTPException(409, "The person who approved this no longer has an account: approve it again")

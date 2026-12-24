@@ -12,7 +12,7 @@ import AppShell from "./AppShell";
 export type { LayoutKind };
 
 export function RoleLayout({ children }: { children?: ReactNode }) {
-  const { can } = useAuth();
-  const groups = useMemo(() => menuFor(can, layoutKindFor(can) !== "employee"), [can]);
+  const { can, participates } = useAuth();
+  const groups = useMemo(() => menuFor(can, layoutKindFor(can) !== "employee", participates), [can, participates]);
   return <AppShell groups={groups}>{children}</AppShell>;
 }

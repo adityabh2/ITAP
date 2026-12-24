@@ -34,11 +34,39 @@ def _send(f, job, *files):
                  files=[("files", (n, io.BytesIO(b.encode()), "text/plain")) for n, b in files]).json()
 
 
+def _confirm(f, job, *ids):
+    return f.api("POST", "/recruitment/resumes/confirm", job["rec"], 200, json={"ids": list(ids)}).json()
+
+
+def _confirm_all(f, job):
+    rows = f.api("GET", f"/recruitment/jobs/{job['id']}/resumes", job["rec"], 200).json()["resumes"]
+    return _confirm(f, job, *(r["id"] for r in rows))
+
+
+def test_several_addresses_are_all_shown_and_a_person_chooses(f, db, job):
+    cv = CV.format(mail="hr@agency.example") + "\nReferences\nJane Doe, jane.doe@client.example\nben.ortiz@example.org"
+    _send(f, job, ("ben.txt", cv))
+    resumes.process_queue(db)
+    row = f.api("GET", f"/recruitment/jobs/{job['id']}/resumes", job["rec"], 200).json()["resumes"][0]
+    assert row["email_status"] == "several" and row["needs_details"] and row["emails"][0] == "ben.ortiz@example.org" and len(row["emails"]) == 3
+    assert _confirm(f, job, row["id"])["results"][0]["result"] == "needs_details"
+    assert db.scalar(select(func.count()).select_from(Candidate)) == 0
+    done = f.api("PUT", f"/recruitment/resumes/{row['id']}/details", job["rec"], 200, json={"full_name": "Ben Ortiz", "email": "Ben.Ortiz@example.org"}).json()
+    assert done["email"] == "ben.ortiz@example.org" and done["editable"]
+    # Until the invitation goes out the address can still be corrected, but not to somebody else's.
+    f.api("PUT", f"/recruitment/resumes/{row['id']}/details", job["rec"], 422, json={"full_name": "Ben Ortiz", "email": "ben@"})
+    fixed = f.api("PUT", f"/recruitment/resumes/{row['id']}/details", job["rec"], 200, json={"full_name": "Ben Ortiz", "email": "ben@example.org"}).json()
+    assert fixed["email"] == "ben@example.org" and db.scalar(select(func.count()).select_from(Candidate)) == 1
+
+
 def test_a_resume_becomes_an_applicant_with_an_explained_match(f, db, job):
     _send(f, job, ("ben.txt", CV.format(mail="ben@example.org")))
     resumes.process_queue(db)
     row = f.api("GET", f"/recruitment/jobs/{job['id']}/resumes", job["rec"], 200).json()["resumes"][0]
-    assert (row["name"], row["email"], row["stage"], row["experience_years"]) == ("Ben Ortiz", "ben@example.org", "applied", 3.0)
+    assert (row["candidate_id"], row["email_status"], row["needs_details"]) == (None, "found", False)     # read, but nobody is added yet
+    assert _confirm(f, job, row["id"])["added"] == 1 and _confirm(f, job, row["id"])["added"] == 0
+    row = f.api("GET", f"/recruitment/jobs/{job['id']}/resumes", job["rec"], 200).json()["resumes"][0]
+    assert row["email_status"] == "confirmed" and (row["name"], row["email"], row["stage"], row["experience_years"]) == ("Ben Ortiz", "ben@example.org", "applied", 3.0)
     m = row["match"]
     assert m["percent"] == round(100 * 3 / 4.5) and m["calculation"].startswith("3 of 4 required, 0 of 1 preferred")
     aws = next(s for s in m["required"] if s["skill"] == "AWS")
@@ -59,6 +87,7 @@ def test_the_same_person_or_file_is_never_added_twice(f, db, job):
     assert [x["result"] for x in out["files"]] == ["uploaded", "duplicate", "refused"]
     _send(f, job, ("ben-new.txt", cv + "\nUpdated"))
     resumes.process_queue(db)
+    _confirm_all(f, job)
     assert db.scalar(select(func.count()).select_from(Candidate)) == 1
     assert db.scalar(select(func.count()).select_from(CandidateApplication)) == 1
 
@@ -89,8 +118,10 @@ def test_only_people_who_recruit_for_the_job_see_its_resumes(f, db, job):
 def test_the_library_and_the_analysis_cover_every_job_the_person_may_see(f, db, job):
     _send(f, job, ("ben.txt", CV.format(mail="ben@example.org")), ("nomail.txt", CV.format(mail="none")))
     resumes.process_queue(db)
+    assert f.api("GET", "/recruitment/resumes?state=confirm", job["rec"], 200).json()["counts"]["confirm"] == 1
+    _confirm_all(f, job)
     lib = f.api("GET", "/recruitment/resumes", job["rec"], 200).json()
-    assert lib["total"] == 2 and lib["counts"] == {"reading": 0, "details": 1, "review": 1, "ready": 0, "all": 2}
+    assert lib["total"] == 2 and lib["counts"] == {"reading": 0, "details": 1, "confirm": 0, "review": 1, "ready": 0, "all": 2}
     assert lib["items"][0]["job"] == "DevOps"
     assert [r["filename"] for r in f.api("GET", "/recruitment/resumes?state=details", job["rec"], 200).json()["items"]] == ["nomail.txt"]
     assert f.api("GET", "/recruitment/resumes?q=ben@", job["rec"], 200).json()["total"] == 1
@@ -100,6 +131,7 @@ def test_the_library_and_the_analysis_cover_every_job_the_person_may_see(f, db, 
     assert {m["key"]: m["resumes"] for m in a["match"]} == {"strong": 0, "partial": 2, "low": 0}
     assert next(e for e in a["experience"] if e["label"] == "3 to 5 years")["resumes"] == 2
     d = f.api("GET", "/recruitment/dashboard", job["rec"], 200).json()
+    assert d["emails"] == {"confirmed": 1, "found": 0, "several": 0, "missing": 1}
     assert d["resumes"]["all"] == 2 and sum(w["applied"] for w in d["weeks"]) == 1 and d["assessments"]["published"] == 0
     # A hiring manager of another job sees none of it, an employee nothing at all.
     other = f.user("hm@test.local", "Hugo", roles=("hiring_manager",))
@@ -118,6 +150,7 @@ def test_experience_is_compared_only_when_the_job_names_a_minimum(asked, years, 
 def test_skills_found_in_resumes_can_be_tested_for_everyone(f, admin, db, job):
     _send(f, job, ("ben.txt", CV.format(mail="ben@example.org")))
     resumes.process_queue(db)
+    _confirm_all(f, job)
     extra = Skill(name="Ansible")
     db.add(extra)
     db.commit()

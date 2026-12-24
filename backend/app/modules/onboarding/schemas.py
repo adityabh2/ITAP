@@ -44,6 +44,8 @@ class RulesIn(BaseModel):
     ai_resumes: bool | None = None
     second_person: bool | None = None
     create_accounts: bool | None = None
+    employee_resume: bool | None = None  # an enrolling employee may have their resume read for skill suggestions
+    auto_approve_enrollment: bool | None = None  # on HR's records and e-mail proven: no waiting for a person
     match_by: list[str] | None = None
 
     @field_validator("match_by")

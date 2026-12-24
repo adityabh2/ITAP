@@ -1,6 +1,6 @@
 /**
- * Candidate sign-in details. The server keeps only a hash of each password, so what is shown here is shown once:
- * after creating an assessment without a mail server, or after asking for new details for one candidate.
+ * Candidate sign-in details. The server keeps only a hash, and shows a password here only when no mail server is
+ * set up: once, after creating an assessment or giving one candidate a new sign-in.
  */
 import { Copy, Download } from "lucide-react";
 import { toast } from "sonner";
@@ -25,19 +25,19 @@ function copy(text: string, what: string) {
 }
 
 export function CredentialList({ items }: { items: Credential[] }) {
+  const link = items[0]?.method === "link";
   return (
     <div>
       <div className="overflow-x-auto rounded-xl border border-slate-200">
         <table className="w-full text-sm">
           <thead><tr className="bg-slate-50 text-left text-xs text-slate-500">
-            <th scope="col" className="px-3 py-2 font-medium">Candidate</th><th scope="col" className="px-3 py-2 font-medium">Username</th>
-            <th scope="col" className="px-3 py-2 font-medium">Password</th><th scope="col" className="px-3 py-2"><span className="sr-only">Copy</span></th></tr></thead>
+            <th scope="col" className="px-3 py-2 font-medium">Candidate</th>
+            <th scope="col" className="px-3 py-2 font-medium">{link ? "Personal link" : items[0]?.method === "code" ? "Access code" : "One-time password"}</th><th scope="col" className="px-3 py-2"><span className="sr-only">Copy</span></th></tr></thead>
           <tbody className="divide-y divide-slate-100">
             {items.map((c) => (
               <tr key={c.username}>
                 <td className="px-3 py-2"><div className="font-medium text-slate-900">{c.candidate}</div><div className="text-xs text-slate-500">{c.email}</div></td>
-                <td className="whitespace-nowrap px-3 py-2 font-mono text-[13px] text-slate-900">{c.username}</td>
-                <td className="whitespace-nowrap px-3 py-2 font-mono text-[13px] text-slate-900">{c.password}</td>
+                <td className="max-w-[22rem] select-all break-all px-3 py-2 font-mono text-[13px] text-slate-900">{link ? c.login_url : c.password}</td>
                 <td className="px-3 py-2 text-right"><Button size="sm" variant="ghost" aria-label={`Copy the sign-in details of ${c.candidate}`}
                   onClick={() => copy(credentialText(c), "Sign-in details")}><Copy className="h-3.5 w-3.5" /> Copy</Button></td>
               </tr>
@@ -48,11 +48,11 @@ export function CredentialList({ items }: { items: Credential[] }) {
       <div className="mt-2 flex flex-wrap items-center gap-3">
         {items.length > 1 && (
           <Button size="sm" variant="secondary" onClick={() => downloadCsv("candidate-sign-in-details", items.map((c) => ({
-            Candidate: c.candidate, "E-mail": c.email, Username: c.username, Password: c.password, "Sign in at": c.login_url, "Works until": fmtDateTime(c.closes_at) })))}>
+            Candidate: c.candidate, "E-mail": c.email, ...(link ? {} : { "One-time password or code": c.password }), [link ? "Personal link" : "Sign in at"]: c.login_url, "Works until": fmtDateTime(c.expires_at ?? c.closes_at) })))}>
             <Download className="h-3.5 w-3.5" /> Download all
           </Button>
         )}
-        <p className="text-xs text-slate-500">Sign in at {items[0]?.login_url}. Works until {fmtDateTime(items[0]?.closes_at)}. Send each person only their own details.</p>
+        <p className="text-xs text-slate-500">{!link && <>They sign in at {items[0]?.login_url} with their e-mail address. </>}Each works once, until {fmtDateTime(items[0]?.expires_at ?? items[0]?.closes_at)}. Send each person only their own.</p>
       </div>
     </div>
   );

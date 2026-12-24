@@ -25,8 +25,8 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from ...core import clock
-from ...core.security import CurrentUser, hash_token, new_token
-from ...models import (AssessmentAssignment, AssessmentInstance, Campaign, Candidate, CandidateApplication, EmployeeInvitation, JobOpening,
+from ...core.security import CurrentUser
+from ...models import (AssessmentAssignment, AssessmentInstance, Campaign, Candidate, CandidateApplication, JobOpening,
                        JobSkillRequirement, Organization, Question, QuestionOption, Role, Skill, User, UserRole)
 from ...services.audit import audit
 from ...services.idempotency import once
@@ -34,23 +34,16 @@ from ..assessments import service as exams
 from ..assessments.schemas import AssessmentIn as ExamIn
 from ..assessments.schemas import ScheduleIn
 from ..campaigns import service as campaigns
-from ..notifications.service import can_send_email, frontend_link
+from ..notifications.service import can_send_email
 from ..question_allocation import service as allocation
 from . import credentials
-from .common import get_application_or_404, get_job_or_404, record_move
+from .common import get_job_or_404, record_move
 from .planning import difficulty_split, weighted_split
 from .schemas import RecruitmentAssessmentIn
 
 EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 CHUNK = 50  # candidates finished between two commits
 OPEN_STAGES = ("applied", "invited", "assessment_pending")
-ACCESS = "candidate_access"
-
-
-def _issue_access(db: Session, user: User, expires: datetime, actor_id: int | None) -> str:
-    raw, h = new_token()
-    db.add(EmployeeInvitation(user_id=user.id, token_hash=h, purpose=ACCESS, expires_at=expires, created_by=actor_id))
-    return frontend_link(f"/candidate/access?token={raw}")
 
 
 def _skills(db: Session, job: JobOpening, body: RecruitmentAssessmentIn) -> list[tuple[int, str, float]]:
@@ -383,41 +376,3 @@ def _create(db: Session, cu: CurrentUser, job_id: int, body: RecruitmentAssessme
     return {**out, "status": "done", "assessment_id": c.assessment_id, "instance_id": c.instance_id,
             # Shown to the recruiter only when nothing could be e-mailed; there is no way to read them again later.
             **({"credentials": kept} if kept else {})}
-
-
-def access_link(db: Session, cu: CurrentUser, app_id: int) -> dict:
-    """A fresh personal link for one candidate, for the recruiter to pass on when e-mail is not set up or was lost."""
-    app, _ = get_application_or_404(db, cu, app_id)
-    cand = db.get(Candidate, app.candidate_id)
-    inst = db.get(AssessmentInstance, app.instance_id) if app.instance_id else None
-    user = db.get(User, cand.user_id) if cand.user_id else None
-    if inst is None or user is None or user.status != "candidate":
-        raise HTTPException(409, "This candidate has no assessment yet. Create the recruitment assessment for the job first.")
-    expires = clock.aware(inst.closes_at) + timedelta(days=1)
-    if expires <= clock.now():
-        raise HTTPException(409, "This assessment has closed, so no new link can be made")
-    url = _issue_access(db, user, expires, cu.id)
-    audit(db, cu.id, "recruitment.access_link", "candidate_application", app.id)
-    db.commit()
-    return {"url": url, "expires_at": expires.isoformat()}
-
-
-def enter(db: Session, token: str) -> tuple[User, int]:
-    """The candidate behind an access link. The link works until it expires, so the candidate can come back."""
-    inv = db.scalar(select(EmployeeInvitation).where(EmployeeInvitation.token_hash == hash_token(token or ""),
-                                                     EmployeeInvitation.purpose == ACCESS))
-    user = db.get(User, inv.user_id) if inv else None
-    if not inv or user is None or user.status != "candidate" or clock.aware(inv.expires_at) < clock.now():
-        raise HTTPException(400, "This assessment link is not valid or has expired. Ask the recruiter for a new one.")
-    instance_id = db.scalar(select(CandidateApplication.instance_id).join(Candidate, Candidate.id == CandidateApplication.candidate_id)
-                            .where(Candidate.user_id == user.id, CandidateApplication.instance_id.is_not(None))
-                            .order_by(CandidateApplication.id.desc()).limit(1))
-    if instance_id is None:
-        raise HTTPException(400, "This assessment link is not valid or has expired. Ask the recruiter for a new one.")
-    if inv.used_at is None:
-        inv.used_at = clock.now()   # first opened; opening the link proves the address it was sent to
-        user.email_verified = True
-    user.last_login_at = clock.now()
-    audit(db, user.id, "auth.candidate_access", "user", user.id)
-    db.commit()
-    return user, instance_id

@@ -1,4 +1,4 @@
-"""Every candidate gets their own username and temporary password for one examination.
+"""Every candidate gets their own one-time sign-in for one examination.
 
 They are e-mailed one by one, never logged and never stored readable once sent; the true delivery status is shown.
 New credentials cancel the old ones and keep the same attempt. A candidate reaches the one examination the
@@ -36,11 +36,11 @@ def smtp(db, monkeypatch):
 
 
 def _from_mail(body):
-    return re.search(r"Username: (\S+)", body).group(1), re.search(r"Password: (\S+)", body).group(1)
+    return re.search(r"E-mail: (\S+)", body).group(1), re.search(r"Temporary password: (\S+)", body).group(1)
 
 
 def _login(f, username, password, expect=200):
-    r = f.client.post("/api/auth/candidate-login", json={"username": username, "password": password})
+    r = f.client.post("/api/auth/candidate-login", json={"email" if "@" in username else "username": username, "password": password})
     assert r.status_code == expect, r.text
     return {"Authorization": f"Bearer {r.json()['access_token']}"} if expect == 200 else r.json()
 
@@ -57,12 +57,12 @@ def test_each_candidate_is_mailed_their_own_working_credentials(f, admin, db, hi
         for part in ("DevOps Engineer", "DevOps Engineer screening", "20 minutes", "/candidate/login"):
             assert part in body, part
         username, password = _from_mail(body)
-        assert re.fullmatch(r"TV-CND-[2-9A-HJ-NP-Z]{8}", username) and len(password) >= 12
+        assert username == to and len(password) >= 12 and "works ONCE" in body
         seen.add((username, password))
         home = f.client.get("/api/candidate/home", headers=_login(f, username, password)).json()
         assert home["email"] == to
     assert len({u for u, _ in seen}) == len({p for _, p in seen}) == 3
-    assert {a["access_status"] for a in _apps(f, hiring)} == {"sent"}
+    assert {a["access_status"] for a in _apps(f, hiring)} == {"used"}
 
 
 def test_passwords_are_never_kept_readable_or_logged(f, admin, db, hiring, smtp, caplog):  # noqa: F811
@@ -85,8 +85,8 @@ def test_without_a_mail_server_the_recruiter_gets_the_credentials_once_to_pass_o
     assert len(out["credentials"]) == 3 and {a["access_status"] for a in _apps(f, hiring)} == {"not_set_up"}
     c = out["credentials"][0]
     _login(f, c["username"], c["password"])
-    assert _login(f, c["username"], "wrong-Password-1", 401)["detail"] == "Incorrect username or password"
-    assert _login(f, "TV-CND-AAAAAAAA", c["password"], 401)["detail"] == "Incorrect username or password"
+    assert _login(f, c["username"], "wrong-Password-1", 401)["detail"] == "The e-mail address and the access details do not match"
+    assert _login(f, "TV-CND-AAAAAAAA", c["password"], 401)["detail"] == "The e-mail address and the access details do not match"
 
 
 def test_new_credentials_cancel_the_old_ones_and_keep_the_same_attempt(f, admin, db, hiring, smtp):  # noqa: F811
@@ -98,14 +98,15 @@ def test_new_credentials_cancel_the_old_ones_and_keep_the_same_attempt(f, admin,
     hdr = _login(f, *old)
     first = f.client.post(f"/api/exams/{out['instance_id']}/start", headers=hdr).json()
     fresh = f.api("POST", f"/recruitment/applications/{app['id']}/credentials", hiring["recruiter"], 200).json()
-    assert (fresh["username"], fresh["password"]) != old
+    assert fresh["emailed"] and "password" not in fresh                       # it went to the candidate: nobody else sees it
+    mail.process_email_queue(db)
+    new = _from_mail([b for to, _, b in smtp if to == "asha@example.org"][-1])
+    assert new != old and next(a for a in _apps(f, hiring) if a["id"] == app["id"])["access_status"] == "resent"
     _login(f, *old, 401)
     r = f.client.get("/api/candidate/home", headers=hdr)                      # the session opened with them ends too
     assert r.status_code == 401 and r.json()["code"] == "credentials_replaced"
-    again = f.client.post(f"/api/exams/{out['instance_id']}/start", headers=_login(f, fresh["username"], fresh["password"])).json()
+    again = f.client.post(f"/api/exams/{out['instance_id']}/start", headers=_login(f, *new)).json()
     assert again["attempt"]["id"] == first["attempt"]["id"] and again["attempt"]["deadline_at"] == first["attempt"]["deadline_at"]
-    mail.process_email_queue(db)
-    assert next(a for a in _apps(f, hiring) if a["id"] == app["id"])["access_status"] == "resent"
     f.api("POST", f"/recruitment/applications/{app['id']}/credentials", f.user("hm@test.local", roles=("hiring_manager",)), 403)
     assert db.scalar(select(AuditLog).where(AuditLog.action == "recruitment.credentials.reissue")) is not None
 
@@ -128,12 +129,103 @@ def test_a_mail_that_fails_is_shown_as_retrying_then_failed(f, admin, db, hiring
 
 
 def test_access_ends_when_the_window_closes(f, admin, db, hiring):  # noqa: F811
-    c = _assess(f, hiring)["credentials"][0]
+    c, unused = _assess(f, hiring)["credentials"][:2]
     clock.set_now(ist(2026, 12, 8, 10, 0))
     hdr = _login(f, c["username"], c["password"])
     clock.set_now(ist(2026, 12, 8, 10, 25))                                  # closed 24 hours after opening at 10:01
-    assert "closed" in _login(f, c["username"], c["password"], 403)["detail"]
+    assert "closed" in _login(f, unused["username"], unused["password"], 403)["detail"]
     assert f.client.get("/api/candidate/home", headers=hdr).status_code == 401
+
+
+def test_a_sign_in_opens_the_examination_once_and_the_session_survives_a_reload(f, admin, db, hiring):  # noqa: F811
+    out = _assess(f, hiring)
+    c = out["credentials"][0]
+    clock.set_now(ist(2026, 12, 7, 10, 5))
+    hdr = _login(f, c["email"], c["password"])
+    attempt = f.client.post(f"/api/exams/{out['instance_id']}/start", headers=hdr).json()["attempt"]["id"]
+    assert _login(f, c["email"], c["password"], 403)["code"] == "used"          # a second browser gets nothing
+    clock.set_now(ist(2026, 12, 7, 12, 30))                                     # a long pause, then the same browser again
+    assert f.client.get("/api/candidate/home", headers=hdr).status_code == 200
+    assert f.client.post(f"/api/exams/{out['instance_id']}/start", headers=hdr).status_code in (200, 409)
+    app = next(a for a in _apps(f, hiring) if a["id"] == c["application_id"])
+    assert app["access"]["status"] == "used" and app["access"]["used_at"] and app["access"]["expires_at"]
+    assert attempt
+
+
+def test_two_sign_ins_at_the_same_moment_cannot_both_win(f, admin, db, hiring, monkeypatch):  # noqa: F811
+    from app.modules.recruitment import credentials
+    c = _assess(f, hiring)["credentials"][0]
+    clock.set_now(ist(2026, 12, 7, 10, 5))
+    real, seen = credentials._find, []
+
+    def slow(s, name, password):  # the second one arrives after the first has read "not used yet"
+        found = real(s, name, password)
+        if not seen:
+            seen.append(1)
+            seen.append(f.client.post("/api/auth/candidate-login", json={"email": c["email"], "password": c["password"]}).status_code)
+        return found
+    monkeypatch.setattr(credentials, "_find", slow)
+    codes = [f.client.post("/api/auth/candidate-login", json={"email": c["email"], "password": c["password"]}).status_code, seen[1]]
+    assert sorted(codes) == [200, 403]
+
+
+def test_a_sign_in_before_the_opening_is_not_wasted(f, admin, db, hiring):  # noqa: F811
+    c = _assess(f, hiring, opens_at="2026-12-07T14:00")["credentials"][0]
+    r = _login(f, c["email"], c["password"], 403)
+    assert r["code"] == "not_open" and "14:00" in r["detail"] and "not been used" in r["detail"]
+    assert _login(f, c["email"], "wrong-Password-1", 401)["code"] == "bad_credentials"   # the time is told only to the right person
+    clock.set_now(ist(2026, 12, 7, 13, 40))
+    _login(f, c["email"], c["password"])
+
+
+def test_hr_chooses_the_kind_and_how_long_it_works(f, admin, db, hiring):  # noqa: F811
+    f.api("PUT", "/recruitment/access-policy", hiring["recruiter"], 200, json={"method": "code", "valid_hours": 2})
+    f.api("PUT", "/recruitment/access-policy", hiring["recruiter"], 422, json={"method": "none"})
+    f.api("PUT", "/recruitment/access-policy", f.user("hm@test.local", roles=("hiring_manager",)), 403, json={"method": "link"})
+    c, late = _assess(f, hiring)["credentials"][:2]
+    assert re.fullmatch(r"[2-9A-HJ-NP-Z]{5}-[2-9A-HJ-NP-Z]{5}", c["password"])
+    clock.set_now(ist(2026, 12, 7, 10, 5))
+    _login(f, c["email"], c["password"].lower().replace("-", " "))
+    clock.set_now(ist(2026, 12, 7, 12, 30))
+    assert _login(f, late["email"], late["password"], 403)["code"] == "expired"
+    f.api("PUT", "/recruitment/access-policy", hiring["recruiter"], 200, json={"method": "link"})
+    new = f.api("POST", f"/recruitment/applications/{late['application_id']}/credentials", hiring["recruiter"], 200).json()
+    user, secret = new["login_url"].split("#")[1].split(".", 1)
+    _login(f, user, secret)
+
+
+def test_revoking_ends_the_sign_in_and_the_session(f, admin, db, hiring):  # noqa: F811
+    c = _assess(f, hiring)["credentials"][0]
+    clock.set_now(ist(2026, 12, 7, 10, 5))
+    hdr = _login(f, c["email"], c["password"])
+    f.api("POST", f"/recruitment/applications/{c['application_id']}/credentials/revoke", hiring["recruiter"], 200)
+    assert f.client.get("/api/candidate/home", headers=hdr).status_code == 401
+    _login(f, c["email"], c["password"], 401)
+    f.api("POST", f"/recruitment/applications/{c['application_id']}/credentials/revoke", hiring["recruiter"], 409)
+    f.api("POST", f"/recruitment/applications/{c['application_id']}/credentials/revoke", f.user("e@test.local"), 403)
+
+
+def test_a_hired_candidate_becomes_one_onboarding_record_and_the_recruitment_history_stays(f, admin, db, hiring):  # noqa: F811
+    from app.models import Candidate, OnboardingRecord, User
+    c = _assess(f, hiring)["credentials"][0]
+    url = f"/recruitment/applications/{c['application_id']}"
+    hr = f.user("hr@test.local", roles=("hr_manager", "recruiter"))
+    f.api("POST", url + "/employee", hr, 409, json={})                                  # not hired
+    from app.models import CandidateApplication
+    db.get(CandidateApplication, c["application_id"]).stage = "hired"
+    db.commit()
+    f.api("POST", url + "/employee", hiring["recruiter"], 403, json={})                 # a recruiter alone cannot make employees
+    rid = f.api("POST", url + "/employee", hr, 201, json={"email": c["email"], "employee_code": "EMP-90"}).json()["onboarding_record_id"]
+    f.api("POST", url + "/employee", hr, 409, json={})
+    db.expire_all()
+    rec, cand = db.get(OnboardingRecord, rid), db.scalar(select(Candidate).where(Candidate.email == c["email"]))
+    assert (rec.status, rec.full_name, rec.department_id) == ("draft", c["candidate"], hiring["job"]["department_id"])
+    account = db.get(User, cand.user_id)
+    assert account.status == "candidate" and account.email != c["email"]                # history kept, address free for the employee account
+    from app.modules.onboarding.service import problems
+    assert not [p for p in problems(db, [rec])[rid] if p["kind"] == "duplicate"]
+    assert f.api("GET", url, hr, 200).json()["employee_record"] == rid
+    _login(f, c["username"], c["password"], 401)
 
 
 def test_candidate_a_cannot_reach_candidate_b_or_their_own_other_examination(f, admin, db, hiring):  # noqa: F811

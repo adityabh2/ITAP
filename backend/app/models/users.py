@@ -32,6 +32,7 @@ class EmployeeProfile(IdMixin, TimestampMixin, Base):
     manager_id: Mapped[int | None] = fk("users.id")
     joining_date: Mapped[date | None] = mapped_column(Date, index=True)
     phone: Mapped[str | None] = mapped_column(String(32))
+    participates: Mapped[bool | None] = mapped_column(Boolean)  # sits examinations; None: decided by the roles (migration 0032)
 
 
 class EmployeeInvitation(IdMixin, TimestampMixin, Base):
@@ -54,6 +55,9 @@ class RegistrationRequest(IdMixin, TimestampMixin, Base):
     requested_department_id: Mapped[int | None] = fk("departments.id")
     requested_department_name: Mapped[str | None] = mapped_column(String(150))
     employee_code: Mapped[str | None] = mapped_column(String(64))
+    requested_designation_id: Mapped[int | None] = mapped_column(Integer)  # migration 0032
+    requested_designation_name: Mapped[str | None] = mapped_column(String(150))  # a title that is not in the list yet
+    on_roster: Mapped[bool | None] = mapped_column(Boolean)  # the employee code was on HR's records; None: asked before 0032
     status: Mapped[str] = mapped_column(String(32), default="pending", index=True)  # OPEN | approved | rejected
     decided_by: Mapped[int | None] = fk("users.id")
     decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

@@ -1,4 +1,5 @@
 export { KpiTile, type KpiTone } from "./KpiTile";
+export { Hero3D, type HeroFact } from "./Hero3D";
 export { ChartCard } from "./ChartCard";
 export { FilterBar, type FilterDef, type FilterOption } from "./FilterBar";
 export { RangeChips } from "./RangeChips";

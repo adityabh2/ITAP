@@ -140,8 +140,8 @@ describe("sign-in", () => {
     fireEvent.change(screen.getByLabelText("Password"), { target: { value: "example-only" } });
     fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
     await waitFor(() => expect(calls.find((c) => c.path === "/auth/login")?.body.email).toBe("E-7"));
-    expect(screen.getByRole("link", { name: /cannot sign in/ }).getAttribute("href")).toBe("/register");
-    expect(screen.getByRole("link", { name: /Candidate sign-in/ }).getAttribute("href")).toBe("/candidate/login");
+    expect(screen.getByRole("link", { name: /Employee Enrollment/ }).getAttribute("href")).toBe("/enroll");
+    expect(screen.getByRole("link", { name: /Candidate examination/ }).getAttribute("href")).toBe("/candidate/login");
   });
 });
 
@@ -156,7 +156,7 @@ describe("access requests", () => {
   it("appear in People & Onboarding, and approving sends the details HR checked", async () => {
     perms = ["onboarding.manage", "registrations.approve"];
     open("/admin/onboarding");
-    fireEvent.click(await screen.findByRole("button", { name: /Access requests/ }, slow));
+    fireEvent.click(await screen.findByRole("button", { name: /Enrollments/ }, slow));
     fireEvent.click(await screen.findByRole("button", { name: "Review the request of Ravi Menon" }, slow));
     await waitFor(() => expect(calls.some((c) => c.path === "/registrations/11/review")).toBe(true));
     fireEvent.change(screen.getByLabelText("Employee code"), { target: { value: "E-78" } });
@@ -178,18 +178,31 @@ describe("access requests", () => {
     fireEvent.click(screen.getByRole("button", { name: "Reject request" }));
     await waitFor(() => expect(calls.find((c) => c.path === "/registrations/11/reject")?.body).toEqual({ note: "Not an employee" }));
   }, 30000);
-  it("are sent from the sign-in page with a code and an e-mail, without a password", async () => {
+  it("start with a code and an e-mail that HR knows, and end with a request to HR", async () => {
     localStorage.clear();
-    answers["/auth/registration-options"] = { allow_self_registration: true, require_registration_code: false, require_employee_id: true, departments: [{ id: 1, name: "Cloud" }] };
-    answers["POST /auth/access-request"] = { status: "pending_approval" };
-    open("/register");
-    fireEvent.click(await screen.findByRole("button", { name: "Send request" }, slow));
+    answers["/auth/registration-options"] = { allow_self_registration: true, require_registration_code: false };
+    answers["POST /auth/enroll/start"] = { state: "verify", ticket: "t-1" };
+    answers["POST /auth/enroll/verify"] = { ok: true };
+    answers["POST /auth/enroll/profile"] = { email: "ravi@example.org", employee_code: "E-77", on_roster: true, email_verified: true, resume: false, topics: [], skills: ["Docker", "Linux"],
+      known: { full_name: "Ravi Menon", department_id: 1, designation_id: null }, departments: [{ id: 1, name: "Cloud" }], designations: [{ id: 2, name: "DevOps Engineer" }] };
+    answers["POST /auth/enroll/finish"] = { status: "pending" };
+    open("/register");  // the old address still leads here
+    fireEvent.click(await screen.findByRole("button", { name: /Continue/ }, slow));
     expect(screen.getByText("Enter your employee code")).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Employee code"), { target: { value: " E-77 " } });
     fireEvent.change(screen.getByLabelText("Work e-mail"), { target: { value: "ravi@example.org" } });
-    fireEvent.change(screen.getByLabelText("Full name"), { target: { value: "Ravi Menon" } });
-    fireEvent.click(screen.getByRole("button", { name: "Send request" }));
-    await screen.findByText("Request sent");
-    expect(calls.find((c) => c.path === "/auth/access-request")?.body).toEqual({ full_name: "Ravi Menon", email: "ravi@example.org", employee_code: "E-77", department_id: null, registration_code: null });
+    fireEvent.click(screen.getByRole("button", { name: /Continue/ }));
+    fireEvent.change(await screen.findByLabelText("Six-digit code", undefined, slow), { target: { value: "123456" } });
+    expect((await screen.findByLabelText<HTMLInputElement>("Full name", undefined, slow)).disabled).toBe(true);  // HR filled it in
+    fireEvent.change(screen.getByLabelText("Designation"), { target: { value: "2" } });
+    fireEvent.click(screen.getByRole("button", { name: /Continue/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Docker" }));
+    fireEvent.change(screen.getByLabelText("Search skills"), { target: { value: "Zabbix" } });
+    fireEvent.click(screen.getByRole("button", { name: /Suggest/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Continue/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /Send to HR/ }));
+    await screen.findByText("Sent to HR", undefined, slow);
+    expect(calls.find((c) => c.path === "/auth/enroll/start")?.body).toMatchObject({ employee_code: "E-77", email: "ravi@example.org", exception: false });
+    expect(calls.find((c) => c.path === "/auth/enroll/finish")?.body).toMatchObject({ ticket: "t-1", designation_id: 2, topics: ["Docker", "Zabbix"] });
   }, 30000);
 });

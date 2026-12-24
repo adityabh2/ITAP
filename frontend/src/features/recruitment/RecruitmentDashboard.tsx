@@ -5,8 +5,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { Briefcase, CheckCircle2, ChevronRight, ClipboardList, Hourglass, Plus, UserCheck, UserPlus, Users } from "lucide-react";
 import { Link } from "react-router-dom";
-import { ChartCard, KpiTile } from "@/components/dashboard";
-import { Button, Card, CardHeader, EmptyState, ErrorBox, Loading, PageHeader } from "@/components/ui";
+import { ChartCard, Hero3D, KpiTile } from "@/components/dashboard";
+import { Button, Card, CardHeader, EmptyState, ErrorBox, Loading } from "@/components/ui";
 import { useAuth } from "@/contexts/AuthContext";
 import { PeriodBars, StatusSplit, type Series } from "@/features/dashboard/charts";
 import { get } from "@/services/api-client";
@@ -28,6 +28,7 @@ export default function RecruitmentDashboard() {
   // Only what is really waiting for the recruiter; each line opens the list it talks about.
   const todo = [
     { n: d.resumes.details, text: d.resumes.details === 1 ? "resume has no name or e-mail address" : "resumes have no name or e-mail address", to: "/admin/recruitment/resumes?state=details" },
+    { n: d.resumes.confirm, text: d.resumes.confirm === 1 ? "resume is ready for you to confirm" : "resumes are ready for you to confirm", to: "/admin/recruitment/resumes?state=confirm" },
     { n: d.resumes.review, text: d.resumes.review === 1 ? "resume has skills to check" : "resumes have skills to check", to: "/admin/recruitment/resumes?state=review" },
     { n: s.applied, text: s.applied === 1 ? "candidate has not been invited" : "candidates have not been invited", to: "/admin/recruitment/candidates?stage=applied" },
     { n: undelivered, text: undelivered === 1 ? "candidate did not get their sign-in details by e-mail" : "candidates did not get their sign-in details by e-mail", to: "/admin/recruitment/invitations" },
@@ -36,27 +37,33 @@ export default function RecruitmentDashboard() {
   ].filter((t) => t.n > 0);
   return (
     <div className="space-y-5">
-      <PageHeader title="Recruitment Dashboard" description="Open jobs, candidates and what needs you now."
+      <Hero3D inPage title={todo.length ? `${todo[0].n} ${todo[0].text}` : d.open_jobs ? "Nothing is waiting for you" : "Create a job to start hiring"}
+        ring={{ value: inv.generated ? Math.round((inv.used / inv.generated) * 100) : null, label: "invited candidates signed in" }}
+        facts={[{ label: "new in 7 days", value: d.new_applications, to: "/admin/recruitment/candidates" }, { label: "to decide", value: s.evaluated, to: "/admin/recruitment/candidates?stage=evaluated" }]}
         actions={can("recruitment.manage") && (d.open_jobs
           ? <><Button variant="secondary" asChild><Link to="/admin/recruitment/jobs?new=1"><Plus aria-hidden className="h-4 w-4" /> Create job</Link></Button>
             <Button asChild><Link to="/admin/recruitment/resumes?upload=1"><UserPlus aria-hidden className="h-4 w-4" /> Add candidates</Link></Button></>
           : <Button asChild><Link to="/admin/recruitment/jobs?new=1"><Plus aria-hidden className="h-4 w-4" /> Create job</Link></Button>)} />
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
         <KpiTile tone="indigo" icon={<Briefcase />} label="Open jobs" value={d.open_jobs} hint={`${d.jobs} in all`} href="/admin/recruitment/jobs" />
-        <KpiTile tone="indigo" icon={<Users />} label="Candidates" value={d.candidates} hint={`${d.new_applications} new in 7 days`} href="/admin/recruitment/candidates" />
+        <KpiTile tone="indigo" icon={<Users />} label="Candidates" value={d.candidates} hint={`${d.applications} applications`} href="/admin/recruitment/candidates" />
         <KpiTile tone="indigo" icon={<ClipboardList />} label="Assessments open" value={d.assessments.open} hint={`${d.assessments.upcoming} still to come`} href="/admin/recruitment/exams" />
         <KpiTile tone="indigo" icon={<Hourglass />} label="Not finished yet" value={waiting} hint={`${s.in_progress} being taken now`} href="/admin/recruitment/invitations" />
-        <KpiTile tone="indigo" icon={<UserCheck />} label="Shortlisted" value={s.shortlisted + s.interview} hint={`${s.hired} hired`} href="/admin/recruitment/shortlisting" />
+        <KpiTile tone="indigo" icon={<UserCheck />} label="Shortlisted" value={s.shortlisted + s.interview} hint={`${s.hired} hired`} href="/admin/recruitment/evaluation" />
       </div>
-      <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-4">
         <ChartCard className="xl:col-span-2" title="Applications and assessments" subtitle={`Each week, last ${d.weeks.length} weeks`} empty={!d.weeks.some((w) => w.applied || w.assessed)} emptyText="Appears with the first candidate."
           csv={{ name: "recruitment-weeks", rows: d.weeks.map((w) => ({ week_start: w.start, applied: w.applied, assessed: w.assessed })) }}>
           <PeriodBars data={d.weeks} series={WEEKLY} label="Applications and finished assessments by week" />
         </ChartCard>
         <ChartCard title="Resumes" subtitle={`${d.resumes.all} uploaded`} empty={!d.resumes.all} emptyText="Appears with the first resume."
           actions={<Link to="/admin/recruitment/resumes" className="text-xs font-semibold text-accent-700 hover:underline">All resumes</Link>}>
-          <StatusSplit label="Resumes by status" parts={[{ label: "Ready", value: d.resumes.ready, tone: "good" }, { label: "Being read", value: d.resumes.reading, tone: "open" },
+          <StatusSplit label="Resumes by status" parts={[{ label: "Ready", value: d.resumes.ready, tone: "good" }, { label: "Being read", value: d.resumes.reading, tone: "open" }, { label: "To confirm", value: d.resumes.confirm, tone: "look" },
             { label: "Skills to check", value: d.resumes.review, tone: "look" }, { label: "Details missing", value: d.resumes.details, tone: "look" }]} />
+        </ChartCard>
+        <ChartCard title="E-mail addresses" subtitle="Found in the resumes" empty={!d.emails || !Object.values(d.emails).some(Boolean)} emptyText="Appears with the first resume.">
+          {d.emails && <StatusSplit label="E-mail addresses by status" parts={[{ label: "Confirmed", value: d.emails.confirmed, tone: "good" }, { label: "One found", value: d.emails.found, tone: "open" },
+            { label: "Several, choose one", value: d.emails.several, tone: "look" }, { label: "E-mail required", value: d.emails.missing, tone: "look" }]} />}
         </ChartCard>
       </div>
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-5">

@@ -32,6 +32,7 @@ class EmployeeUpdate(BaseModel):
     manager_id: int | None = None
     joining_date: date | None = None
     phone: str | None = None
+    participates: bool | None = None  # takes part in examinations; null: decided by their roles
 
 
 class MoveIn(BaseModel):
@@ -53,6 +54,7 @@ class ApproveIn(BaseModel):
     designation_id: int | None = None
     manager_id: int | None = None
     note: str | None = None
+    add_designation: bool = False  # add the title the person asked for to the list of designations
     employee_code: str | None = Field(None, max_length=64)  # corrected by the approver; default: what the person entered
 
 

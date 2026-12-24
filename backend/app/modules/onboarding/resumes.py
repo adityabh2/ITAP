@@ -35,7 +35,8 @@ UNREADABLE = "This file could not be read. Try again, or fill in the details by 
 FIELDS = ("full_name", "email", "phone", "employee_code")
 
 SETTING = "onboarding"
-DEFAULTS = {"ai_resumes": False, "second_person": False, "create_accounts": True, "match_by": ["email", "employee_code", "file_name"]}
+DEFAULTS = {"ai_resumes": False, "second_person": False, "create_accounts": True, "employee_resume": False,
+            "auto_approve_enrollment": False, "match_by": ["email", "employee_code", "file_name"]}
 
 
 def rules(db: Session) -> dict:

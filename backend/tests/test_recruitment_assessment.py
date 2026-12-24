@@ -47,10 +47,9 @@ def _apps(f, h):
 
 
 def _enter(f, h, app_id):
-    """The candidate opens their access link. Returns the headers of their restricted session."""
-    link = f.api("POST", f"/recruitment/applications/{app_id}/access-link", h["recruiter"], 200).json()
-    token = link["url"].split("token=")[1]
-    out = f.client.post("/api/auth/candidate-access", json={"token": token})
+    """The candidate signs in with a new one-time sign-in. Returns the headers of their restricted session."""
+    new = f.api("POST", f"/recruitment/applications/{app_id}/credentials", h["recruiter"], 200).json()
+    out = f.client.post("/api/auth/candidate-login", json={"email": new["email"], "password": new["password"]})
     assert out.status_code == 200, out.text
     return {"Authorization": f"Bearer {out.json()['access_token']}"}, out.json()["me"]
 
@@ -93,7 +92,7 @@ def test_too_few_questions_blocks_it_and_keeps_nothing(f, admin, db, hiring):
     f.api("POST", f"/recruitment/jobs/{hiring['job']['id']}/assessment", f.user("emp@test.local"), 403, json={"name": "x"})
 
 
-def test_a_candidate_gets_in_only_through_their_link_and_reaches_only_their_examination(f, admin, db, hiring):
+def test_a_candidate_gets_in_only_with_their_own_sign_in_and_reaches_only_their_examination(f, admin, db, hiring):
     out = _assess(f, hiring)
     app = _apps(f, hiring)[0]
     hdr, me = _enter(f, hiring, app["id"])
@@ -105,11 +104,11 @@ def test_a_candidate_gets_in_only_through_their_link_and_reaches_only_their_exam
     for path in ("/api/employees/options", "/api/skills", "/api/recruitment/jobs", "/api/me/expertise", "/api/departments", "/api/modules"):
         assert f.client.get(path, headers=hdr).status_code == 403, path
     assert f.client.post("/api/modules", headers=hdr, json={"name": "Mine", "topics": ["x"]}).status_code == 403
-    # No password sign-in for a candidate, and a wrong or stale link is refused.
+    # A candidate cannot use the employees' sign-in, and the old reusable links are gone.
     assert f.client.post("/api/auth/login", json={"email": app["email"], "password": "anything-At-all-1"}).status_code in (401, 403)
-    assert f.client.post("/api/auth/candidate-access", json={"token": "not-a-real-token"}).status_code == 400
-    # An employee cannot fetch a candidate's link.
-    f.api("POST", f"/recruitment/applications/{app['id']}/access-link", f.user("emp@test.local"), 403)
+    assert f.client.post("/api/auth/candidate-access", json={"token": "x"}).status_code in (404, 405)
+    # An employee cannot make a candidate's sign-in.
+    f.api("POST", f"/recruitment/applications/{app['id']}/credentials", f.user("emp@test.local"), 403)
 
 
 def test_sitting_the_examination_updates_the_pipeline_and_shows_the_result_to_the_recruiter(f, admin, db, hiring):

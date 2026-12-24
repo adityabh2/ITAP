@@ -145,6 +145,14 @@ def test_switching_a_rule_on_again_does_not_catch_up(f, admin, db, team):
     assert service.prepare_due(db) == 0
 
 
+def test_a_rule_saved_as_a_draft_does_nothing_until_it_is_switched_on(f, admin, db, team):
+    _questions(f, admin, team["skill"], 5)
+    rule = _rule(f, admin, team, is_active=False)
+    assert rule["is_active"] is False and service.prepare_due(db) == 0
+    f.api("POST", f"/assessment-automation/rules/{rule['id']}/active", admin, 200, json={"is_active": True})
+    assert service.prepare_due(db) == 1
+
+
 def test_an_undecided_examination_expires_and_cannot_be_published(f, admin, db, team):
     _questions(f, admin, team["skill"], 6)
     rule = _rule(f, admin, team)
@@ -248,3 +256,62 @@ def test_failed_items_are_retried_from_the_control_centre(f, admin, db, team):
     assert f.api("POST", "/system/automation/jobs/read_resumes/retry", admin, 200, json={}).json()["retried"] == 1
     db.expire_all()
     assert db.get(OnboardingRecord, rec.id).status == "uploaded"
+
+
+def test_every_two_weeks_is_fourteen_days_from_the_first_date(f, admin, db, team):
+    _questions(f, admin, team["skill"], 6)
+    f.api("POST", "/assessment-automation/rules", admin, 422, json={"name": "x", "trigger": "fortnightly", "department_ids": [team["dept"]]})
+    when = {"trigger": "fortnightly", "starts_on": "2026-11-04", "time": "10:00"}
+    seen = f.api("POST", "/assessment-automation/rules/preview", admin, 200, json=when).json()["upcoming"]
+    assert [d["day"] for d in seen] == ["2026-11-04", "2026-11-18", "2026-12-02", "2026-12-16", "2026-12-30", "2027-01-13"]
+    rule = _rule(f, admin, team, name="Fortnight", **when, weekday=0)
+    assert service.prepare_due(db) == 1 and service.prepare_due(db) == 0
+    clock.set_now(ist(2026, 11, 11, 9))                                                      # the week between: nothing, however often it is asked
+    assert [r.period_key for r in db.scalars(select(AssessmentRun))] == ["fortnight-2026-11-04"]
+    before = db.scalar(select(func.count()).select_from(AssessmentRun))
+    service.prepare_due(db)
+    assert db.scalar(select(func.count()).select_from(AssessmentRun)) == before
+    # Renaming or pausing it never moves the rhythm.
+    body = {"name": "Renamed", "department_ids": [team["dept"]], "skill_ids": [team["skill"]], "questions": 5, "duration_minutes": 20, **when}
+    f.api("PUT", f"/assessment-automation/rules/{rule['id']}", admin, 200, json=body)
+    for on in (False, True):
+        out = f.api("POST", f"/assessment-automation/rules/{rule['id']}/active", admin, 200, json={"is_active": on}).json()
+    assert out["next_opens_at"].startswith("2026-11-18T10:00") and [u["day"] for u in out["upcoming"]][:2] == ["2026-11-18", "2026-12-02"]
+
+
+def test_the_opening_hour_stays_when_the_clocks_change():
+    from zoneinfo import ZoneInfo
+    tz = ZoneInfo("Europe/London")
+    got = service.occasions("fortnightly", {"time": "09:30", "starts_on": "2026-10-14"}, tz, MONDAY.replace(month=10, day=10), 2)
+    assert [o.strftime("%Y-%m-%d %H:%M") for o in got] == ["2026-10-14 09:30", "2026-10-28 09:30"] and got[0].utcoffset() != got[1].utcoffset()
+
+
+def test_one_occasion_is_skipped_and_the_end_date_ends_the_rule(f, admin, db, team):
+    _questions(f, admin, team["skill"], 6)
+    rule = _rule(f, admin, team, ends_on="2026-11-18")
+    url = f"/assessment-automation/rules/{rule['id']}"
+    assert [u["day"] for u in rule["upcoming"]] == ["2026-11-04", "2026-11-11", "2026-11-18"]
+    service.prepare_due(db)
+    f.api("POST", url + "/skip", admin, 422, json={"day": "2026-11-05"})
+    out = f.api("POST", url + "/skip", admin, 200, json={"day": "2026-11-04"}).json()
+    assert out["next_opens_at"].startswith("2026-11-11") and out["upcoming"][0]["skipped"]
+    db.expire_all()
+    assert db.scalar(select(AssessmentRun.status)) == "dismissed"
+    back = f.api("POST", url + "/skip", admin, 200, json={"day": "2026-11-04", "skipped": False}).json()
+    assert back["upcoming"][0] == {**back["upcoming"][0], "skipped": False, "status": "needs_approval"}
+    clock.set_now(ist(2026, 11, 19, 9))
+    ended = f.api("GET", "/assessment-automation/rules", admin, 200).json()[0]
+    assert ended["finished"] and ended["next_opens_at"] is None
+    service.prepare_due(db)                                                                  # nothing more, and no error
+
+
+def test_people_who_run_talvo_are_not_assessed_unless_named_or_marked(f, admin, db, team):
+    from app.modules.assessments.audience import sitters
+    hr = f.user("hr@test.local", roles=("hr_manager",), department_id=team["dept"])
+    me = lambda u: f.api("GET", "/auth/me", u, 200).json()["participates"]  # noqa: E731
+    staff = {p.id for p in team["people"]}
+    assert set(sitters(db, {"department_ids": [team["dept"]]})[0]) == staff == set(sitters(db, {"all_employees": True})[0])
+    assert set(sitters(db, {"user_ids": [hr.id]})[0]) == {hr.id}
+    assert (me(hr), me(admin), me(team["people"][0])) == (False, False, True)
+    f.api("PUT", f"/employees/{hr.id}", admin, 200, json={"participates": True})
+    assert me(hr) and hr.id in sitters(db, {"all_employees": True})[0]

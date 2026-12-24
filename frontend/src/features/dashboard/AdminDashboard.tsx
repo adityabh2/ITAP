@@ -8,9 +8,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, CalendarClock, CheckCircle2, ClipboardCheck, ClipboardList, FileSearch, RefreshCw, Target, UserCheck, Users } from "lucide-react";
 import { Link } from "react-router-dom";
-import { ChartCard, FilterBar, KpiTile, RangeChips, SkillBars, useDateRange, useUrlFilters, type FilterDef } from "@/components/dashboard";
-import { TrendArea } from "@/components/charts";
-import { Button, Card, CardHeader, EmptyState, ErrorBox, PageHeader, SkeletonCard } from "@/components/ui";
+import { ChartCard, FilterBar, Hero3D, KpiTile, RangeChips, SkillBars, useDateRange, useUrlFilters, type FilterDef } from "@/components/dashboard";
+import { DistributionBars, Donut, TrendArea } from "@/components/charts";
+import { Button, Card, CardHeader, EmptyState, ErrorBox, SkeletonCard } from "@/components/ui";
 import { PendingRegistrationsCard } from "@/features/employees/PendingRegistrations";
 import { pct } from "@/features/performance-centre/centre";
 import { useSetupStatus } from "@/features/setup/api";
@@ -79,12 +79,14 @@ export default function Dashboard() {
 
   return (
     <div className="space-y-5">
-      <PageHeader title={`${greeting()}, ${me?.user.full_name?.split(" ")[0] ?? ""}`}
-        description={<>How {team ? "your team is" : "your employees are"} doing in their examinations.{o && ` Updated ${fmtDateTime(o.generated_at, { dateStyle: undefined })}.`}</>}
+      <Hero3D title={`${greeting()}, ${me?.user.full_name?.split(" ")[0] ?? ""}`}
+        text={<>How {team ? "your team is" : "your employees are"} doing in their examinations.{o && ` Updated ${fmtDateTime(o.generated_at, { dateStyle: undefined })}.`}</>}
         actions={<>
           <Button variant="secondary" onClick={() => home.refetch()} aria-label="Refresh dashboard"><RefreshCw aria-hidden className={cn("h-4 w-4", home.isFetching && "animate-spin")} /> Refresh</Button>
           {can("assessments.manage") && <Button asChild><Link to="/admin/exams/create"><ClipboardCheck aria-hidden className="h-4 w-4" /> Create Examination</Link></Button>}
-        </>} />
+        </>}
+        ring={results ? { value: s?.kpis.completion_rate, label: "examinations completed" } : { value: home.data?.analytics?.kpis.average_percent, label: "average score" }}
+        facts={o?.sessions ? [{ label: "open now", value: o.sessions.running.length, to: "/admin/exams/calendar" }, { label: "in the next 14 days", value: o.sessions.upcoming.length, to: "/admin/exams/calendar" }] : []} />
 
       {can("registrations.approve") && <PendingRegistrationsCard />}
       {!team && (can("org.manage") || can("settings.manage")) && needsSetup(setup.data) && setup.data && <SetupChecklist status={setup.data} />}
@@ -113,6 +115,7 @@ function Figures({ s, o, loading, filters, canBuild }: { s?: Summary; o?: Overvi
   const all = s ? Object.values(s.activity).reduce((a, b) => a + b, 0) : 0;
   const people = (extra: Record<string, string>) => `/admin/results/employees${qs({ ...filters, ...extra })}`;
   const vs = s ? ` compared with the ${s.period.days} days before` : undefined;
+  const scores = (s?.distribution ?? []).reduce((n, b) => n + b.count, 0);
   const oneSkill = !!filters.skill_id;
 
   return <>
@@ -122,8 +125,8 @@ function Figures({ s, o, loading, filters, canBuild }: { s?: Summary; o?: Overvi
         hint={k && k.employees > k.active_employees ? `${k.employees - k.active_employees} not active yet` : k ? "everyone is active" : undefined} />
       <KpiTile loading={loading} tone="indigo" icon={<ClipboardList />} label="Examinations pending" value={s ? s.activity.scheduled + s.activity.available + s.activity.in_progress : 0} href="/admin/exams/assessments"
         hint={k ? `${k.conducted} held, ${k.upcoming} still to come` : undefined} />
-      <KpiTile loading={loading} tone="indigo" icon={<CheckCircle2 />} label="Completion rate" value={pct(k?.completion_rate)} href={people({})}
-        hint={!s ? undefined : oneSkill ? "not counted per skill" : `${s.activity.completed} completed, ${s.activity.missed} missed`} />
+      <KpiTile loading={loading} tone="indigo" icon={<CheckCircle2 />} label="Examinations completed" value={s?.activity.completed ?? 0} href={people({})}
+        hint={s ? `${s.activity.missed} missed` : undefined} />
       <KpiTile loading={loading} tone="indigo" icon={<Target />} label="Average score" value={pct(k?.average)} href={people({})}
         delta={change(k?.average, s?.previous.average)} deltaLabel={vs} hint={k ? `${k.evaluated} results` : undefined} />
       <KpiTile loading={loading} tone={k?.attention ? "amber" : "indigo"} icon={<AlertTriangle />} label="Need attention" value={k?.attention ?? 0}
@@ -148,6 +151,15 @@ function Figures({ s, o, loading, filters, canBuild }: { s?: Summary; o?: Overvi
         {s && <StatusSplit parts={[
           { label: "Completed", value: s.activity.completed, tone: "good" }, { label: "In progress", value: s.activity.in_progress, tone: "open" },
           { label: "Not started", value: s.activity.scheduled + s.activity.available, tone: "open" }, { label: "Missed", value: s.activity.missed, tone: "look" }]} />}
+      </ChartCard>
+    </div>
+
+    <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">
+      <ChartCard className="xl:col-span-2" title="Score distribution" subtitle="Results in this period, by score" loading={loading} empty={!scores} csv={{ name: "score-distribution", rows: s?.distribution ?? [] }}>
+        <DistributionBars data={s?.distribution ?? []} x="label" y="count" label="Results" height={240} />
+      </ChartCard>
+      <ChartCard title="Passed and failed" subtitle="Evaluated examinations in this period" loading={loading} empty={!s || !(s.pass_fail.passed + s.pass_fail.failed)} csv={{ name: "passed-failed", rows: s ? [s.pass_fail] : [] }}>
+        {s && <Donut data={[{ label: "Passed", value: s.pass_fail.passed }, { label: "Failed", value: s.pass_fail.failed }]} centerLabel="results" size={184} />}
       </ChartCard>
     </div>
 

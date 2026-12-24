@@ -6,7 +6,7 @@ from sqlalchemy import func, select
 
 from app.core import clock
 from app.models import (AssessmentInstance, AssessmentSchedule, AuditLog, DepartmentMembership, EmailNotificationJob,
-                        EmployeeInvitation, PerformanceRatingHistory)
+                        PerformanceRatingHistory)
 from app.services import scheduler
 from app.modules.performance.service import combine
 
@@ -242,30 +242,11 @@ def test_only_super_admin_grants_super_admin(f, admin, org):
 
 # ---------------------------------------------------------------- registration & invitations
 
-def test_self_registration_flow(f, admin, org, client, db):
-    f.api("PUT", "/organization/settings", admin, 200, json={"require_registration_code": True, "registration_code": "ORBIT-26",
-                                                                  "auto_approve_registrations": False})  # this organisation approves by hand
-    from app.models import EmailProviderSettings  # e-mail verification is only asked for when mail can be sent
-    db.add(EmailProviderSettings(host="smtp.test.local", port=587, sender_email="itap@test.local", is_enabled=True))
-    db.commit()
-    body = {"full_name": "New Person", "email": "new@test.local", "password": PASSWORD, "department_id": org["qa"]["id"]}
-    assert client.post("/api/auth/register", json={**body, "registration_code": "wrong"}).status_code == 403
-    assert client.post("/api/auth/register", json={**body, "registration_code": "ORBIT-26", "password": "weak"}).status_code == 422
-    r = client.post("/api/auth/register", json={**body, "registration_code": "ORBIT-26"})
-    assert r.status_code == 201 and r.json()["status"] == "pending_verification"
-    assert client.post("/api/auth/register", json={**body, "registration_code": "ORBIT-26"}).status_code == 409
-    assert client.post("/api/auth/login", json={"email": body["email"], "password": PASSWORD}).status_code == 403
-    # Verify e-mail using the raw token (simulate reading the e-mail by issuing a known token).
-    from app.core.security import hash_token
-    inv = db.scalar(select(EmployeeInvitation).where(EmployeeInvitation.purpose == "verify_email"))
-    inv.token_hash = hash_token("known-token")
-    db.commit()
-    assert client.post("/api/auth/verify-email", json={"token": "known-token"}).json()["status"] == "pending_approval"
-    reqs = f.api("GET", "/registrations", admin, 200).json()
-    f.api("POST", f"/registrations/{reqs[0]['id']}/approve", admin, 200, json={})
-    login = client.post("/api/auth/login", json={"email": body["email"], "password": PASSWORD})
-    assert login.status_code == 200 and login.json()["me"]["roles"] == ["employee"]
-    assert login.json()["me"]["department"] == "Testing / QA"
+def test_enrollment_asks_for_the_organisation_code_when_there_is_one(f, admin, org, client, db):
+    f.api("PUT", "/organization/settings", admin, 200, json={"require_registration_code": True, "registration_code": "ORBIT-26"})
+    body = {"employee_code": "EMP-31", "email": "new@test.local", "exception": True}
+    assert client.post("/api/auth/enroll/start", json={**body, "registration_code": "wrong"}).status_code == 403
+    assert client.post("/api/auth/enroll/start", json={**body, "registration_code": "ORBIT-26"}).json()["state"] == "profile"
 
 
 def test_admin_invite_and_activation(f, admin, org, client, db):

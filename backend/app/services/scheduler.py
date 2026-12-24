@@ -102,6 +102,29 @@ def module_owner_ids(db: Session) -> set[int]:
     return set().union(*module_audience(db).values())
 
 
+# These roles run TALVO. People who hold one sit an examination only when somebody names them or HR marks them as a participant.
+STAFF_ROLES = ("super_admin", "org_admin", "hr_manager", "recruiter", "assessment_manager", "exam_reviewer")
+
+
+def participants(db: Session, user_ids: set[int]) -> set[int]:
+    """Those of `user_ids` who take part in examinations by default."""
+    if not user_ids:
+        return set()
+    from ..models import Role, UserRole
+    said = dict(db.execute(select(EmployeeProfile.user_id, EmployeeProfile.participates).where(
+        EmployeeProfile.user_id.in_(user_ids), EmployeeProfile.participates.is_not(None))).all())
+    staff = set(db.scalars(select(UserRole.user_id).join(Role, Role.id == UserRole.role_id).where(UserRole.user_id.in_(user_ids), Role.code.in_(STAFF_ROLES))))
+    return {u for u in user_ids if said.get(u, u not in staff)}
+
+
+def takes_part(db: Session, user_id: int) -> bool:
+    """Should this person see the pages of an employee who is assessed? Also true while an examination is assigned to them by name."""
+    if participants(db, {user_id}):
+        return True
+    return db.scalar(select(AssessmentAssignment.id).join(AssessmentInstance, AssessmentInstance.id == AssessmentAssignment.instance_id).where(
+        AssessmentAssignment.user_id == user_id, AssessmentInstance.status == "scheduled", AssessmentInstance.closes_at > clock.now()).limit(1)) is not None
+
+
 def eligible_user_ids(db: Session, targets: dict) -> set[int]:
     """People matching the targets. ``module_owners: true`` adds everyone who owns or is assigned an active work
     module; it is re-evaluated on every run, so adding or assigning a module enrols people in the next sessions and
@@ -118,8 +141,8 @@ def eligible_user_ids(db: Session, targets: dict) -> set[int]:
     if excluded:
         return eligible_user_ids(db, {k: v for k, v in targets.items() if k != "exclude_user_ids"}) - excluded
     if targets.get("all_employees"):  # the whole organisation: everyone who can sit an exam
-        return set(db.scalars(select(User.id).join(EmployeeProfile, EmployeeProfile.user_id == User.id)
-                              .where(User.status == "active")))
+        return participants(db, set(db.scalars(select(User.id).join(EmployeeProfile, EmployeeProfile.user_id == User.id)
+                                               .where(User.status == "active"))))
     dept = targets.get("department_ids") or []
     desig = targets.get("designation_ids") or []
     users = targets.get("user_ids") or []
@@ -140,7 +163,8 @@ def eligible_user_ids(db: Session, targets: dict) -> set[int]:
         both = set(db.scalars(select(EmployeeProfile.user_id).where(
             EmployeeProfile.department_id.in_(dept), EmployeeProfile.designation_id.in_(desig))))
         ids = both | (ids & set(users))
-    return ids
+    named = ids & set(users)  # chosen by name: that is somebody's decision
+    return named | participants(db, ids - named)
 
 
 def _fmt(dt: datetime, tz: str) -> str:
