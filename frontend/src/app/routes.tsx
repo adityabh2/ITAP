@@ -6,6 +6,7 @@ import { Loading } from "@/components/ui";
 import { useAuth } from "@/contexts/AuthContext";
 import Hub, { PageFrame } from "@/layouts/Hub";
 import { RoleLayout } from "@/layouts/RoleLayouts";
+import { lastWorkspace } from "@/hooks/useWorkspace";
 import { wasCandidate } from "@/features/recruitment/candidateFlag";
 
 const p = (f: () => Promise<{ default: ComponentType<any> }>) => lazy(f);
@@ -65,7 +66,7 @@ function RequireAuth({ children }: { children: ReactNode }) {
 /** Land each role on its natural start page. */
 function Home() {
   const { can } = useAuth();
-  return <Navigate to={homePathFor(can)} replace />;
+  return <Navigate to={homePathFor(can, lastWorkspace())} replace />;
 }
 
 /** A page the person may not open sends them to their own start page instead of showing a permission error. */

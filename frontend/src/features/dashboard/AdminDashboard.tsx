@@ -83,7 +83,7 @@ export default function Dashboard() {
         description={<>How {team ? "your team is" : "your employees are"} doing in their examinations.{o && ` Updated ${fmtDateTime(o.generated_at, { dateStyle: undefined })}.`}</>}
         actions={<>
           <Button variant="secondary" onClick={() => home.refetch()} aria-label="Refresh dashboard"><RefreshCw aria-hidden className={cn("h-4 w-4", home.isFetching && "animate-spin")} /> Refresh</Button>
-          {can("assessments.manage") && <Button asChild><Link to="/admin/assess/create"><ClipboardCheck aria-hidden className="h-4 w-4" /> Create Assessment</Link></Button>}
+          {can("assessments.manage") && <Button asChild><Link to="/admin/exams/create"><ClipboardCheck aria-hidden className="h-4 w-4" /> Create Examination</Link></Button>}
         </>} />
 
       {can("registrations.approve") && <PendingRegistrationsCard />}
@@ -120,7 +120,7 @@ function Figures({ s, o, loading, filters, canBuild }: { s?: Summary; o?: Overvi
       <KpiTile loading={loading} tone="indigo" icon={<Users />} label="Total employees" value={k?.employees ?? 0} href="/admin/people/employees" />
       <KpiTile loading={loading} tone="indigo" icon={<UserCheck />} label="Active employees" value={k?.active_employees ?? 0} href="/admin/people/employees?account=active"
         hint={k && k.employees > k.active_employees ? `${k.employees - k.active_employees} not active yet` : k ? "everyone is active" : undefined} />
-      <KpiTile loading={loading} tone="indigo" icon={<ClipboardList />} label="Assessments pending" value={s ? s.activity.scheduled + s.activity.available + s.activity.in_progress : 0} href="/admin/exams/assessments"
+      <KpiTile loading={loading} tone="indigo" icon={<ClipboardList />} label="Examinations pending" value={s ? s.activity.scheduled + s.activity.available + s.activity.in_progress : 0} href="/admin/exams/assessments"
         hint={k ? `${k.conducted} held, ${k.upcoming} still to come` : undefined} />
       <KpiTile loading={loading} tone="indigo" icon={<CheckCircle2 />} label="Completion rate" value={pct(k?.completion_rate)} href={people({})}
         hint={!s ? undefined : oneSkill ? "not counted per skill" : `${s.activity.completed} completed, ${s.activity.missed} missed`} />
@@ -131,9 +131,9 @@ function Figures({ s, o, loading, filters, canBuild }: { s?: Summary; o?: Overvi
     </div>
 
     <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">
-      <ChartCard className="xl:col-span-2" title="Weekly assessment activity" subtitle="Examinations assigned to employees, last 12 weeks" loading={loading} empty={!weekly.some((w) => w.assigned)}
+      <ChartCard className="xl:col-span-2" title="Weekly examination activity" subtitle="Examinations assigned to employees, last 12 weeks" loading={loading} empty={!weekly.some((w) => w.assigned)}
         csv={{ name: "weekly-activity", rows: weekly.map((w) => ({ week_start: w.start, assigned: w.assigned, completed: w.completed, not_finished: w.open, missed: w.missed })) }}>
-        <PeriodBars data={weekly} series={OUTCOME} label="Weekly assessment activity" />
+        <PeriodBars data={weekly} series={OUTCOME} label="Weekly examination activity" />
       </ChartCard>
       <ToDo o={o} loading={loading} />
     </div>
@@ -232,7 +232,7 @@ function Upcoming({ o, loading, canBuild }: { o?: Overview; loading: boolean; ca
     <Card>
       <CardHeader title="Running and upcoming examinations" description="Open now, then the next 14 days."
         actions={<Link to="/admin/exams/calendar" className="text-xs font-semibold text-accent-700 hover:underline">Examination Calendar</Link>} />
-      {!rows.length ? <EmptyState icon={<CalendarClock />} title="No examinations in the next 14 days" description={canBuild ? "Create an assessment to schedule one." : undefined} /> : (
+      {!rows.length ? <EmptyState icon={<CalendarClock />} title="No examinations in the next 14 days" description={canBuild ? "Create an examination to schedule one." : undefined} /> : (
         <ul className="divide-y divide-slate-100">
           {rows.map((x) => (
             <li key={x.instance_id}><Link to={x.link} className="flex items-center gap-3 px-5 py-3 text-sm transition-colors hover:bg-slate-50">

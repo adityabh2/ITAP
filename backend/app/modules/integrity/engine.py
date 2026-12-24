@@ -35,6 +35,7 @@ LABELS: dict[str, str] = {
     "camera_restored": "Camera restored", "microphone_restored": "Microphone restored",
     "network_restored": "Network restored", "session_superseded": "Old session rejected",
     "unauthorized_access": "Unauthorized access", "suspicious_api_activity": "Suspicious API activity",
+    "heartbeat_lost": "No signal from the exam page",
 }
 
 SEVERITY_WEIGHT = {"info": 0.0, "low": 3.0, "medium": 8.0, "high": 20.0}

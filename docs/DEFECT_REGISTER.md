@@ -271,3 +271,15 @@ sign-in protection), D-062 and D-079 as described, R-011, T-009, T-014 (react-ro
 | P-011 | P2 | Examinations | On PostgreSQL, questions picked by hand could appear in another order than chosen, with shuffling off | FIXED (`test_chosen_questions_keep_the_order_they_were_chosen_in`) |
 
 Still open: D-015, D-062, D-079, R-011, T-009, T-014, as described above.
+
+## Final product redesign (2026-12-24)
+
+| ID | Severity | Area | Defect | Status |
+|---|---|---|---|---|
+| F-001 | P1 | Access requests | Employees who asked for access were stored but shown only under Employees → Registrations; people HR had already added were refused | FIXED (`test_access_requests`, browser) |
+| F-002 | P1 | Access requests | Without a mail server, approval still said the details were on their way; nobody received the password | FIXED: shown once to the approver (`test_without_mail_the_approver_gets_the_password_once_to_pass_on`, browser) |
+| F-003 | P1 | Examinations | Start waited forever when the browser left the fullscreen request unanswered | FIXED: waits 3 seconds, the page still asks for fullscreen (`devices.test.ts`, browser) |
+| F-004 | P2 | Proctoring | A frozen picture, a muted microphone or a page that went silent was not noticed | FIXED (`devices.test.ts`, `test_integrity_hardening`, browser with a synthetic camera) |
+| F-005 | P3 | Recruitment | An optional skill added to a test ignored the weight set on the job | FIXED |
+
+Still open: D-015, D-062, D-079, R-011, T-009, T-014, as described above.

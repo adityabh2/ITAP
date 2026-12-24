@@ -287,7 +287,9 @@ def overview(db: Session, cu: CurrentUser, start: str | None, end: str | None, d
     return {
         "kpis": {
             "active_exams": len(_open_instances(db, sc, now, department_id)),
-            "active_attempts": len(active),
+            "active_attempts": len(active), **_now_figures(db, active, now),
+            "camera_interruptions": sum(1 for x in events if x.event_type == "camera_lost"),
+            "microphone_interruptions": sum(1 for x in events if x.event_type == "microphone_lost"),
             "proctored_active": sum(1 for a in active if a.mode == "proctored"),
             "open_incidents": len(open_ev),
             "high_open": sum(1 for x in open_ev if x.severity == "high"),
@@ -305,6 +307,20 @@ def overview(db: Session, cu: CurrentUser, start: str | None, end: str | None, d
 
 
 # --------------------------------------------------------------------------- live monitor
+
+def _now_figures(db: Session, active: list[Attempt], now) -> dict:
+    """Of the proctored examinations being taken now: how many have a device off, and how many pages went silent."""
+    from ..proctoring.service import DEVICE_EVENTS, HEARTBEAT_LIMIT
+    ids = [a.id for a in active if a.mode == "proctored"]
+    last: dict[tuple, str] = {}
+    of = {t: dev for dev, pair in DEVICE_EVENTS.items() for t in pair}
+    for aid, kind in db.execute(select(ProctoringEvent.attempt_id, ProctoringEvent.event_type).where(
+            ProctoringEvent.attempt_id.in_(ids or [-1]), ProctoringEvent.event_type.in_(of)).order_by(ProctoringEvent.id)):
+        last[(aid, of[kind])] = kind
+    off = {k[0] for k, kind in last.items() if kind.endswith("_lost")}
+    silent = [a for a in active if a.mode == "proctored" and a.heartbeat_at and (now - clock.aware(a.heartbeat_at)).total_seconds() > HEARTBEAT_LIMIT]
+    return {"paused_now": len(off), "silent_now": len(silent)}
+
 
 DEVICE_KINDS = {"camera": ("camera_lost", "camera_restored", "permission_revoked"),
                 "microphone": ("microphone_lost", "microphone_restored")}
@@ -369,7 +385,7 @@ def live(db: Session, cu: CurrentUser, instance_id: int | None, department_id: i
             "remaining_ms": max(0, int((deadline - now).total_seconds() * 1000)),
             "camera": device(a, "camera"), "microphone": device(a, "microphone"),
             "last_event_at": iso(le.at) if le else None, "last_event": engine.label(le.event_type) if le else None,
-            "warnings": warn_counts.get(a.id, 0), "integrity_status": a.integrity_status or "clean",
+            "heartbeat_at": iso(a.heartbeat_at), "warnings": warn_counts.get(a.id, 0), "integrity_status": a.integrity_status or "clean",
             "risk_score": a.risk_score or 0,
         })
     exams = []

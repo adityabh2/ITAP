@@ -20,7 +20,7 @@ from ..modules.learning_modules.processing import process_queue as process_mater
 from ..modules.notifications import service as notifications
 from ..modules.onboarding import resumes, service as onboarding
 from ..modules.performance.service import refresh_open_reviews
-from ..modules.proctoring.service import purge_expired_evidence, sweep_device_grace
+from ..modules.proctoring.service import purge_expired_evidence, sweep_device_grace, sweep_heartbeats
 from ..modules.question_generation.service import process_generation_requests
 from ..services import scheduler
 
@@ -150,6 +150,7 @@ def refresh_reviews(db: Session) -> int:
 FAST_JOBS = [
     ("expire_attempts", expire_attempts),
     ("sweep_device_grace", device_grace),
+    ("sweep_heartbeats", sweep_heartbeats),
     ("evaluate_submitted", evaluate_submitted),
     ("publish_instances", publish_instances),
     ("close_instances", close_instances),

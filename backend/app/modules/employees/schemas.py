@@ -42,6 +42,12 @@ class MoveIn(BaseModel):
     reason: str | None = Field(None, max_length=500)
 
 
+class ApproveOut(ApiModel):
+    ok: bool
+    emailed: bool  # False: no mail server, so nothing was sent to the person
+    temp_password: str | None = None  # only when it could not be e-mailed and the approver may see it
+
+
 class ApproveIn(BaseModel):
     department_id: int | None = None
     designation_id: int | None = None

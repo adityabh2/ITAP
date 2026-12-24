@@ -5,7 +5,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useTheme } from "@/hooks/useTheme";
 import { cn } from "@/utils";
 import { layoutKindFor } from "@/app/navigation";
-import { PAGE_INFO, menuFor, pagesOf } from "@/app/menu";
+import { PAGE_INFO, WORKSPACES, menuFor, pagesOf, workspacesOf } from "@/app/menu";
 
 type Cmd = { id: string; label: string; group: string; icon: LucideIcon; hint?: string; run: () => void; keywords?: string };
 
@@ -31,11 +31,13 @@ export default function CommandPalette({ open, onOpenChange }: { open: boolean; 
   const all = useMemo<Cmd[]>(() => {
     const go = (to: string) => () => { nav(to); onOpenChange(false); };
     const out: Cmd[] = [];
-    for (const g of menuFor(can, layoutKindFor(can) !== "employee")) {
+    const groups = menuFor(can, layoutKindFor(can) !== "employee");
+    const both = workspacesOf(groups).length > 1;
+    for (const g of groups) {
       for (const item of g.items) {
         for (const page of pagesOf(item, can)) {
           const main = page === item.path;
-          out.push({ id: page, label: main ? item.label : PAGE_INFO[page].label, hint: main ? undefined : item.label, group: g.label || "Pages",
+          out.push({ id: page, label: main ? item.label : PAGE_INFO[page].label, hint: main ? undefined : item.label, group: g.label ? (g.workspace && both ? `${WORKSPACES[g.workspace].label}: ${g.label}` : g.label) : "Pages",
             icon: main ? item.icon : PAGE_INFO[page].icon, run: go(page), keywords: `${g.label} ${PAGE_INFO[page].label} ${PAGE_INFO[page].keywords ?? ""}` });
         }
       }
@@ -43,8 +45,9 @@ export default function CommandPalette({ open, onOpenChange }: { open: boolean; 
     if (can("assessments.manage")) {
       // One standard way to create an examination; the advanced studio stays available as its own, clearly named action.
       out.unshift({ id: "advanced-studio", label: "Create with more options", group: "Actions", icon: Plus, run: go("/admin/assess/new"), keywords: "advanced studio fixed questions adaptive own module papers" });
-      out.unshift({ id: "new-assessment", label: "Create Assessment", group: "Actions", icon: Plus, run: go("/admin/assess/create"), keywords: "create new assessment exam test examination campaign" });
+      out.unshift({ id: "new-assessment", label: "Create Internal Examination", group: "Actions", icon: Plus, run: go("/admin/assess/create"), keywords: "create new assessment exam test examination campaign" });
     }
+    if (can("recruitment.manage")) out.unshift({ id: "new-recruitment", label: "Create Recruitment Assessment", group: "Actions", icon: Plus, run: go("/admin/recruitment/create"), keywords: "create candidate assessment test hiring" });
     out.push({ id: "theme", label: theme === "dark" ? "Switch to light theme" : "Switch to dark theme", group: "Actions", icon: theme === "dark" ? Sun : Moon, run: () => { toggle(); onOpenChange(false); }, keywords: "dark light mode" });
     out.push({ id: "logout", label: "Sign out", group: "Actions", icon: LogOut, run: () => { logout(); nav("/login"); onOpenChange(false); }, keywords: "logout exit" });
     return out;

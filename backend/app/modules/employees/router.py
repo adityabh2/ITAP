@@ -9,7 +9,7 @@ from ...schemas.common import OkResponse
 from ...utils import client_ip
 from . import service
 from .deletion import delete_employee
-from .schemas import (ApproveIn, AskIn, EmployeeIn, EmployeeOption, EmployeeOut, EmployeePage, EmployeeUpdate, MoveIn,
+from .schemas import (ApproveIn, ApproveOut, AskIn, EmployeeIn, EmployeeOption, EmployeeOut, EmployeePage, EmployeeUpdate, MoveIn,
                       TempPasswordIn)
 
 router = APIRouter(tags=["employees"])
@@ -147,7 +147,7 @@ def ask_more(req_id: int, body: AskIn, cu: CurrentUser = Depends(require("regist
     return service.ask_more(db, cu, req_id, body.note)
 
 
-@router.post("/registrations/{req_id}/approve", response_model=OkResponse)
+@router.post("/registrations/{req_id}/approve", response_model=ApproveOut)
 def approve(req_id: int, body: ApproveIn, cu: CurrentUser = Depends(require("registrations.approve")),
             db: Session = Depends(get_db)):
     return service.approve(db, cu, req_id, body)

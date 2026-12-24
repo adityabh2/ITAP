@@ -69,7 +69,7 @@ export function RuleDialog({ rule, onClose }: { rule: Rule | "new"; onClose: () 
             <Field label="Template"><Select value={d.template} onChange={(e) => set({ template: e.target.value })}>{!template && <option value={d.template}>Custom</option>}{templates.data?.map((t) => <option key={t.key} value={t.key}>{t.name}</option>)}</Select></Field>
             <Field label="Questions"><Input type="number" min={1} max={100} value={d.questions ?? ""} placeholder={template ? String(template.questions) : "Template"} onChange={(e) => set({ questions: numberOr(e.target.value) })} /></Field>
             <Field label="Minutes"><Input type="number" min={5} max={480} value={d.duration_minutes ?? ""} placeholder={template ? String(template.duration_minutes) : "Template"} onChange={(e) => set({ duration_minutes: numberOr(e.target.value) })} /></Field>
-            <Field label="Mode"><Select value={d.mode} onChange={(e) => set({ mode: e.target.value as RuleDraft["mode"] })}><option value="normal">Normal</option><option value="proctored">Proctored</option></Select></Field>
+            <Field label="Mode"><Select value={d.mode} onChange={(e) => set({ mode: e.target.value as RuleDraft["mode"] })}><option value="proctored">Proctored</option><option value="normal">Normal</option></Select></Field>
           </div>
         </fieldset>
 

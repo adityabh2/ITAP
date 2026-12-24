@@ -50,11 +50,11 @@ export function ShareBar({ parts, label }: { parts: Part[]; label: string }) {
 }
 
 /** Where the period's examinations stand: a split bar with every number written out. */
-export function StatusSplit({ parts }: { parts: Part[] }) {
+export function StatusSplit({ parts, label = "Examinations by status" }: { parts: Part[]; label?: string }) {
   const total = parts.reduce((n, p) => n + p.value, 0);
   return (
     <div>
-      <ShareBar parts={parts} label="Examinations by status" />
+      <ShareBar parts={parts} label={label} />
       <dl className="mt-4 divide-y divide-slate-100 text-sm">
         {parts.map((p) => (
           <div key={p.label} className="flex items-center gap-2.5 py-2.5">

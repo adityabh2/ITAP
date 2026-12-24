@@ -1,6 +1,6 @@
 /**
  * The signed-in application. Everyone gets the same frame; the menu follows their permissions (see app/menu.ts):
- * administrators and reviewers get the grouped menu, recruiters five entries, employees six.
+ * people who manage get the sections of the workspace they are in (Internal Employees or Recruitment), employees six entries.
  * The backend still checks every permission; this only shapes the navigation.
  */
 import { useMemo, type ReactNode } from "react";

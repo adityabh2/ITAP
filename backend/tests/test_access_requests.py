@@ -4,7 +4,7 @@ import pytest
 from sqlalchemy import func, select
 
 from app.core.crypto import decrypt_str
-from app.models import EmailNotificationJob, EmployeeProfile, Notification, RegistrationRequest, User
+from app.models import AuditLog, EmailNotificationJob, EmailProviderSettings, EmployeeProfile, Notification, RegistrationRequest, User
 
 ASK = {"full_name": "Nora New", "email": "nora@test.local", "employee_code": "EMP-7"}
 
@@ -107,3 +107,20 @@ def test_a_department_head_decides_only_requests_for_their_department(f, admin, 
 def test_switched_off_means_no_requests(f, admin, client):
     f.api("PUT", "/organization/settings", admin, 200, json={"allow_self_registration": False})
     _ask(client, 403)
+
+
+def test_without_mail_the_approver_gets_the_password_once_to_pass_on(f, client, db, hr):
+    """Nothing is sent when no mail server is set up: the approver must hear that, not "on their way"."""
+    _ask(client)
+    out = f.api("POST", f"/registrations/{_list(f, hr)[0]['id']}/approve", hr, 200, json={}).json()
+    assert out["emailed"] is False
+    assert client.post("/api/auth/login", json={"email": ASK["email"], "password": out["temp_password"]}).status_code == 200
+    assert "employee.temp_password_view" in set(db.scalars(select(AuditLog.action)))
+
+
+def test_with_mail_the_approver_never_sees_the_password(f, client, db, hr):
+    db.add(EmailProviderSettings(host="smtp.test.local", port=587, sender_email="no@test.local", is_enabled=True))
+    db.commit()
+    _ask(client)
+    out = f.api("POST", f"/registrations/{_list(f, hr)[0]['id']}/approve", hr, 200, json={}).json()
+    assert out == {"ok": True, "emailed": True, "temp_password": None}

@@ -40,7 +40,7 @@ export const RUN: Record<RunStatus, { label: string; tone: Tone }> = {
 
 export const NEW_RULE: RuleDraft = {
   name: "", trigger: "monthly", needs_approval: true, department_ids: [], designation_ids: [], user_ids: [], all_employees: false, exclude_user_ids: [],
-  template: "custom", skill_ids: [], questions: null, duration_minutes: null, mode: "normal", result_policy: null, unique_papers: false, allow_repeats: false,
+  template: "custom", skill_ids: [], questions: null, duration_minutes: null, mode: "proctored", result_policy: null, unique_papers: false, allow_repeats: false,
   weekday: 0, month_day: 1, open_after_days: 2, prepare_days: 3, time: "10:00", window_hours: 48, reminders_minutes: [1440, 60],
 };
 export const draftFrom = (r: Rule): RuleDraft => ({

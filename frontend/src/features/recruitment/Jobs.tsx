@@ -6,32 +6,30 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Briefcase, ClipboardCheck, Plus, UserPlus } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { Badge, Button, Card, EmptyState, ErrorBox, Input, Loading, PageHeader, Select } from "@/components/ui";
 import { get } from "@/services/api-client";
 import { useAuth } from "@/contexts/AuthContext";
 import { AddCandidatesDialog } from "./AddCandidatesDialog";
-import { AssessmentDialog } from "./AssessmentDialog";
 import { JobDialog } from "./JobDialog";
 import { ResultsDialog } from "./ResultsDialog";
 import { type Job } from "./model";
 
-
 export default function Jobs() {
   const { can } = useAuth();
   const manage = can("recruitment.manage");
+  const [params] = useSearchParams();
   const [status, setStatus] = useState("");
   const [search, setSearch] = useState("");
   const q = useQuery({ queryKey: ["recruitment", "jobs", status], queryFn: () => get<Job[]>(`/recruitment/jobs${status ? `?status=${status}` : ""}`) });
-  const [editing, setEditing] = useState<Job | "new" | null>(null);
+  const [editing, setEditing] = useState<Job | "new" | null>(params.get("new") === "1" && manage ? "new" : null);  // "Create job" on the dashboard
   const [adding, setAdding] = useState<Job | null>(null);
-  const [assessing, setAssessing] = useState<Job | null>(null);
   const [results, setResults] = useState<Job | null>(null);
   const jobs = (q.data ?? []).filter((j) => !search.trim() || j.title.toLowerCase().includes(search.trim().toLowerCase()));
   return (
     <div>
-      <PageHeader title="Jobs" description="Create a vacancy, choose the skills it needs and add the people who applied."
-        actions={manage && <Button onClick={() => setEditing("new")}><Plus className="h-4 w-4" /> New job opening</Button>} />
+      <PageHeader title="Jobs" description="Create a job, choose the skills it needs and add the people who applied."
+        actions={manage && <Button onClick={() => setEditing("new")}><Plus className="h-4 w-4" /> Create job</Button>} />
       <div className="mb-4 grid grid-cols-1 gap-2 sm:grid-cols-4">
         <Input className="sm:col-span-3" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search job titles" aria-label="Search jobs" />
         <Select value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Status">
@@ -39,8 +37,8 @@ export default function Jobs() {
         </Select>
       </div>
       {q.isLoading ? <Loading /> : q.error ? <ErrorBox error={q.error} onRetry={() => q.refetch()} /> : !jobs.length ? (
-        <Card><EmptyState icon={<Briefcase />} title="No job openings" description="Create a job opening, pick its required skills from your skill catalogue, then add candidates."
-          action={manage ? <Button onClick={() => setEditing("new")}><Plus className="h-4 w-4" /> New job opening</Button> : undefined} /></Card>
+        <Card><EmptyState icon={<Briefcase />} title="No jobs yet" description="Create a job and pick the skills it needs, then add candidates."
+          action={manage ? <Button onClick={() => setEditing("new")}><Plus className="h-4 w-4" /> Create job</Button> : undefined} /></Card>
       ) : (
         <div className="rise-in grid grid-cols-1 gap-4 lg:grid-cols-2">
           {jobs.map((j) => (
@@ -63,7 +61,7 @@ export default function Jobs() {
                 <span className="flex-1" />
                 <Button size="sm" variant="ghost" asChild><Link to={`/admin/recruitment/candidates?job_id=${j.id}`}>Candidates</Link></Button>
                 {j.applications > 0 && <Button size="sm" variant="ghost" onClick={() => setResults(j)}>Results</Button>}
-                {manage && j.status !== "closed" && j.applications > 0 && <Button size="sm" variant="secondary" onClick={() => setAssessing(j)}><ClipboardCheck className="h-3.5 w-3.5" /> Create assessment</Button>}
+                {manage && j.status !== "closed" && j.applications > 0 && <Button size="sm" variant="secondary" asChild><Link to={`/admin/recruitment/create?job=${j.id}`}><ClipboardCheck className="h-3.5 w-3.5" /> Create assessment</Link></Button>}
                 {manage && <Button size="sm" variant="secondary" onClick={() => setEditing(j)}>Edit</Button>}
                 {manage && j.status !== "closed" && <Button size="sm" onClick={() => setAdding(j)}><UserPlus className="h-3.5 w-3.5" /> Add candidates</Button>}
               </div>
@@ -73,7 +71,6 @@ export default function Jobs() {
       )}
       <JobDialog job={editing} onClose={() => setEditing(null)} />
       <AddCandidatesDialog job={adding} onClose={() => setAdding(null)} />
-      <AssessmentDialog job={assessing} onClose={() => setAssessing(null)} />
       <ResultsDialog job={results} onClose={() => setResults(null)} />
     </div>
   );

@@ -3,7 +3,6 @@
 html.dark body.bg-surface { background-color: var(--bg); }
 /* Browser autofill paints fields white; keep them in the theme. */
 html.dark input:-webkit-autofill, html.dark input:-webkit-autofill:focus { -webkit-text-fill-color: var(--ink); box-shadow: 0 0 0 1000px #16234a inset; caret-color: var(--ink); }
-html.dark .auth-fc:hover { border-color: rgba(124, 152, 240, 0.55); }
 
 /* Pill and segmented tabs, and other translucent light fills, in dark mode. */
 html.dark .bg-slate-100\/70, html.dark .bg-slate-200\/60 { background-color: rgba(255, 255, 255, 0.06); }

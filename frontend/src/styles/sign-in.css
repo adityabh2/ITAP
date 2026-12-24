@@ -1,4 +1,4 @@
-/* ------------------------------------------------------------------ logo, animated sign-in, navy hero (2026-12-09) */
+/* ------------------------------------------------------------------ logo and sign-in */
 
 /* Logo: the second half of the wordmark takes the brand gradient; the animated mark grows its bars, then ticks. */
 .logo-accent { background: linear-gradient(90deg, #3157e0, #6a4df0); -webkit-background-clip: text; background-clip: text; color: transparent; }
@@ -10,28 +10,71 @@ html.dark .logo-accent { background-image: linear-gradient(90deg, #7fa5ff, #a78b
 @keyframes logo-bar { from { transform: scaleY(0); } }
 @keyframes logo-tick { to { stroke-dashoffset: 0; } }
 
-/* Sign-in panel: words rise one by one, cards float, the line draws itself, the form fields step in. */
-.auth-word { display: inline-block; animation: auth-word 0.7s var(--ease-standard) backwards; }
-p.auth-word { display: block; }
-.auth-headline .auth-word { margin-right: 0.24em; }
-@keyframes auth-word { from { opacity: 0; transform: translateY(18px); filter: blur(6px); } }
-.auth-orb-c { background: #c9b8ff; opacity: 0.35; }
-.auth-fc { animation: pop 0.6s var(--ease-standard) backwards, auth-bob 6s ease-in-out infinite alternate; transition: transform 0.25s, box-shadow 0.25s, border-color 0.25s; }
-.auth-fc:hover { border-color: #c3d0f8; box-shadow: 0 22px 44px -24px rgba(49, 87, 224, 0.55); }
-.auth-fc:nth-child(1) { animation-delay: 0.7s, 0s; } .auth-fc:nth-child(2) { animation-delay: 0.8s, -1.5s; }
-.auth-fc:nth-child(3) { animation-delay: 0.9s, -3s; } .auth-fc:nth-child(4) { animation-delay: 1s, -4.5s; }
-@keyframes auth-bob { from { translate: 0 0; } to { translate: 0 -7px; } }
-.auth-line { stroke-dasharray: 1; stroke-dashoffset: 1; animation: auth-line 1.8s 0.4s cubic-bezier(0.4, 0, 0.2, 1) forwards; }
-@keyframes auth-line { to { stroke-dashoffset: 0; } }
-.auth-area { animation: fade 1.2s 1.2s both; }
-.auth-dot { opacity: 0; animation: fade 0.4s 1.6s forwards; filter: drop-shadow(0 0 6px rgba(49, 87, 224, 0.7)); }
-.auth-right { background: radial-gradient(600px 420px at 85% 5%, rgba(49, 87, 224, 0.10), transparent 60%), radial-gradient(500px 400px at 0 100%, rgba(124, 92, 240, 0.07), transparent 60%); }
-.auth-rise { animation: auth-rise 0.6s 0.2s var(--ease-standard) backwards; }
-.auth-fields form > * { animation: auth-rise 0.55s var(--ease-standard) backwards; }
-.auth-fields form > *:nth-child(1) { animation-delay: 0.32s; } .auth-fields form > *:nth-child(2) { animation-delay: 0.4s; }
-.auth-fields form > *:nth-child(3) { animation-delay: 0.48s; } .auth-fields form > *:nth-child(4) { animation-delay: 0.56s; }
-.auth-fields form > *:nth-child(n + 5) { animation-delay: 0.64s; }
-@keyframes auth-rise { from { opacity: 0; transform: translateY(10px); } }
-.auth-card::before { transform-origin: left; animation: bar-grow 0.9s 0.3s var(--ease-standard) backwards; background: linear-gradient(90deg, #3157e0, #6a4df0); }
-.auth-card .bg-accent-600 { transition: transform var(--duration-fast), filter var(--duration-fast), box-shadow var(--duration-fast); }
-.auth-card .bg-accent-600:hover { transform: translateY(-1px); filter: brightness(1.06); }
+/* ---- sign-in and account pages: a dark panel with one small examination playing on it, and the form beside it ---- */
+.auth-left { position: relative; overflow: hidden; color: #e9eeff; background: radial-gradient(900px 620px at 12% 108%, #1b3692 0, transparent 62%), #070d22; }
+.auth-left::before { content: ""; position: absolute; inset: 0; pointer-events: none; background-size: 44px 44px;
+  background-image: linear-gradient(rgba(255, 255, 255, 0.045) 1px, transparent 1px), linear-gradient(90deg, rgba(255, 255, 255, 0.045) 1px, transparent 1px);
+  -webkit-mask-image: radial-gradient(70% 60% at 60% 60%, #000, transparent); mask-image: radial-gradient(70% 60% at 60% 60%, #000, transparent); animation: grid-drift 30s linear infinite; }
+@keyframes grid-drift { to { background-position: 44px 44px, 44px 44px; } }
+.auth-headline { font-size: clamp(34px, 3.7vw, 54px); line-height: 1.06; text-wrap: balance; }
+.auth-line { display: block; overflow: hidden; padding-bottom: 0.08em; }
+.auth-line > span { display: block; animation: line-up 0.8s var(--ease-standard) backwards; }
+.auth-line:nth-child(2) > span { animation-delay: 0.12s; } .auth-line:nth-child(3) > span { animation-delay: 0.24s; }
+@keyframes line-up { from { transform: translateY(105%); } }
+
+/* The scene. One 12 s loop; every part has a finished resting state, which is what reduced motion shows. */
+.scene { position: relative; width: min(100%, 470px); animation: auth-rise 0.9s 0.35s var(--ease-standard) backwards; }
+.scene-paper { padding: 22px 24px 20px; margin-right: 76px; border-radius: 18px; background: #f7f9ff; color: #1b2440; box-shadow: 0 40px 80px -40px #000; }
+.scene-bar { display: block; height: 8px; border-radius: 4px; background: #d5dcef; }
+.scene-ring { width: 40px; height: 40px; transform: rotate(-90deg); }
+.scene-ring circle { fill: none; stroke-width: 4; stroke: #e1e7f6; }
+.scene-ring circle + circle { stroke: #3157e0; stroke-linecap: round; stroke-dasharray: 100; stroke-dashoffset: 28; animation: scene-time 12s linear infinite; }
+@keyframes scene-time { from { stroke-dashoffset: 0; } to { stroke-dashoffset: 72; } }
+.scene-opt { position: relative; display: flex; align-items: center; gap: 11px; height: 36px; padding: 0 12px; margin-top: 8px; border-radius: 10px; border: 1px solid #e0e6f4; background: #fff; }
+.scene-opt i { width: 14px; height: 14px; border-radius: 50%; border: 1.5px solid #b9c4de; }
+.scene-pick { position: absolute; inset: -1px; display: flex; align-items: center; justify-content: flex-end; padding-right: 11px; border-radius: 10px; border: 1.5px solid #3157e0; background: rgba(49, 87, 224, 0.09); color: #3157e0; opacity: 0; }
+.scene-pick svg { width: 16px; height: 16px; }
+.scene-opt:nth-child(2) .scene-pick { opacity: 1; }
+.scene-opt .scene-pick { animation: scene-pick 12s infinite backwards; }
+.scene-opt:nth-child(2) .scene-pick { animation-delay: 0.6s; } .scene-opt:nth-child(4) .scene-pick { animation-delay: 4.6s; } .scene-opt:nth-child(1) .scene-pick { animation-delay: 8.6s; }
+.scene-opt:nth-child(3) .scene-pick { display: none; }
+@keyframes scene-pick { 0% { opacity: 0; transform: scale(0.985); } 4%, 27% { opacity: 1; transform: none; } 31%, 100% { opacity: 0; } }
+.scene-step { flex: 1; height: 4px; border-radius: 2px; background: #dfe5f4; overflow: hidden; }
+.scene-step::after { content: ""; display: block; height: 100%; background: #0f9d76; transform-origin: left; }
+.scene-step:nth-child(n + 4)::after { transform: scaleX(0); }
+.scene-step::after { animation: scene-fill 12s infinite; }
+.scene-step:nth-child(2)::after { animation-delay: 4s; } .scene-step:nth-child(3)::after { animation-delay: 8s; } .scene-step:nth-child(n + 4)::after { animation: none; }
+.scene-step:nth-child(1)::after { animation: none; }
+@keyframes scene-fill { 0% { transform: scaleX(0); } 6%, 100% { transform: none; } }
+.scene-cam { position: absolute; right: 0; bottom: -34px; width: 168px; padding: 8px; border-radius: 16px; background: #0e1733; border: 1px solid rgba(255, 255, 255, 0.16); box-shadow: 0 30px 60px -24px #000; animation: scene-float 7s ease-in-out infinite alternate; }
+@keyframes scene-float { from { transform: translateY(3px); } to { transform: translateY(-6px); } }
+.scene-view { position: relative; overflow: hidden; height: 104px; border-radius: 10px; background: linear-gradient(180deg, #2a3d7c, #18244f); }
+.scene-view svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.scene-face { fill: none; stroke: #5eead4; stroke-width: 1.6; stroke-linecap: round; animation: scene-face 4s ease-in-out infinite alternate; transform-origin: 50% 45%; }
+@keyframes scene-face { from { transform: scale(1.05); } to { transform: scale(0.97) translateX(2px); } }
+.scene-scan { position: absolute; left: 0; right: 0; top: 0; height: 34px; background: linear-gradient(180deg, transparent, rgba(94, 234, 212, 0.28)); border-bottom: 1px solid rgba(94, 234, 212, 0.75); transform: translateY(40px); animation: scene-scan 3.6s ease-in-out infinite alternate; }
+@keyframes scene-scan { from { transform: translateY(-34px); } to { transform: translateY(104px); } }
+.scene-live { width: 7px; height: 7px; border-radius: 50%; background: #34d399; animation: scene-live 1.8s ease-in-out infinite; }
+@keyframes scene-live { 50% { opacity: 0.35; } }
+.scene-mic { width: 3px; height: 12px; border-radius: 2px; background: #9db4fa; transform: scaleY(0.5); animation: scene-mic 0.9s ease-in-out infinite alternate; }
+.scene-mic:nth-child(2) { animation-duration: 0.6s; } .scene-mic:nth-child(3) { animation-duration: 1.1s; } .scene-mic:nth-child(4) { animation-duration: 0.75s; }
+@keyframes scene-mic { from { transform: scaleY(0.25); } to { transform: scaleY(1); } }
+
+.auth-right { position: relative; background: var(--card-solid); }
+.auth-card { width: 100%; max-width: 380px; }
+.auth-card h1 { font-size: 32px; line-height: 1.12; }
+.auth-rise, .auth-fields > *, .auth-fields form > * { animation: auth-rise 0.6s var(--ease-standard) backwards; }
+.auth-fields form > *:nth-child(1) { animation-delay: 0.1s; } .auth-fields form > *:nth-child(2) { animation-delay: 0.17s; }
+.auth-fields form > *:nth-child(3) { animation-delay: 0.24s; } .auth-fields form > *:nth-child(n + 4) { animation-delay: 0.31s; }
+@keyframes auth-rise { from { opacity: 0; transform: translateY(12px); } }
+.auth-card .input { min-height: 46px; transition: box-shadow 0.2s, border-color 0.2s; }
+.auth-card .input:focus { box-shadow: 0 0 0 4px color-mix(in srgb, var(--brand) 15%, transparent); }
+.auth-card button[type="submit"] { min-height: 48px; transition: transform 0.2s, box-shadow 0.2s, background-color 0.2s; }
+.auth-card button[type="submit"]:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 14px 28px -14px color-mix(in srgb, var(--brand) 80%, transparent); }
+.auth-card button[type="submit"]:active:not(:disabled) { transform: none; }
+.auth-other { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; transition: border-color 0.2s, background-color 0.2s; }
+.auth-other:hover { border-color: var(--brand); background: var(--hov); }
+.auth-other > svg:last-child { transition: transform 0.2s; } .auth-other:hover > svg:last-child { transform: translateX(3px); }
+/* A wrong password shakes the message once, so the change is seen next to the form. */
+.auth-fields [role="alert"] { animation: auth-shake 0.4s ease-in-out; }
+@keyframes auth-shake { 20%, 60% { transform: translateX(-5px); } 40%, 80% { transform: translateX(5px); } }

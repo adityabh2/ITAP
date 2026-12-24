@@ -6,7 +6,7 @@ from ...api.dependencies import CurrentUser, get_current_user, get_db, require
 from ...utils import client_ip
 from ...services.audit import audit_request_context
 from . import service
-from .schemas import ClassifyIn, DeviceCheckIn, ProctorEventIn
+from .schemas import ClassifyIn, DeviceCheckIn, HeartbeatIn, ProctorEventIn
 
 router = APIRouter(tags=["proctoring"], dependencies=[Depends(audit_request_context)])
 
@@ -24,6 +24,13 @@ def proctoring_event(attempt_id: int, body: ProctorEventIn, x_exam_session: str 
     """Requires the current exam session (X-Exam-Session); rate limited per attempt."""
     return service.report_event(db, cu, attempt_id, body.event_type, body.source, body.confidence, body.explanation,
                                 body.details, body.duration_ms, x_exam_session)
+
+
+@router.post("/attempts/{attempt_id}/heartbeat")
+def heartbeat(attempt_id: int, body: HeartbeatIn, x_exam_session: str | None = Header(None),
+              cu: CurrentUser = Depends(get_current_user), db: Session = Depends(get_db)):
+    """The exam page of a proctored attempt says every few seconds that it is there and which devices are on."""
+    return service.heartbeat(db, cu, attempt_id, body.camera, body.microphone, x_exam_session)
 
 
 @router.get("/attempts/{attempt_id}/proctoring-events")

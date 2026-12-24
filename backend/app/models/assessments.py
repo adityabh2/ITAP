@@ -145,6 +145,7 @@ class Attempt(IdMixin, TimestampMixin, Base):
     # Single active exam session: sha256 of the token handed to the browser (migration 0011; never the token itself).
     session_token: Mapped[str | None] = mapped_column(String(64))
     session_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # idle expiry (30 min)
+    heartbeat_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # last device report (migration 0031)
     warnings: Mapped[dict] = mapped_column(JSON, default=dict)  # per-event-type occurrence counts
     # Integrity engine (modules.integrity.engine): clean|monitoring|warning|needs_review|resolved and a 0-100 risk
     # score. Both only route an attempt to human review; neither ever changes a score or result.

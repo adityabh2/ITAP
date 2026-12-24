@@ -103,7 +103,7 @@ export type ReportRow = {
 export type Wanted = { skill: string; found: boolean; inferred: boolean; evidence: string | null; context: string | null };
 export type JobResume = ResumeFile & {
   job_id: number; candidate_id: number | null; name: string | null; email: string | null; phone: string | null; experience_years: number | null; application_id: number | null;
-  stage: string | null; needs_details: boolean; match: { percent: number | null; calculation: string; required: Wanted[]; preferred: Wanted[] } | null;
+  stage: string | null; needs_details: boolean; match: { percent: number | null; calculation: string; required: Wanted[]; preferred: Wanted[]; experience?: { asked: string; years: number | null; met: boolean | null } | null } | null;
 };
 export type ApplicationDetail = Application & {
   result: Result | null;
@@ -116,6 +116,9 @@ export type Dashboard = {
   new_applications: number; interviews_scheduled: number; invitations: Record<string, number>;
   jobs: number; open_jobs: number; candidates: number; applications: number; stages: Record<string, number>;
   by_job: { job_id: number; job: string; applications: number }[];
+  resumes: { reading: number; details: number; review: number; ready: number; all: number };
+  weeks: { start: string; label: string; applied: number; assessed: number }[];
+  assessments: { published: number; open: number; upcoming: number };
 };
 
 /**

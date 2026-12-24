@@ -1,6 +1,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useForm } from "react-hook-form";
+import { ArrowRight, BriefcaseBusiness, UserPlus } from "lucide-react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { z } from "zod";
 import { Button, ErrorBox, Field, Input, PasswordInput } from "@/components/ui";
@@ -14,6 +15,16 @@ const schema = z.object({
   password: z.string().min(1, "Enter your password"),
 });
 
+function Other({ to, icon, title, text }: { to: string; icon: ReactNode; title: string; text: string }) {
+  return (
+    <Link to={to} className="auth-other">
+      <span aria-hidden className="text-slate-500 [&_svg]:h-[18px] [&_svg]:w-[18px]">{icon}</span>
+      <span className="min-w-0 flex-1"><span className="block text-[13.5px] font-medium text-slate-900">{title}</span><span className="block text-xs text-slate-500">{text}</span></span>
+      <ArrowRight aria-hidden className="h-4 w-4 text-slate-400" />
+    </Link>
+  );
+}
+
 export default function Login() {
   const { me, login, signOutReason } = useAuth();
   const nav = useNavigate();
@@ -24,10 +35,11 @@ export default function Login() {
   if (me) return <Navigate to={returnPath(loc.state?.from)} replace />;
 
   return (
-    <AuthShell title="Welcome back" subtitle="Sign in to continue to your workspace."
-      footer={<div className="grid grid-cols-2 gap-3 border-t border-slate-200 pt-5">
-        <Link className="rounded-control border border-slate-200 px-3 py-2.5 text-center text-[13px] font-medium text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-50" to="/register">Request access</Link>
-        <Link className="rounded-control border border-slate-200 px-3 py-2.5 text-center text-[13px] font-medium text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-50" to="/candidate/login">Candidate sign-in</Link></div>}>
+    <AuthShell title="Welcome back" subtitle="New here? Use the temporary password from your invitation e-mail. You choose your own after that."
+      footer={<nav aria-label="Other ways in" className="space-y-2.5 border-t border-slate-200 pt-6">
+        <Other to="/register" icon={<UserPlus />} title="I work here but cannot sign in" text="Ask HR for access with your employee code" />
+        <Other to="/candidate/login" icon={<BriefcaseBusiness />} title="I applied for a job" text="Candidate sign-in" />
+      </nav>}>
       <form className="space-y-4" onSubmit={handleSubmit(async (v) => {
         setError(null);
         try {
@@ -43,7 +55,7 @@ export default function Login() {
           </div>
         )}
         <ErrorBox error={error} />
-        <Field label="Work e-mail or employee code" error={formState.errors.email?.message}>
+        <Field label="Work e-mail or username" error={formState.errors.email?.message}>
           <Input autoComplete="username" autoCapitalize="none" spellCheck={false} autoFocus {...register("email")} />
         </Field>
         <Field label="Password" error={formState.errors.password?.message}>

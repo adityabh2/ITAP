@@ -8,7 +8,6 @@ import { get } from "@/services/api-client";
 import { useAuth } from "@/contexts/AuthContext";
 import { fmtDateTime } from "@/utils";
 import { AddCandidatesDialog } from "./AddCandidatesDialog";
-import { AssessmentDialog } from "./AssessmentDialog";
 import { JobDialog } from "./JobDialog";
 import { JobResumes } from "./JobResumes";
 import { ResultsTable } from "./ResultsDialog";
@@ -20,7 +19,7 @@ export default function JobDetail() {
   const manage = can("recruitment.manage");
   const job = useQuery({ queryKey: ["recruitment", "job", id], queryFn: () => get<Job>(`/recruitment/jobs/${id}`) });
   const exams = useQuery({ queryKey: ["recruitment", "assessments"], queryFn: () => get<RecruitmentExam[]>("/recruitment/assessments") });
-  const [open, setOpen] = useState<"edit" | "add" | "assess" | null>(null);
+  const [open, setOpen] = useState<"edit" | "add" | null>(null);
   if (job.isLoading) return <Loading />;
   if (job.error || !job.data) return <ErrorBox error={job.error} onRetry={() => job.refetch()} />;
   const j = job.data;
@@ -37,7 +36,7 @@ export default function JobDetail() {
         actions={<>
           {manage && <Button variant="secondary" onClick={() => setOpen("edit")}>Edit</Button>}
           {active && <Button variant="secondary" onClick={() => setOpen("add")}><UserPlus className="h-4 w-4" /> Add candidates</Button>}
-          {active && j.applications > 0 && <Button onClick={() => setOpen("assess")}><ClipboardCheck className="h-4 w-4" /> Create Assessment</Button>}
+          {active && j.applications > 0 && <Button asChild><Link to={`/admin/recruitment/create?job=${j.id}`}><ClipboardCheck className="h-4 w-4" /> Create Assessment</Link></Button>}
         </>} />
       {/* One strip instead of nine cards: the job's candidates, stage by stage. */}
       <Card className="mb-4 overflow-x-auto">
@@ -87,7 +86,6 @@ export default function JobDetail() {
       </Card>
       <JobDialog job={open === "edit" ? j : null} onClose={close} />
       <AddCandidatesDialog job={open === "add" ? j : null} onClose={close} />
-      <AssessmentDialog job={open === "assess" ? j : null} onClose={close} />
     </div>
   );
 }

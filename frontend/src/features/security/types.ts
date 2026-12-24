@@ -45,6 +45,7 @@ export type Overview = {
   kpis: {
     active_exams: number; active_attempts: number; proctored_active: number; open_incidents: number; high_open: number;
     needs_review_attempts: number; auto_submissions: number; resolved: number;
+    paused_now: number; silent_now: number; camera_interruptions: number; microphone_interruptions: number;
     total?: number; high?: number; stages?: Record<"new" | "under_review" | "reviewed" | "resolved", number>;
   };
   status_breakdown: Record<IntegrityStatus, number>;

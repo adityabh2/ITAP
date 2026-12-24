@@ -9,24 +9,26 @@ first-time organisation setup is in `ORGANIZATION_SETUP_GUIDE.md`.
 
 Open the portal, enter your work e-mail or employee code and your password, and choose **Sign in**. The eye button shows or hides the
 password. **Forgot password?** sends a single-use reset link (valid for 2 hours) when e-mail delivery is configured.
-**Request access** is for employees without an account; **Candidate sign-in** is the separate page for people who applied for a job.
+**I work here but cannot sign in** asks HR for access with your employee code and work e-mail; you do not choose a password there.
+**I applied for a job** leads to the separate candidate sign-in.
 
 If HR added you, your e-mail holds a temporary password. You choose your own at the first sign-in.
 
 ## 2. Administrators
 
-The menu has eight sections. You see only those your role allows. Candidates and employees are always kept apart.
+TALVO has two workspaces. The switch at the top of the menu changes the menu and the dashboard, and TALVO remembers your choice. It
+appears only if your role may open both. Employees and candidates are never counted together.
 
 | Section | Pages |
 |---|---|
 | **Overview** | Dashboard: six key figures, charts, what needs attention, and the employee performance table. The filters apply to everything on the page. |
 | **People** | People & Onboarding, Employees, Departments, Designations, Organisation (chart and setup guide) |
 | **Skills & Learning** | Skill Catalogue, Department Skills, Designation Skills, Learning Modules |
-| **Assessments** | Internal Campaigns, Examination Calendar, Assessment Automation, Question Bank, Question Papers |
+| **Examinations** | Examination Creation, Examination Campaigns, Examination Calendar, Question Bank |
 | **Performance** | Employee Performance, Results, Monthly Reviews, Development Progress, Goals |
-| **Recruitment** | Recruitment Dashboard, Jobs, Candidates, Assessments, Results, Pipeline, Reports |
+| **Recruitment** (own workspace) | Recruitment Dashboard; Jobs, Candidates, Resume Management, Resume Analysis; Assessment Creation, Examination Results; Shortlisting, Recruitment Pipeline, Reports |
 | **Integrity & Proctoring** | Overview, Live Sessions, Incidents, Reviews, Evidence, Policies, Audit Reports. A flag is a signal for a person to review, never proof of misconduct. |
-| **Settings** | Organisation Settings, Automation Control Centre, Notifications, Assessment Defaults, Access and Permissions |
+| **Administration** (both workspaces) | Users & Permissions, Automation Settings, Notification Settings, Proctoring Policies, Audit Logs, Organisation Settings |
 
 **Employees** can be shown by account state: Active, Pending activation, Inactive. Deactivating someone changes the counts and keeps
 their history.
@@ -91,6 +93,10 @@ How the figures are calculated:
 Resumes are stored encrypted, only for people who may onboard, and each download is recorded. They are read on your own server.
 They go to the AI service only if an administrator switches that on in the Automation Control Centre.
 
+**Access requests** (second tab of People & Onboarding, and on the dashboard): employees who asked to be let in. *Review* shows whether
+the code and e-mail match your records. *Approve and give access* creates a temporary password and e-mails it. If e-mail is not set up,
+you see the password once and pass it on yourself. *Ask for more* and *Reject* need a sentence.
+
 ### 2.4 Examinations that prepare themselves (Assessments → Assessment Automation)
 
 Make a rule: when (weekly, monthly, or when somebody joins), who, how many questions, how long. TALVO prepares the examination
@@ -106,6 +112,19 @@ Every automatic step: whether it is on, what starts it, when it last ran, what f
 
 Each resume becomes a candidate of that job, listed by how many of the job's skills were found. Open one to see the calculation
 and the sentences behind it. The match decides nothing. Candidates are never employees.
+
+### 2.7 A recruitment assessment (Recruitment → Assessment Creation)
+
+Seven steps: job, candidates, resume skills, questions, schedule, preview, publish. The job's required skills are always tested; you may
+add skills found in resumes, and then every candidate gets them. If there are not enough approved questions, the preview says how many
+are missing and publishing stays locked. **Shortlisting** then shows results, resume match and reviewers side by side; you decide.
+
+### 2.8 Proctored by default
+
+New examinations use the camera and microphone unless you choose *Normal*. A normal examination never asks for them. During a proctored
+examination, a camera that is stopped, unplugged or frozen pauses the page until it works again; the clock keeps running. A covered
+camera is reported for review. If the
+page goes silent for 90 seconds, the attempt goes to review. A person decides what it means.
 
 ## 3. Employees
 

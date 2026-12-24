@@ -2,7 +2,7 @@
  * People & Onboarding: from a resume to an employee who can sign in. One list, filtered by what has to happen next.
  * Backend: /onboarding/*. Accounts are created only by approving someone.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { AlertTriangle, CheckCheck, FileUp, ListPlus, Search, SearchX, Send, UserPlus, UsersRound } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
@@ -14,13 +14,44 @@ import { useListParams, useSearchParam } from "@/hooks/useListParams";
 import { clearFilters, hasFilters, type Page } from "@/features/organization/listing";
 import { cn } from "@/utils";
 import { AddPersonDialog, BulkEditDialog, ImportDialog, ONBOARDING, UploadDialog } from "./dialogs";
+import { AccessRequests, useAccessCounts } from "./AccessRequests";
 import { GROUPS, isBusy, isEditable, nextStep, QUIET, stageTone, type Counts, type OnboardingRecord } from "./model";
 
 type Listing = Page<OnboardingRecord> & { counts: Counts; can_send_email: boolean };
 type Refused = { id: number; name: string | null; reason: string };
 const FILTERS = ["q", "department_id", "missing"];
 
+/** Two lists on one page: people HR brings in, and employees who asked for access themselves. */
 export default function PeopleOnboarding() {
+  const { can } = useAuth();
+  const lp = useListParams();
+  const records = can("onboarding.manage") || can("onboarding.approve");
+  const requests = can("registrations.approve");
+  const counts = useAccessCounts(requests);
+  const view = requests && (!records || lp.get("view") === "requests") ? "requests" : "records";
+  const nav = useNavigate();
+  const views = records && requests ? (
+    <div className="seg" role="group" aria-label="What to show">
+      {([["records", "Onboarding"], ["requests", "Access requests"]] as const).map(([k, label]) => (
+        <button key={k} type="button" aria-pressed={view === k} className={cn("seg-btn", view === k && "seg-on")} onClick={() => nav(k === "requests" ? "?view=requests" : "?")}>
+          {label}{k === "requests" && !!counts.data?.open && <span className="ml-1.5 rounded-full bg-amber-100 px-1.5 text-xs font-semibold tabular-nums text-amber-800">{counts.data.open}</span>}
+        </button>
+      ))}
+    </div>
+  ) : null;
+  if (view === "requests") {
+    return (
+      <div className="space-y-4">
+        <PageHeader title="People & Onboarding" description="Employees who asked for access. Approve one and TALVO sends the sign-in details." />
+        {views}
+        <AccessRequests />
+      </div>
+    );
+  }
+  return <Records views={views} />;
+}
+
+function Records({ views }: { views: ReactNode }) {
   const { can } = useAuth();
   const prepare = can("onboarding.manage");
   const approver = can("onboarding.approve");
@@ -63,6 +94,7 @@ export default function PeopleOnboarding() {
           <Button variant="secondary" onClick={() => setOpen("add")}><UserPlus className="h-4 w-4" /> Add employee</Button>
           <Button onClick={() => setOpen("upload")}><FileUp className="h-4 w-4" /> Upload resumes</Button>
         </>} />
+      {views}
 
       {q.data && !q.data.can_send_email && (
         <div role="alert" className="flex items-start gap-2.5 rounded-control border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-sm text-amber-800">

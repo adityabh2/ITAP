@@ -31,7 +31,7 @@ export function checklistItems(s: SetupStatus): ChecklistItem[] {
     { key: "heads", label: "Pick department heads", done: c.departments > 0 && !s.departments_without_head.length,
       detail: s.departments_without_head.length ? `${s.departments_without_head.length} without a head` : plural(c.heads, "head"), to: "/admin/setup" },
     { key: "skills", label: "Build the skills library", done: c.skills > 0, detail: plural(c.skills, "skill"), to: "/admin/growth/skills" },
-    { key: "assessments", label: "Create a first assessment", done: c.assessments > 0, detail: plural(c.assessments, "assessment"), to: "/admin/assess/create" },
+    { key: "assessments", label: "Create a first examination", done: c.assessments > 0, detail: plural(c.assessments, "assessment"), to: "/admin/assess/create" },
   ];
 }
 

@@ -21,6 +21,7 @@ SERVER_EVENTS: dict[str, str] = {
     "unauthorized_access": "high",
     "multiple_sessions": "high",
     "suspicious_api_activity": "medium",
+    "heartbeat_lost": "medium",  # a proctored exam page stopped saying that its devices are on
 }
 THROTTLE_SECONDS = 60
 

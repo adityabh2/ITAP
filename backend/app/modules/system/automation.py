@@ -43,11 +43,11 @@ WHEN = {
     "publish_instances": "The publication time arrives", "close_instances": "The closing time passes", "run_schedules": "A repeating schedule needs its next session",
     "expire_attempts": "Someone's time is up", "evaluate_submitted": "An attempt is waiting for its result", "build_campaigns": "An examination is made for many people",
     "generate_module_questions": "A module asks for questions", "process_materials": "Learning material is uploaded", "module_exam_supply": "A module examination is coming up",
-    "sweep_device_grace": "A camera or microphone stops during a proctored examination", "learning_snapshots": "Once a month",
+    "sweep_device_grace": "A camera or microphone stops during a proctored examination", "sweep_heartbeats": "A proctored examination page goes silent", "learning_snapshots": "Once a month",
     "task_and_review_reminders": "Once a day", "purge_evidence": "Evidence passes its retention date", "refresh_reviews": "A monthly review is open",
 }
 LABELS = {
-    "expire_attempts": "Expire attempts", "sweep_device_grace": "Apply device grace periods",
+    "expire_attempts": "Expire attempts", "sweep_device_grace": "Apply device grace periods", "sweep_heartbeats": "Notice silent examination pages",
     "evaluate_submitted": "Evaluate submissions",
     "publish_instances": "Publish assessments", "close_instances": "Close sessions", "send_emails": "Send e-mails",
     "generate_module_questions": "Generate module questions", "run_schedules": "Generate scheduled sessions",

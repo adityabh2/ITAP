@@ -26,10 +26,10 @@ export function MatchDetail({ match }: { match: NonNullable<JobResume["match"]> 
             {s.evidence && <span className="block text-xs text-slate-500">“{s.evidence}”</span>}</span>
         </li>))}</ul></div>
   );
-  return <div className="space-y-3">{list("Required", match.required)}{list("Preferred", match.preferred)}<p className="text-xs text-slate-500">{match.calculation}</p></div>;
+  return <div className="space-y-3">{list("Required", match.required)}{list("Preferred", match.preferred)}{match.experience && <p className="text-sm text-slate-700">Experience: the job asks for “{match.experience.asked}”, the resume {match.experience.years == null ? "does not say" : `shows ${match.experience.years} years`}{match.experience.met == null ? "" : match.experience.met ? " (enough)" : " (less)"}. This is not part of the percentage.</p>}<p className="text-xs text-slate-500">{match.calculation}</p></div>;
 }
 
-function ResumeDialog({ id, manage, onClose }: { id: number; manage: boolean; onClose: () => void }) {
+export function ResumeDialog({ id, manage, onClose }: { id: number; manage: boolean; onClose: () => void }) {
   const q = useQuery({ queryKey: ["recruitment", "resume", id], queryFn: () => get<JobResume & { data: ResumeData | null }>(`/recruitment/resumes/${id}`),
     refetchInterval: (s) => (["queued", "processing"].includes(s.state.data?.status ?? "") ? 3000 : false) });
   const r = q.data;

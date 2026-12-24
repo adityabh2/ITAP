@@ -150,7 +150,7 @@ function ModuleRow({ m, pool, aiOn, shortLabel, onEdit, onManage }: {
       <div className="mt-2 flex flex-wrap gap-1.5">
         <Button size="sm" asChild><Link to={modulePageHref(m.id)}><FolderOpen className="h-3.5 w-3.5" /> Open</Link></Button>
         {m.status !== "archived" && <Button size="sm" variant="secondary" asChild><Link to={`${modulePageHref(m.id)}#files`}><Upload className="h-3.5 w-3.5" /> Add files</Link></Button>}
-        {active && <Button size="sm" variant="secondary" asChild><Link to={createAssessmentHref(m.id)}><ClipboardCheck className="h-3.5 w-3.5" /> Create assessment</Link></Button>}
+        {active && <Button size="sm" variant="secondary" asChild><Link to={createAssessmentHref(m.id)}><ClipboardCheck className="h-3.5 w-3.5" /> Create examination</Link></Button>}
         {m.status === "pending" && <Button size="sm" loading={approve.isPending} onClick={() => approve.mutate(undefined)}><Check className="h-3.5 w-3.5" /> Approve module</Button>}
         {active && <Button size="sm" variant="secondary" onClick={() => setAssigning(true)}><UserPlus className="h-3.5 w-3.5" /> Assign</Button>}
         {active && (aiOn

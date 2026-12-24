@@ -1,19 +1,16 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { TopicFilter } from "@/features/expertise/Expertise";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Search, SearchX, UserPlus, Users } from "lucide-react";
 import {
-  Badge, Button, Card, CardHeader, DataPagination, Dialog, EmptyState, ErrorBox, Field, Input, Loading, PageHeader, Select, StatusBadge,
-  Table, TBody, Tabs, TabsContent, TabsList, TabsTrigger, Td, Textarea, Th, THead,
-  DialogClose,
+  Badge, Button, Card, DataPagination, Dialog, EmptyState, ErrorBox, Input, Loading, PageHeader, Select, Table, TBody, Tabs, TabsContent, TabsList, TabsTrigger, Td, THead, DialogClose,
 } from "@/components/ui";
-import { get, post, qs } from "@/services/api-client";
+import { get, qs } from "@/services/api-client";
 import { useListParams, useSearchParam } from "@/hooks/useListParams";
 import { clearFilters, hasFilters, SortTh, type Page } from "@/features/organization/listing";
 import { useAuth } from "@/contexts/AuthContext";
-import { useAction, useDepartments, useDesignations, useEmployeeOptions } from "@/hooks/useApi";
-import { fmtDateTime } from "@/utils";
+import { useDepartments, useDesignations } from "@/hooks/useApi";
 import { accountState } from "@/features/setup/model";
 import { ImportFlow } from "./ImportFlow";
 import { QuickAddPerson } from "./QuickAddPerson";
@@ -26,6 +23,7 @@ export default function Employees() {
   const [adding, setAdding] = useState(false);
   const [addDirty, setAddDirty] = useState(false);
   const manage = can("employees.manage");
+  if (tab === "registrations") return <Navigate to="/admin/onboarding?view=requests" replace />;  // links in older e-mails
   return (
     <div>
       <PageHeader title="Employees" description="Everyone in your organisation. Click a row to open the profile."
@@ -33,11 +31,9 @@ export default function Employees() {
       <Tabs value={tab} onValueChange={(v) => setParams(v === "employees" ? {} : { tab: v }, { replace: true })}>
         <TabsList>
           <TabsTrigger value="employees">Employees</TabsTrigger>
-          {can("registrations.approve") && <TabsTrigger value="registrations">Registrations</TabsTrigger>}
           {manage && <TabsTrigger value="import">Import</TabsTrigger>}
         </TabsList>
         <TabsContent value="employees"><EmployeeList onAdd={manage ? () => setAdding(true) : undefined} /></TabsContent>
-        {can("registrations.approve") && <TabsContent value="registrations"><Registrations /></TabsContent>}
         {manage && <TabsContent value="import"><ImportFlow /></TabsContent>}
       </Tabs>
       <Dialog open={adding} onOpenChange={(o) => { setAdding(o); if (!o) setAddDirty(false); }} wide title="Add employee" dirty={addDirty}
@@ -141,159 +137,3 @@ export function EmployeeList({ onAdd }: { onAdd?: () => void }) {
     </Card>
   );
 }
-
-// ---------------------------------------------------------------- registrations
-
-const REG_FILTERS = ["q", "status", "department_id", "start", "end"];
-
-function Registrations() {
-  const lp = useListParams();
-  const [search, setSearch] = useSearchParam(lp);
-  const depts = useDepartments(true);
-  const status = lp.get("status", "pending");
-  const filtered = hasFilters(lp, REG_FILTERS.filter((k) => k !== "status"));
-  const q = useQuery({
-    queryKey: ["registrations", lp.query],
-    queryFn: () => get<Page<any>>(`/registrations${qs({ ...lp.query, status })}`),
-    placeholderData: keepPreviousData,
-  });
-  const [approving, setApproving] = useState<any | null>(null);
-  const [rejecting, setRejecting] = useState<any | null>(null);
-  return (
-    <Card>
-      <CardHeader title="Registrations" description="Self-registered people. Approving someone lets them sign in, whether or not they verified their e-mail." />
-      <div className="grid grid-cols-1 gap-3 border-b border-slate-100 px-4 py-3 sm:grid-cols-2 lg:grid-cols-5">
-        <Field label="Search" className="lg:col-span-2">
-          <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Name, e-mail or employee ID" aria-label="Search registrations" />
-        </Field>
-        <Field label="Status">
-          <Select value={status} onChange={(e) => lp.set({ status: e.target.value === "pending" ? "" : e.target.value })}>
-            <option value="pending">Pending</option>
-            <option value="approved">Approved</option>
-            <option value="rejected">Rejected</option>
-            <option value="all">All</option>
-          </Select>
-        </Field>
-        <Field label="Requested department">
-          <Select value={lp.get("department_id")} onChange={(e) => lp.set({ department_id: e.target.value })}>
-            <option value="">Any department</option>
-            {depts.data?.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
-          </Select>
-        </Field>
-        <div className="grid grid-cols-2 gap-2">
-          <Field label="From"><Input type="date" value={lp.get("start")} onChange={(e) => lp.set({ start: e.target.value })} /></Field>
-          <Field label="To"><Input type="date" value={lp.get("end")} onChange={(e) => lp.set({ end: e.target.value })} /></Field>
-        </div>
-      </div>
-      {q.isLoading ? <Loading /> : q.error ? <div className="p-4"><ErrorBox error={q.error} /></div> : !q.data?.items.length ? (
-        <EmptyState icon={filtered ? <SearchX /> : <UserPlus />} title={filtered ? "No registrations match these filters" : status === "pending" ? "No pending registrations" : "No registrations"}
-          description={filtered ? "Try clearing a filter." : "New self-registrations will appear here."}
-          action={filtered ? <Button variant="secondary" onClick={() => { setSearch(""); clearFilters(lp, REG_FILTERS); }}>Clear filters</Button> : undefined} />
-      ) : (
-        <div className={q.isPlaceholderData ? "opacity-60 transition-opacity" : undefined}>
-          <Table>
-            <THead>
-              <SortTh lp={lp} k="name" defaultSort="-created">Applicant</SortTh>
-              <Th>Employee ID</Th><Th>Requested department</Th><Th>E-mail verified</Th>
-              <SortTh lp={lp} k="status" defaultSort="-created">Status</SortTh>
-              <SortTh lp={lp} k="created" defaultSort="-created" defaultDesc>Submitted</SortTh>
-              <Th />
-            </THead>
-            <TBody>
-              {q.data.items.map((r) => (
-                <tr key={r.id}>
-                  <Td><div className="font-medium text-slate-900">{r.full_name}</div><div className="text-xs text-slate-500">{r.email}</div></Td>
-                  <Td>{r.employee_code ?? "—"}</Td>
-                  <Td>{r.requested_department ?? "—"}</Td>
-                  <Td>{r.email_verified ? <Badge tone="green">Verified</Badge> : <Badge tone="amber">Not verified</Badge>}</Td>
-                  <Td><StatusBadge status={r.status} /></Td>
-                  <Td className="whitespace-nowrap text-xs">{fmtDateTime(r.created_at)}</Td>
-                  <Td>
-                    {r.status === "pending" && (
-                      <div className="flex justify-end gap-1.5">
-                        <Button size="sm" onClick={() => setApproving(r)}>Approve</Button>
-                        <Button size="sm" variant="secondary" onClick={() => setRejecting(r)}>Reject</Button>
-                      </div>
-                    )}
-                  </Td>
-                </tr>
-              ))}
-            </TBody>
-          </Table>
-        </div>
-      )}
-      {!!q.data && <DataPagination {...lp.pager(q.data.total)} noun="registrations" />}
-      <ApproveDialog req={approving} onClose={() => setApproving(null)} />
-      <RejectDialog req={rejecting} onClose={() => setRejecting(null)} />
-    </Card>
-  );
-}
-
-function ApproveDialog({ req, onClose }: { req: any | null; onClose: () => void }) {
-  const [dept, setDept] = useState("");
-  const [desig, setDesig] = useState("");
-  const [mgr, setMgr] = useState("");
-  const [note, setNote] = useState("");
-  const depts = useDepartments();
-  const desigs = useDesignations(dept ? Number(dept) : null);
-  const people = useEmployeeOptions();
-  useEffect(() => {
-    setDept(req?.requested_department_id ? String(req.requested_department_id) : "");
-    setDesig(""); setMgr(""); setNote("");
-  }, [req]);
-  const save = useAction((b: any) => post(`/registrations/${req?.id}/approve`, b), {
-    success: "Registration approved", invalidate: [["registrations"], ["employees"], ["employee-options"]], onSuccess: onClose,
-  });
-  return (
-    <Dialog open={!!req} onOpenChange={(o) => !o && onClose()} title={`Approve ${req?.full_name ?? ""}`} description={req?.email}
-      footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button>
-        <Button loading={save.isPending} onClick={() => save.mutate({
-          department_id: dept ? Number(dept) : null, designation_id: desig ? Number(desig) : null, manager_id: mgr ? Number(mgr) : null, note: note.trim() || null,
-        })}>Approve</Button></>}>
-      <div className="space-y-4">
-        {req?.requested_department_name && !req?.requested_department_id && (
-          <p className="text-xs text-slate-500">Applicant typed department: <span className="font-medium text-slate-700">{req.requested_department_name}</span></p>
-        )}
-        <Field label="Department">
-          <Select value={dept} onChange={(e) => { setDept(e.target.value); setDesig(""); }}>
-            <option value="">Unassigned</option>
-            {depts.data?.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
-          </Select>
-        </Field>
-        <Field label="Designation">
-          <Select value={desig} onChange={(e) => setDesig(e.target.value)}>
-            <option value="">Unassigned</option>
-            {desigs.data?.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
-          </Select>
-        </Field>
-        <Field label="Manager">
-          <Select value={mgr} onChange={(e) => setMgr(e.target.value)}>
-            <option value="">None</option>
-            {people.data?.map((p) => <option key={p.id} value={p.id}>{p.full_name}</option>)}
-          </Select>
-        </Field>
-        <Field label="Note (optional)"><Textarea value={note} onChange={(e) => setNote(e.target.value)} /></Field>
-      </div>
-    </Dialog>
-  );
-}
-
-function RejectDialog({ req, onClose }: { req: any | null; onClose: () => void }) {
-  const [note, setNote] = useState("");
-  const [err, setErr] = useState<string | null>(null);
-  useEffect(() => { setNote(""); setErr(null); }, [req]);
-  const save = useAction((b: any) => post(`/registrations/${req?.id}/reject`, b), {
-    success: "Registration rejected", invalidate: [["registrations"]], onSuccess: onClose,
-  });
-  return (
-    <Dialog open={!!req} onOpenChange={(o) => !o && onClose()} title={`Reject ${req?.full_name ?? ""}`} description="The account will be marked rejected and cannot sign in."
-      footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button>
-        <Button variant="danger" loading={save.isPending} onClick={() => {
-          if (!note.trim()) return setErr("Add a short reason for the rejection");
-          save.mutate({ note: note.trim() });
-        }}>Reject registration</Button></>}>
-      <Field label="Reason *" error={err ?? undefined}><Textarea value={note} onChange={(e) => setNote(e.target.value)} autoFocus /></Field>
-    </Dialog>
-  );
-}
-

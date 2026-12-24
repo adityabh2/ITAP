@@ -1,7 +1,7 @@
 /** Security overview (GET /security/overview): live load, open incidents, integrity status mix, trend and recent incidents. */
 import { useId } from "react";
 import { Link } from "react-router-dom";
-import { AlertTriangle, Activity, ClipboardCheck, Eye, Users } from "lucide-react";
+import { AlertTriangle, Activity, ClipboardCheck, Eye, MicOff, PauseCircle, Users, VideoOff, WifiOff } from "lucide-react";
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Card, CountUp, EmptyState, ErrorBox, Loading, PageHeader, StatCard, StatGrid, Table, TBody, Td, Th, THead } from "@/components/ui";
 import { BarList, tooltipStyle } from "@/components/charts";
@@ -22,7 +22,7 @@ export default function SecurityDashboard() {
   const d = q.data;
   return (
     <div>
-      <PageHeader title="Security overview" description="Exam integrity across your scope: what is running now, what needs a decision and how signals are trending." />
+      <PageHeader title="Proctoring" description="Examinations being taken now, what needs a decision, and what happened in the period you choose." />
       <SignalsNote className="mb-4" />
       <Card className="mb-4"><FilterBar lp={lp} show={["dates", "department"]} defaults={def} /></Card>
       {q.isLoading ? <Loading /> : q.error ? <ErrorBox error={q.error} onRetry={() => q.refetch()} /> : !d ? null : (
@@ -34,6 +34,12 @@ export default function SecurityDashboard() {
               hint={`${d.kpis.high_open.toLocaleString("en-IN")} high severity, ${d.kpis.resolved.toLocaleString("en-IN")} resolved in the period`} />
             <StatCard label="Waiting for review" value={d.kpis.needs_review_attempts} icon={<Eye />} tone={d.kpis.needs_review_attempts ? "bad" : "default"}
               hint={`${d.kpis.auto_submissions.toLocaleString("en-IN")} submitted automatically`} />
+          </StatGrid>
+          <StatGrid>
+            <StatCard label="Paused now" value={d.kpis.paused_now} icon={<PauseCircle />} tone={d.kpis.paused_now ? "warn" : "default"} hint="Camera or microphone is off" />
+            <StatCard label="No signal now" value={d.kpis.silent_now} icon={<WifiOff />} tone={d.kpis.silent_now ? "warn" : "default"} hint="The exam page went quiet" />
+            <StatCard label="Camera interruptions" value={d.kpis.camera_interruptions} icon={<VideoOff />} hint="In the period" />
+            <StatCard label="Microphone interruptions" value={d.kpis.microphone_interruptions} icon={<MicOff />} hint="In the period" />
           </StatGrid>
 
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">

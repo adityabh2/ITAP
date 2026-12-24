@@ -7,6 +7,7 @@ import { MemoryRouter } from "react-router-dom";
 import { Suspense, type ReactNode } from "react";
 import { AuthProvider } from "@/contexts/AuthContext";
 import AppRoutes from "@/app/routes";
+import { problem } from "./AssessmentBuilder";
 
 type Call = { method: string; path: string; body: any };
 const calls: Call[] = [];
@@ -34,7 +35,8 @@ beforeEach(() => {
     "/notifications": { unread: 0, items: [] }, "/recruitment/jobs": [job], "/recruitment/jobs/4": job, "/recruitment/assessments": [exam],
     "/recruitment/applications": { items: [app], total: 1, page: 1, page_size: 25 },
     "/campaigns": [], "/recruitment/hiring-managers": [{ id: 5, full_name: "Hari Manager", email: "h@test.local" }],
-    "/recruitment/dashboard": { new_applications: 2, interviews_scheduled: 1, invitations: { generated: 3, sent: 2, failed: 1, queued: 0, not_set_up: 0, revoked: 0 }, jobs: 1, open_jobs: 1, candidates: 3, applications: 3, by_job: [],
+    "/recruitment/dashboard": { resumes: { reading: 0, details: 1, review: 2, ready: 4, all: 7 }, assessments: { published: 1, open: 1, upcoming: 0 },
+      weeks: [{ start: "2026-12-07", label: "07 Dec", applied: 3, assessed: 1 }], new_applications: 2, interviews_scheduled: 1, invitations: { generated: 3, sent: 2, failed: 1, queued: 0, not_set_up: 0, revoked: 0 }, jobs: 1, open_jobs: 1, candidates: 3, applications: 3, by_job: [],
       stages: Object.fromEntries(["applied", "invited", "assessment_pending", "in_progress", "submitted", "evaluated", "shortlisted", "rejected", "interview", "hired", "withdrawn", "closed"].map((s) => [s, s === "invited" ? 2 : s === "evaluated" ? 1 : 0])) },
     "/recruitment/jobs/4/results": { job: "DevOps Engineer", candidates: [{ application_id: 7, candidate: "Asha Rao", email: "asha@example.org", stage: "evaluated",
       next_stages: ["shortlisted", "rejected"], percentage: 75, skills: [{ skill: "Docker", percent: 75 }], ratings: { Docker: 4 }, interview: null, reviews: [{ reviewer: "Hari", recommendation: "hire", comment: "Clear answers" }] },
@@ -66,26 +68,26 @@ const menu = () => within(screen.getAllByRole("navigation", { name: "Main" })[0]
 const slow = { timeout: 15000 };
 
 describe("menus", () => {
-  it("a recruiter gets five entries, and their own pages folded away", async () => {
+  it("a recruiter gets the recruitment workspace only, without a switch", async () => {
     open("/");
-    await screen.findByText("Assessment not finished", undefined, slow);
-    expect(menu().slice(0, 5)).toEqual(["Overview", "Jobs", "Candidates", "Assessments", "Reports"]);
-    expect(screen.getAllByRole("button", { name: "My workspace" })[0].getAttribute("aria-expanded")).toBe("false");
+    await screen.findByText("Not finished yet", undefined, slow);
+    expect(menu().slice(0, 10)).toEqual(["Recruitment Dashboard", "Jobs", "Candidates", "Resume Management", "Resume Analysis", "Assessment Creation", "Examination Results", "Shortlisting", "Recruitment Pipeline", "Reports"]);
+    expect(screen.queryByRole("group", { name: "Workspace" })).toBeNull();
     // Sign-in details that never reached the candidate are called out, with a link to where they are sent again.
     expect(screen.getByText(/did not get their sign-in details/).closest("a")?.getAttribute("href")).toBe("/admin/recruitment/invitations");
+    expect(screen.getByText("resumes have skills to check").closest("a")?.getAttribute("href")).toBe("/admin/recruitment/resumes?state=review");
     expect(calls.some((c) => c.path === "/recruitment/assessments")).toBe(false);  // the counts come with the dashboard
   }, 30000);
-  it("an administrator has Recruitment as one section of the menu, open on its pages", async () => {
+  it("switching the workspace changes the whole menu and is remembered", async () => {
     perms = ["recruitment.manage", "recruitment.review", "assessments.manage", "questions.manage"];
     open("/admin/recruitment/exams");
     await screen.findByText("Screening", undefined, slow);
-    expect(screen.getAllByRole("button", { name: "Recruitment" })[0].getAttribute("aria-expanded")).toBe("true");
-    const other = screen.getAllByRole("button", { name: "Assessments" })[0];
-    expect(other.getAttribute("aria-expanded")).toBe("false");
-    fireEvent.click(other);
-    expect(menu()).toContain("Question Bank");
-    expect(screen.getByRole("heading", { level: 1, name: "Assessments" })).toBeTruthy();
-    expect(within(screen.getByRole("navigation", { name: "Assessments sections" })).getAllByRole("link").map((a) => a.textContent)).toEqual(["Assessments", "Invitations"]);
+    expect(menu()).toContain("Candidates");
+    expect(menu()).not.toContain("Question Bank");
+    fireEvent.click(within(screen.getAllByRole("group", { name: "Workspace" })[0]).getByRole("button", { name: "Internal Employees" }));
+    await waitFor(() => expect(menu()).toContain("Question Bank"), slow);
+    expect(menu()).not.toContain("Candidates");
+    await waitFor(() => expect(localStorage.getItem("talvo.workspace")).toBe("internal"));
   }, 30000);
 });
 
@@ -167,16 +169,40 @@ describe("reviewing and comparing", () => {
 });
 
 describe("creating an assessment", () => {
-  it("starts as normal with personal papers, previews without creating, and creates only on confirmation", async () => {
-    answers["POST /recruitment/jobs/4/assessment/preview"] = preview;
-    open("/admin/recruitment/jobs/4");
-    fireEvent.click((await screen.findAllByRole("button", { name: /Create assessment/i }, slow))[0]);
-    for (let i = 0; i < 2; i++) fireEvent.click(await screen.findByRole("button", { name: /Continue|Next|Preview/ }));
-    await waitFor(() => expect(calls.find((c) => c.path.endsWith("/preview"))?.body).toMatchObject({ mode: "normal", unique_papers: true }), slow);
-    await screen.findByRole("button", { name: /^Create/ }, slow);
-    expect(screen.getByText("Asha Rao")).toBeTruthy();
-    expect(calls.some((c) => c.method === "POST" && c.path === "/recruitment/jobs/4/assessment")).toBe(false);
+  it("goes through the seven steps, proctored from the start, and publishes only at the end", async () => {
+    answers["POST /recruitment/jobs/4/assessment/preview"] = { ...preview, mode: "proctored" };
+    answers["POST /recruitment/jobs/4/resume-skills"] = { resumes: 1, skills: [{ skill_id: 1, skill: "Docker", importance: "required", resumes: 1 }, { skill_id: 2, skill: "Linux", importance: null, resumes: 1 }] };
+    answers["POST /recruitment/jobs/4/assessment"] = { campaign_id: 3, status: "done", instance_id: 9, candidates: 1, questions: 20, skipped: [], blueprint: [{ skill: "Docker", count: 20 }], credentials: [] };
+    open("/admin/recruitment/create?job=4");
+    await screen.findByText("1 of 1 candidates chosen", undefined, slow);
+    fireEvent.click(screen.getByLabelText("Invite Asha Rao"));
+    fireEvent.click(screen.getByRole("button", { name: /^(Next|Continue)/ }));
+    expect(screen.getByText("Choose at least one candidate")).toBeTruthy();
+    fireEvent.click(screen.getByLabelText("Invite Asha Rao"));
+    fireEvent.click(screen.getByRole("button", { name: /^(Next|Continue)/ }));
+    fireEvent.click(await screen.findByLabelText("Test Linux", undefined, slow));
+    expect(screen.getByLabelText("Test Docker").hasAttribute("disabled")).toBe(true);
+    const next = () => screen.getByRole("button", { name: /^(Next|Continue)/ });
+    for (let i = 0; i < 4; i++) { await waitFor(() => expect(next().hasAttribute("disabled")).toBe(false), slow); fireEvent.click(next()); }
+    const made = () => calls.find((c) => c.method === "POST" && c.path === "/recruitment/jobs/4/assessment");
+    expect(made()).toBeUndefined();
+    await waitFor(() => expect(screen.getByRole("button", { name: /^Publish and/ }).hasAttribute("disabled")).toBe(false), slow);
+    fireEvent.click(screen.getByRole("button", { name: /^Publish and/ }));
+    await waitFor(() => expect(made()?.body).toMatchObject({ mode: "proctored", unique_papers: true, application_ids: [7], extra_skill_ids: [2] }), slow);
   }, 30000);
+});
+
+describe("problem", () => {
+  const form = { name: "", questions: "20", minutes: "30", hours: "48", opens: "", proctored: true, unique: true, release: false };
+  const x = (o: object) => ({ job: job as any, chosen: 1, form, skills: 1, ...o });
+  it("says in words what is missing in each step", () => {
+    expect(problem(0, x({ job: null }))).toBe("Choose a job");
+    expect(problem(0, x({ job: { ...job, skills: [] } }))).toMatch(/no required skills/);
+    expect(problem(1, x({ chosen: 0 }))).toBe("Choose at least one candidate");
+    expect(problem(3, x({ skills: 25 }))).toBe("Use at least 25 questions: one for each skill");
+    expect(problem(4, x({ form: { ...form, opens: "2020-01-01T10:00" } }))).toBe("The opening time has passed");
+    for (const s of [0, 1, 3, 4]) expect(problem(s, x({}))).toBeNull();
+  });
 });
 
 describe("candidate sign-in", () => {

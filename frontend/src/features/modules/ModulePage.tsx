@@ -1,7 +1,7 @@
 /**
  * One module on one scrolling page: Overview, Files (honest reading status, Retry / Replace / Remove, what was
  * read), Topics & skills (suggested from headings, never applied on their own), People (assign with a headcount;
- * removed assignments kept as history), Assessments ("Create assessment" opens the Exam Studio builder pre-filled)
+ * removed assignments kept as history), Assessments ("Create examination" opens the Exam Studio builder pre-filled)
  * and Progress (per person and per department).
  */
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -57,7 +57,7 @@ export default function ModulePage() {
             {!readOnly && <Button size="sm" variant="secondary" onClick={() => filesRef.current?.scrollIntoView({ behavior: "smooth" })}><Upload className="h-3.5 w-3.5" /> Add files</Button>}
             {!readOnly && <Button size="sm" variant="secondary" onClick={() => setEditing(true)}><Pencil className="h-3.5 w-3.5" /> Edit</Button>}
             {active && <Button size="sm" variant="secondary" onClick={() => setAssigning(true)}><UserPlus className="h-3.5 w-3.5" /> Assign</Button>}
-            {active && <Button size="sm" asChild><Link to={createAssessmentHref(m.id)}><ClipboardCheck className="h-3.5 w-3.5" /> Create assessment</Link></Button>}
+            {active && <Button size="sm" asChild><Link to={createAssessmentHref(m.id)}><ClipboardCheck className="h-3.5 w-3.5" /> Create examination</Link></Button>}
           </div>
         </div>
         <dl className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-5">
@@ -80,7 +80,7 @@ export default function ModulePage() {
       <Section title="People" icon={<UserPlus className="h-4 w-4" />} action={active && <Button size="sm" variant="secondary" onClick={() => setAssigning(true)}><Plus className="h-3.5 w-3.5" /> Assign</Button>}>
         <People m={m} invalidate={invalidate} />
       </Section>
-      <Section title="Assessments" icon={<ClipboardCheck className="h-4 w-4" />} action={active && <Button size="sm" asChild><Link to={createAssessmentHref(m.id)}>Create assessment</Link></Button>}>
+      <Section title="Assessments" icon={<ClipboardCheck className="h-4 w-4" />} action={active && <Button size="sm" asChild><Link to={createAssessmentHref(m.id)}>Create examination</Link></Button>}>
         <Assessments mid={m.id} />
       </Section>
       <Section title="Progress"><Progress mid={m.id} /></Section>
@@ -320,7 +320,7 @@ function Assessments({ mid }: { mid: number }) {
   const q = useQuery({ queryKey: ["module-assessments", mid], queryFn: () => modulesApi.assessments(mid) });
   if (q.isLoading) return <Loading />;
   if (q.error) return <ErrorBox error={q.error} />;
-  if (!q.data?.length) return <p className="text-sm text-slate-500">No assessment for this module yet. “Create assessment” opens the builder with 20 questions, 30 minutes and a 70% pass mark filled in; nothing is published until you choose to.</p>;
+  if (!q.data?.length) return <p className="text-sm text-slate-500">No assessment for this module yet. “Create examination” opens the builder with 20 questions, 30 minutes and a 70% pass mark filled in; nothing is published until you choose to.</p>;
   return (
     <ul className="divide-y divide-slate-100 rounded-lg border border-slate-200">
       {q.data.map((a) => (

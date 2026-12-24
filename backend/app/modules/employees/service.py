@@ -801,6 +801,8 @@ def list_registrations(db: Session, cu: CurrentUser, status: str | None, q: str 
 
 
 def approve(db: Session, cu: CurrentUser, req_id: int, body: ApproveIn) -> dict:
+    from ...core.crypto import decrypt_str
+    from ..notifications.service import can_send_email
     from ..auth.service import approve_registration
     req = _open_request(db, cu, req_id)
     code = (body.employee_code if body.employee_code is not None else req.employee_code or "").strip() or None
@@ -813,8 +815,14 @@ def approve(db: Session, cu: CurrentUser, req_id: int, body: ApproveIn) -> dict:
     # An administrator may approve someone who has not verified their e-mail (the message may never have arrived).
     req.decision_note = body.note
     approve_registration(db, req, cu.id, body.department_id, body.designation_id, body.manager_id)
+    out = {"ok": True, "emailed": can_send_email(db)}
+    u = db.get(User, req.user_id)
+    if not out["emailed"] and u.temp_password_encrypted and u.must_change_password and cu.has("employees.manage"):
+        # Nobody will receive an e-mail: the approver passes the password on. Same right and record as looking it up.
+        out["temp_password"] = decrypt_str(u.temp_password_encrypted)
+        audit(db, cu.id, "employee.temp_password_view", "user", u.id)
     db.commit()
-    return {"ok": True}
+    return out
 
 
 def start_review(db: Session, cu: CurrentUser, req_id: int) -> dict:

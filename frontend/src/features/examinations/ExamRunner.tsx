@@ -25,7 +25,7 @@ import {
 } from "@/features/proctoring/proctor";
 import { NOTICE, type IndicatorType } from "@/features/proctoring/detection";
 import { DeviceCheck, MIC_THRESHOLD, deviceErrorMessage, useMicLevel } from "./ExamRunnerDevices";
-import { deviceProblemMessage, deviceStatus, deviceTransitions, devicesOk, isDevicesRequired, type DeviceStatus } from "./devices";
+import { askFullscreen, createDeviceWatch, deviceProblemMessage, deviceStatus, deviceTransitions, devicesOk, frameFingerprint, isDevicesRequired, type DeviceStatus } from "./devices";
 import { policySentence, readAutoSubmit, warningCopy } from "./policy";
 import { useExamHome } from "./useExamHome";
 
@@ -131,7 +131,7 @@ export default function ExamRunner() {
     const wasInProgress = !!standing?.inProgress;
     try {
       if (briefing.data?.security?.require_fullscreen && !document.fullscreenElement) {
-        await document.documentElement.requestFullscreen().catch(() => {});
+        await askFullscreen();
       }
       // Returns the attempt already in progress (same deadline) when there is one; never a second attempt.
       const s = await post<AttemptState>(`/exams/${instanceId}/start`, attestation ?? {});
@@ -567,10 +567,20 @@ function Runner({ initial, stream: initialStream, resumed, onDone, onStreamChang
     let cancelled = false;
     // What the server has been told. `check` is the only place that reports lost / restored, and only on a change.
     let known: DeviceStatus = { camera: true, microphone: true };
+    let watch = createDeviceWatch();
+    const small = document.createElement("canvas");
+    small.width = 64; small.height = 48;
+    const pen = small.getContext("2d", { willReadFrequently: true });
+    const fingerprint = (): string | null => {
+      const v = videoRef.current;
+      if (!v || !pen || document.hidden || v.paused || v.readyState < 2 || !v.videoWidth) return null;
+      try { pen.drawImage(v, 0, 0, small.width, small.height); return frameFingerprint(pen.getImageData(0, 0, small.width, small.height).data); } catch { return null; }
+    };
     const check = () => {
       if (cancelled) return;
-      const now = deviceStatus(streamRef.current);
-      const sent = deviceTransitions(known, now).map((event_type) => report({ event_type, source: "device" }));
+      const now = watch.check(deviceStatus(streamRef.current), fingerprint(), !!streamRef.current?.getAudioTracks()[0]?.muted, Date.now());
+      const why = (e: string) => (e === "camera_lost" && now.frozen ? { reason: "frozen_picture" } : e === "microphone_lost" && now.muted ? { reason: "muted" } : undefined);
+      const sent = deviceTransitions(known, now).map((event_type) => report({ event_type, source: "device", details: why(event_type) }));
       known = now;
       setDevices((d) => (d.camera === now.camera && d.microphone === now.microphone ? d : now));
       setDeviceProblem(streamRef.current ? deviceProblemMessage(now)
@@ -591,6 +601,7 @@ function Runner({ initial, stream: initialStream, resumed, onDone, onStreamChang
         const old = streamRef.current;
         if (old && old !== s) { unbind(old); stopStream(old); }
         streamRef.current = s;
+        watch = createDeviceWatch();
         setLiveStream(s);
         onStreamChange?.(s);
       }
@@ -609,6 +620,10 @@ function Runner({ initial, stream: initialStream, resumed, onDone, onStreamChang
     // Never continue a proctored attempt without streams: block until the devices are back.
     else setDeviceProblem("Camera and microphone are required. Allow access to continue; the clock keeps running.");
     const poll = setInterval(check, 2000);
+    // Tells the server that this page is still here and which devices are on. Silence is noticed there, not here.
+    const beat = () => { void withExamSession((headers) => examApi(`/attempts/${attemptId}/heartbeat`, { method: "POST", headers, body: { camera: known.camera, microphone: known.microphone } }), 1).catch(() => {}); };
+    beat();
+    const pulse = setInterval(beat, 20_000);
     const onDevices = () => check();
     navigator.mediaDevices?.addEventListener?.("devicechange", onDevices);
     // Permission revoked from the browser UI while the exam runs.
@@ -616,7 +631,7 @@ function Runner({ initial, stream: initialStream, resumed, onDone, onStreamChang
     const onPerm = () => { if (perm?.state === "denied") report({ event_type: "permission_revoked", source: "device", details: { device: "camera" } }, { fallback: "camera_lost" }); };
     navigator.permissions?.query({ name: "camera" as PermissionName }).then((p) => { perm = p; p.addEventListener("change", onPerm); }).catch(() => {});
     return () => {
-      cancelled = true; clearInterval(poll); stopAnalysis(); stopRec();
+      cancelled = true; clearInterval(poll); clearInterval(pulse); stopAnalysis(); stopRec();
       unbind(streamRef.current);
       attachStream.current = () => {}; resyncDevices.current = () => {};
       navigator.mediaDevices?.removeEventListener?.("devicechange", onDevices);

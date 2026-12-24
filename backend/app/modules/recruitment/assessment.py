@@ -61,7 +61,8 @@ def _skills(db: Session, job: JobOpening, body: RecruitmentAssessmentIn) -> list
         JobSkillRequirement.job_id == job.id, JobSkillRequirement.importance.in_(wanted)))]
     more = set(body.extra_skill_ids) - {r[0] for r in rows}
     if more:
-        extra = [(i, n, 1.0) for i, n in db.execute(select(Skill.id, Skill.name).where(Skill.id.in_(more), Skill.is_active.is_(True)))]
+        own = dict(db.execute(select(JobSkillRequirement.skill_id, JobSkillRequirement.weight).where(JobSkillRequirement.job_id == job.id)).all())
+        extra = [(i, n, own.get(i, 1.0)) for i, n in db.execute(select(Skill.id, Skill.name).where(Skill.id.in_(more), Skill.is_active.is_(True)))]
         if len(extra) != len(more):
             raise HTTPException(422, "One of the added skills is no longer in the catalogue")
         rows += extra

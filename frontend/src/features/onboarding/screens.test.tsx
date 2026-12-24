@@ -136,11 +136,60 @@ describe("sign-in", () => {
   it("accepts an employee code, and offers access requests and candidate sign-in", async () => {
     localStorage.clear();
     open("/login");
-    fireEvent.change(await screen.findByLabelText("Work e-mail or employee code", undefined, slow), { target: { value: "E-7" } });
+    fireEvent.change(await screen.findByLabelText("Work e-mail or username", undefined, slow), { target: { value: "E-7" } });
     fireEvent.change(screen.getByLabelText("Password"), { target: { value: "example-only" } });
     fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
     await waitFor(() => expect(calls.find((c) => c.path === "/auth/login")?.body.email).toBe("E-7"));
-    expect(screen.getByRole("link", { name: "Request access" }).getAttribute("href")).toBe("/register");
-    expect(screen.getByRole("link", { name: "Candidate sign-in" }).getAttribute("href")).toBe("/candidate/login");
+    expect(screen.getByRole("link", { name: /cannot sign in/ }).getAttribute("href")).toBe("/register");
+    expect(screen.getByRole("link", { name: /Candidate sign-in/ }).getAttribute("href")).toBe("/candidate/login");
   });
+});
+
+describe("access requests", () => {
+  const ask = { id: 11, user_id: 40, full_name: "Ravi Menon", email: "ravi@example.org", employee_code: "E-77", stage: "pending", created_at: "2026-12-22T10:00:00Z", decision_note: null,
+    requested_department: "Cloud", department_id: 1, designation_id: null, designation: null, known_employee: true, code_belongs_to: null };
+  beforeEach(() => {
+    answers["/registrations"] = { items: [ask], total: 1, page: 1, page_size: 25 };
+    answers["/registrations/counts"] = { pending: 1, under_review: 0, more_info: 0, approved: 0, activated: 2, rejected: 0, open: 1, all: 3 };
+    for (const k of ["review", "approve", "ask", "reject"]) answers[`POST /registrations/11/${k}`] = { ok: true };
+  });
+  it("appear in People & Onboarding, and approving sends the details HR checked", async () => {
+    perms = ["onboarding.manage", "registrations.approve"];
+    open("/admin/onboarding");
+    fireEvent.click(await screen.findByRole("button", { name: /Access requests/ }, slow));
+    fireEvent.click(await screen.findByRole("button", { name: "Review the request of Ravi Menon" }, slow));
+    await waitFor(() => expect(calls.some((c) => c.path === "/registrations/11/review")).toBe(true));
+    fireEvent.change(screen.getByLabelText("Employee code"), { target: { value: "E-78" } });
+    answers["POST /registrations/11/approve"] = { ok: true, emailed: false, temp_password: "example-only" };  // no mail server
+    fireEvent.click(screen.getByRole("button", { name: "Approve and give access" }));
+    await waitFor(() => expect(calls.find((c) => c.path === "/registrations/11/approve")?.body).toMatchObject({ employee_code: "E-78", department_id: 1 }));
+    expect(await screen.findByText("example-only", {}, slow)).toBeTruthy();
+    expect(screen.getByText(/nothing was sent to them/)).toBeTruthy();
+  }, 30000);
+  it("are the whole page for somebody who only approves requests, and a rejection needs a reason", async () => {
+    perms = ["registrations.approve"];
+    open("/admin/onboarding");
+    fireEvent.click(await screen.findByRole("button", { name: "Review the request of Ravi Menon" }, slow));
+    expect(calls.some((c) => c.path === "/onboarding/records")).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Reject" }));
+    fireEvent.click(screen.getByRole("button", { name: "Reject request" }));
+    expect(screen.getByText("Add a short reason")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Reason"), { target: { value: "Not an employee" } });
+    fireEvent.click(screen.getByRole("button", { name: "Reject request" }));
+    await waitFor(() => expect(calls.find((c) => c.path === "/registrations/11/reject")?.body).toEqual({ note: "Not an employee" }));
+  }, 30000);
+  it("are sent from the sign-in page with a code and an e-mail, without a password", async () => {
+    localStorage.clear();
+    answers["/auth/registration-options"] = { allow_self_registration: true, require_registration_code: false, require_employee_id: true, departments: [{ id: 1, name: "Cloud" }] };
+    answers["POST /auth/access-request"] = { status: "pending_approval" };
+    open("/register");
+    fireEvent.click(await screen.findByRole("button", { name: "Send request" }, slow));
+    expect(screen.getByText("Enter your employee code")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Employee code"), { target: { value: " E-77 " } });
+    fireEvent.change(screen.getByLabelText("Work e-mail"), { target: { value: "ravi@example.org" } });
+    fireEvent.change(screen.getByLabelText("Full name"), { target: { value: "Ravi Menon" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send request" }));
+    await screen.findByText("Request sent");
+    expect(calls.find((c) => c.path === "/auth/access-request")?.body).toEqual({ full_name: "Ravi Menon", email: "ravi@example.org", employee_code: "E-77", department_id: null, registration_code: null });
+  }, 30000);
 });

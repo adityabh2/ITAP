@@ -4,8 +4,8 @@
  * existing links keep working. Where pages appear in the menus is decided in menu.ts.
  */
 import {
-  Activity, Award, BarChart3, Boxes, Bell, BookOpenCheck, Briefcase, Building2, CalendarDays, ClipboardCheck, ClipboardList, FileSearch,
-  GraduationCap, Home, IdCard, Image, KanbanSquare, Layers, LayoutDashboard, LifeBuoy, ListChecks, Mail, Network, Radio, ScrollText, Settings, ShieldAlert, ShieldCheck,
+  Activity, Award, BarChart3, Boxes, Bell, BookOpenCheck, Briefcase, Building2, CalendarDays, ClipboardCheck, ClipboardList, FilePlus2, FileSearch, FileStack,
+  GraduationCap, Home, IdCard, Image, KanbanSquare, Layers, LayoutDashboard, LifeBuoy, ListChecks, Mail, Network, Radio, ScanSearch, ScrollText, Settings, ShieldAlert, ShieldCheck,
   Shuffle, SlidersHorizontal, Sparkles, Target, TrendingUp, Repeat, User, UserPlus, Users, type LucideIcon,
 } from "lucide-react";
 import { lazy, type ComponentType, type LazyExoticComponent } from "react";
@@ -51,6 +51,11 @@ export const Pages = {
   MyModules: p(() => import("@/features/modules/MyModules")),
   ModulesAdmin: p(() => import("@/features/modules/ModulesAdmin")),
   RecruitmentDashboard: p(() => import("@/features/recruitment/RecruitmentDashboard")),
+  ExamCreation: p(() => import("@/features/assessments/ExamCreation")),
+  ResumeLibrary: p(() => import("@/features/recruitment/ResumeLibrary")),
+  ResumeAnalysis: p(() => import("@/features/recruitment/ResumeAnalysis")),
+  RecruitmentCreate: p(() => import("@/features/recruitment/AssessmentBuilder")),
+  Shortlisting: p(() => import("@/features/recruitment/Shortlisting")),
   RecruitmentJobs: p(() => import("@/features/recruitment/Jobs")),
   RecruitmentCandidates: p(() => import("@/features/recruitment/Candidates")),
   RecruitmentExams: p(() => import("@/features/recruitment/Exams")),
@@ -115,8 +120,8 @@ export const MANAGE: NavEntry[] = [
     page: Pages.ReviewerDashboard, description: "Everything waiting for your review or approval.", keywords: "reviewer dashboard approvals disputes incidents",
   },
   {
-    to: "/admin/onboarding", label: "People & Onboarding", icon: UserPlus, perms: ["onboarding.manage", "onboarding.approve"], page: Pages.Onboarding,
-    description: "Resumes, approvals, accounts and invitations of new employees.", keywords: "onboarding resume upload approve new employee invitation import",
+    to: "/admin/onboarding", label: "People & Onboarding", icon: UserPlus, perms: ["onboarding.manage", "onboarding.approve", "registrations.approve"], page: Pages.Onboarding,
+    description: "New employees, access requests, accounts and invitations.", keywords: "access requests registration onboarding resume upload approve new employee invitation import",
   },
   {
     to: "/admin/people", label: "Employees", icon: Users, description: "Add, invite and manage employees and the organisation.",
@@ -149,6 +154,7 @@ export const MANAGE: NavEntry[] = [
     to: "/admin/exams", label: "Internal Exams", icon: ClipboardList, description: "Create, schedule and follow examinations.",
     keywords: "exams examinations assessments schedule publish",
     tabs: [
+      { key: "create", label: "Create", icon: FilePlus2, perms: ["assessments.manage"], page: Pages.ExamCreation, keywords: "create new assessment exam test examination campaign" },
       { key: "assessments", label: "Examinations", icon: ClipboardList, perms: ["assessments.manage", "assessments.results+employees.view"], page: Pages.Assessments, legacy: "/admin/assessments", keywords: "assessment exam studio templates create schedule hybrid builder" },
       { key: "calendar", label: "Calendar", icon: CalendarDays, perms: ["assessments.manage"], page: Pages.Calendar, legacy: "/admin/calendar", keywords: "schedule publish" },
       { key: "allocation", label: "Question papers", icon: Shuffle, perms: ["assessments.manage"], page: Pages.Allocation, keywords: "unique papers zero overlap" },
@@ -199,6 +205,10 @@ export const MANAGE: NavEntry[] = [
       { key: "overview", label: "Dashboard", icon: LayoutDashboard, perms: ["recruitment.manage", "recruitment.review"], page: Pages.RecruitmentDashboard, keywords: "recruitment dashboard pipeline" },
       { key: "jobs", label: "Jobs", icon: Briefcase, perms: ["recruitment.manage", "recruitment.review"], page: Pages.RecruitmentJobs, keywords: "vacancy job opening required skills" },
       { key: "candidates", label: "Candidates", icon: Users, perms: ["recruitment.manage", "recruitment.review"], page: Pages.RecruitmentCandidates, keywords: "applicants candidates shortlist reject interview hire" },
+      { key: "resumes", label: "Resumes", icon: FileStack, perms: ["recruitment.manage", "recruitment.review"], page: Pages.ResumeLibrary, keywords: "cv upload resume management skills extraction" },
+      { key: "resume-analysis", label: "Resume analysis", icon: ScanSearch, perms: ["recruitment.manage", "recruitment.review"], page: Pages.ResumeAnalysis, keywords: "cv skills match gaps experience" },
+      { key: "create", label: "Create assessment", icon: FilePlus2, perms: ["recruitment.manage"], page: Pages.RecruitmentCreate, keywords: "create recruitment assessment candidates test" },
+      { key: "shortlisting", label: "Shortlisting", icon: ListChecks, perms: ["recruitment.manage", "recruitment.review"], page: Pages.Shortlisting, keywords: "compare shortlist choose hire reject" },
       { key: "exams", label: "Assessments", icon: ClipboardList, perms: ["recruitment.manage", "recruitment.review"], page: Pages.RecruitmentExams, keywords: "recruitment assessment invitations credentials" },
       { key: "invitations", label: "Invitations", icon: Mail, perms: ["recruitment.manage", "recruitment.review"], page: Pages.RecruitmentInvitations, keywords: "e-mail sign-in details credentials resend remind failed" },
       { key: "results", label: "Results", icon: Award, perms: ["recruitment.manage", "recruitment.review"], page: Pages.RecruitmentResults, keywords: "scores compare candidates ratings" },
@@ -306,7 +316,7 @@ export function entryVisible(entry: NavEntry, can: (...p: string[]) => boolean) 
 // ---------------------------------------------------------------- which layout and start page a person gets
 
 export const ADMIN_PERMS = ["employees.manage", "employees.view", "org.manage", "settings.manage", "assessments.manage", "questions.manage", "reports.view",
-  "recruitment.manage", "recruitment.review", "onboarding.manage", "onboarding.approve"];
+  "recruitment.manage", "recruitment.review", "onboarding.manage", "onboarding.approve", "registrations.approve"];
 export const REVIEW_PATHS = ["/admin/reviewer", "/admin/results", "/admin/security"];
 export type LayoutKind = "admin" | "reviewer" | "employee";
 type Can = (...p: string[]) => boolean;
@@ -325,8 +335,9 @@ export function layoutKindFor(can: Can): LayoutKind {
 }
 
 /** Where a person starts, and where they are sent from a page they may not open: always a page they can use. */
-export function homePathFor(can: Can): string {
+export function homePathFor(can: Can, last?: "internal" | "recruitment" | null): string {
   const kind = layoutKindFor(can);
+  if (last === "recruitment" && managedVisible(RECRUITMENT, can)) return `${RECRUITMENT.to}/overview`;
   if (kind === "employee") return "/my";
   if (kind === "admin") {  // the admin dashboard when they may open it, otherwise the first admin page they may
     const page = MANAGE.find((e) => !e.reviewerOnly && managedVisible(e, can));

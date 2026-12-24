@@ -1,0 +1,50 @@
+/* ------------------------------------------------------------------ workspace switcher and sidebar sections */
+
+.ws { position: relative; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; padding: 3px; border-radius: 12px; background: var(--hov); border: 1px solid var(--line); }
+html.dark .ws { background: rgba(255, 255, 255, 0.05); }
+.ws[data-compact] { grid-auto-flow: row; }
+.ws-thumb { position: absolute; left: 3px; top: 3px; bottom: 3px; width: calc((100% - 6px) / 2); border-radius: 9px; background: var(--card-solid);
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.08), 0 6px 14px -8px rgba(49, 87, 224, 0.55); transition: transform 320ms var(--ease-standard); }
+html.dark .ws-thumb { background: rgba(124, 152, 240, 0.22); }
+.ws[data-compact] .ws-thumb { width: auto; right: 3px; bottom: auto; height: calc((100% - 6px) / 2); }
+.ws-btn { position: relative; display: flex; align-items: center; justify-content: center; gap: 7px; min-width: 0; height: 34px; padding: 0 8px; border-radius: 9px; font-size: 12.5px; font-weight: 600;
+  color: var(--mut); transition: color 200ms ease; }
+.ws-btn:hover, html:not(.dark) .side .ws-btn:hover { color: var(--ink); background: none; }
+.ws-btn.ws-on, html:not(.dark) .side .ws-btn.ws-on { color: var(--brand); }
+html.dark .ws-btn.ws-on { color: #fff; }
+/* Changing workspace brings its menu in; within a workspace nothing moves. */
+.ws-menu { animation: ws-menu 0.32s var(--ease-standard) both; }
+@keyframes ws-menu { from { opacity: 0; transform: translateX(-8px); } }
+
+.side-head { padding: 0 12px 4px; font-size: 11px; font-weight: 600; letter-spacing: 0.01em; color: var(--mut); opacity: 0.85; }
+/* The current entry carries a short bar that grows in. */
+.side-link[aria-current="page"]::before { content: ""; position: absolute; left: -12px; top: 8px; bottom: 8px; width: 3px; border-radius: 0 3px 3px 0; background: var(--brand); animation: side-bar 0.28s var(--ease-standard) both; }
+html.dark .side-link[aria-current="page"]::before { background: var(--brand-bright); }
+@keyframes side-bar { from { transform: scaleY(0); } }
+
+/* ------------------------------------------------------------------ step-by-step flows */
+.flow-line { position: absolute; top: 15px; left: calc(-50% + 20px); right: calc(50% + 20px); height: 2px; border-radius: 2px; background: var(--line); overflow: hidden; }
+.flow-fill { display: block; height: 100%; background: var(--brand); transform-origin: left; transition: transform 420ms var(--ease-standard); }
+.flow-dot { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums;
+  background: var(--card-solid); color: var(--mut); border: 1.5px solid var(--line); transition: background-color 240ms ease, color 240ms ease, border-color 240ms ease, box-shadow 240ms ease; }
+.flow-done { background: var(--brand-soft); border-color: transparent; color: var(--brand); }
+.flow-now { background: var(--brand); border-color: var(--brand); color: #fff; box-shadow: 0 0 0 5px color-mix(in srgb, var(--brand) 16%, transparent); }
+/* Each step arrives from the side it comes from. */
+.flow-body { animation: flow-in 0.34s var(--ease-standard) both; }
+@keyframes flow-in { from { opacity: 0; transform: translateX(var(--from, 18px)); } }
+
+/* The large choices on the creation page. */
+.big-choice { position: relative; display: flex; flex-direction: column; height: 100%; padding: 28px; border-radius: 20px; overflow: hidden; background: var(--card); border: 1px solid var(--card-border); box-shadow: var(--shadow-card);
+  transition: transform 0.3s var(--ease-standard), box-shadow 0.3s, border-color 0.3s; }
+.big-choice:hover, .big-choice:focus-visible { transform: translateY(-3px); border-color: var(--brand-bright); box-shadow: 0 28px 50px -34px rgba(49, 87, 224, 0.6); }
+.big-choice-art { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 16px; color: var(--brand); background: var(--brand-soft); transition: transform 0.4s var(--ease-standard); }
+.big-choice:hover .big-choice-art { transform: rotate(-6deg) scale(1.06); }
+.big-choice .go { transition: transform 0.25s var(--ease-standard); }
+.big-choice:hover .go { transform: translateX(4px); }
+
+/* A row of filters that belong together. */
+.seg { display: inline-flex; max-width: 100%; overflow-x: auto; padding: 3px; gap: 2px; border-radius: 11px; background: var(--hov); border: 1px solid var(--line); scrollbar-width: none; }
+.seg-btn { flex: none; height: 30px; padding: 0 12px; border-radius: 8px; font-size: 13px; font-weight: 500; color: var(--mut); transition: background-color 200ms ease, color 200ms ease; }
+.seg-btn:hover { color: var(--ink); }
+.seg-on { background: var(--card-solid); color: var(--brand); box-shadow: 0 1px 2px rgba(16, 24, 40, 0.1); }
+html.dark .seg-on { background: rgba(124, 152, 240, 0.22); color: #fff; }

@@ -187,3 +187,10 @@ Don't
 - `.brand-gradient` and `.gradient-text` are historical class names for a solid brand fill and plain ink text.
 - The command-palette search input and four older checkbox/row controls in feature pages still carry their own
   `outline-none` / `focus:ring-*` classes.
+
+## 5. Added 24 Dec 2026 (two workspaces)
+
+- `WorkspaceSwitch`: the only place that changes the workspace. It is not shown to people with one workspace.
+- `FlowSteps`: every step-by-step form uses it. `reached` locks later steps; `complete` lets any step open and ticks finished ones.
+- Sign-in styles (`auth-*`) live in `styles/sign-in.css` only. The animated scene is decoration and hidden from screen readers.
+- Motion: CSS animations stop with `prefers-reduced-motion` (one rule in `premium.css`).

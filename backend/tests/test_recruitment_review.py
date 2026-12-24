@@ -60,7 +60,7 @@ def test_an_interview_has_a_status_and_an_outcome_and_moves_nobody(f, db, job):
 
 
 def test_reminders_go_once_to_candidates_who_have_not_started(f, admin, db, job):
-    out = f.api("POST", f"/recruitment/jobs/{job['id']}/assessment", job["rec"], 201, json={"name": "Screen", "question_count": 2, "duration_minutes": 20, "window_hours": 24}).json()
+    out = f.api("POST", f"/recruitment/jobs/{job['id']}/assessment", job["rec"], 201, json={"name": "Screen", "question_count": 2, "duration_minutes": 20, "window_hours": 24, "mode": "normal"}).json()
     url = f"/recruitment/assessments/{out['instance_id']}/remind"
     f.api("POST", url, job["rec"], 409)  # no mail server: say so instead of pretending
     f.api("PUT", "/email/settings", admin, 200, json=SMTP)
@@ -108,7 +108,7 @@ def test_the_dashboard_counts_new_applications_and_interviews(f, db, job):
 
 def _assess(f, job, **kw):
     return f.api("POST", f"/recruitment/jobs/{job['id']}/assessment", job["rec"], 201,
-                 json={"name": "Screen", "question_count": 2, "duration_minutes": 20, "window_hours": 24, **kw}).json()
+                 json={"name": "Screen", "question_count": 2, "duration_minutes": 20, "window_hours": 24, "mode": "normal", **kw}).json()
 
 
 def _sit(f, out, i=0):

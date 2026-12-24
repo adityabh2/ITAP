@@ -49,7 +49,7 @@ export default function TemplateLibrary() {
         </div>
         <div className="flex gap-2">
           <Button variant="secondary" loading={busy} onClick={newTemplate}><Plus className="h-4 w-4" /> New template</Button>
-          <Button onClick={() => nav("/admin/assess/create")}>Create Assessment</Button>
+          <Button onClick={() => nav("/admin/assess/create")}>Create Examination</Button>
         </div>
       </div>
       <div className="mb-6 grid grid-cols-2 gap-2 md:grid-cols-5" role="tablist" aria-label="Template groups">

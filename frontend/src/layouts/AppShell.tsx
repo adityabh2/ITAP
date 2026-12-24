@@ -6,7 +6,9 @@ import { get } from "@/services/api-client";
 import { useAuth } from "@/contexts/AuthContext";
 import { useTheme } from "@/hooks/useTheme";
 import { cn, setOrgTimezone } from "@/utils";
-import { PAGE_INFO, itemHref, locate, type MenuGroup, type MenuItem, type Place } from "@/app/menu";
+import { PAGE_INFO, itemHref, locate, workspaceHome, type MenuGroup, type MenuItem, type Place, type Workspace } from "@/app/menu";
+import { useWorkspace } from "@/hooks/useWorkspace";
+import WorkspaceSwitch from "./WorkspaceSwitch";
 import CommandPalette from "@/components/shared/CommandPalette";
 import { Logo } from "@/components/shared/Logo";
 import ErrorBoundary from "@/components/shared/ErrorBoundary";
@@ -18,7 +20,7 @@ function initials(name?: string) {
   return (name ?? "?").split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]?.toUpperCase()).join("");
 }
 
-const link = "side-link relative flex h-9 items-center gap-3 rounded-md text-[13.5px] font-medium transition-colors duration-150";
+const link = "side-link relative flex h-[34px] items-center gap-3 rounded-[10px] text-[13.5px] font-medium transition-colors duration-150";
 
 function NavItem({ item, can, active, nested }: { item: MenuItem; can: Can; active: boolean; nested?: boolean }) {
   return (
@@ -30,21 +32,19 @@ function NavItem({ item, can, active, nested }: { item: MenuItem; can: Can; acti
   );
 }
 
-const OPEN = "talvo.menu.open";
-const readOpen = (): string[] => { try { const v = JSON.parse(localStorage.getItem(OPEN) ?? "[]"); return Array.isArray(v) ? v : []; } catch { return []; } };
+/** Sections used now and then (administration, one's own pages) stay folded until opened or entered. The rest is always in view. */
+const FOLDED = new Set(["settings", "me"]);
 
-/** Sections that open and close. Arriving in another section opens it and closes the rest, so the menu stays short; a
- *  person can open more by hand. A section with one entry is shown as that entry. */
 function SideNav({ groups, can, compact, place, idPrefix }: { groups: MenuGroup[]; can: Can; compact?: boolean; place: Place | null; idPrefix: string }) {
-  const [open, setOpen] = useState<string[]>(readOpen);
+  const [open, setOpen] = useState<string[]>([]);
   const here = place?.group?.key;
-  useEffect(() => { if (here) setOpen((o) => (o.includes(here) ? o : [here])); }, [here, place?.item.path]);
-  useEffect(() => { try { localStorage.setItem(OPEN, JSON.stringify(open)); } catch { /* storage unavailable: not remembered */ } }, [open]);
+  useEffect(() => { if (here && FOLDED.has(here)) setOpen((o) => (o.includes(here) ? o : [here])); }, [here, place?.item.path]);
+  const folds = (g: MenuGroup) => !!g.label && FOLDED.has(g.key);
 
   if (compact) {
     return (
       <div className="space-y-1 px-3">
-        {groups.flatMap((g) => (g.label ? [{ key: g.key, label: g.label, icon: g.icon, to: itemHref(g.items[0], can), active: here === g.key }]
+        {groups.flatMap((g) => (folds(g) ? [{ key: g.key, label: g.label, icon: g.icon, to: itemHref(g.items[0], can), active: here === g.key }]
           : g.items.map((i) => ({ key: i.path, label: i.label, icon: i.icon, to: itemHref(i, can), active: place?.item.path === i.path })))).map((x) => (
           <Tooltip key={x.key} content={x.label} side="right">
             <NavLink to={x.to} aria-label={x.label} aria-current={x.active ? "page" : undefined} data-active={x.active ? "true" : undefined}
@@ -55,23 +55,29 @@ function SideNav({ groups, can, compact, place, idPrefix }: { groups: MenuGroup[
     );
   }
   return (
-    <div className="space-y-1 px-3">
-      {groups.map((g) => {
+    <div className="px-3">
+      {groups.map((g, n) => {
         const isHere = (i: MenuItem) => here === g.key && place?.item.path === i.path;
-        if (!g.label || g.items.length === 1) return <div key={g.key} className="space-y-0.5">{g.items.map((i) => <NavItem key={i.path} item={i} can={can} active={isHere(i)} />)}</div>;
-        const shown = open.includes(g.key);
         const id = `${idPrefix}-${g.key}`;
+        const items = g.items.map((i) => <NavItem key={i.path} item={i} can={can} active={isHere(i)} nested={folds(g)} />);
+        if (!folds(g)) {
+          return (
+            <div key={g.key} role={g.label ? "group" : undefined} aria-labelledby={g.label ? id : undefined} className={cn("space-y-0.5", n > 0 && "mt-4")}>
+              {g.label && <div id={id} className="side-head">{g.label}</div>}
+              {items}
+            </div>
+          );
+        }
+        const shown = open.includes(g.key);
         return (
-          <div key={g.key} className={cn(g.key === "me" && "mt-3 border-t border-white/[.07] pt-3")}>
+          <div key={g.key} className={cn(g.key === "settings" || !groups.some((x) => x.key === "settings") ? "mt-4 border-t border-white/[.07] pt-3" : "mt-1")}>
             <button type="button" aria-expanded={shown} aria-controls={id} onClick={() => setOpen((o) => (shown ? o.filter((k) => k !== g.key) : [...o, g.key]))}
               className={cn(link, "w-full px-3 text-left", here === g.key ? "text-slate-100" : "text-slate-400 hover:text-slate-100")}>
               <g.icon aria-hidden className="h-[17px] w-[17px] shrink-0" />
               <span className="min-w-0 flex-1 truncate">{g.label}</span>
               <ChevronDown aria-hidden className={cn("h-3.5 w-3.5 shrink-0 opacity-60 transition-transform duration-200", !shown && "-rotate-90")} />
             </button>
-            <div id={id} hidden={!shown} role="group" aria-label={g.label} className="mt-0.5 space-y-0.5">
-              {g.items.map((i) => <NavItem key={i.path} item={i} can={can} active={isHere(i)} nested />)}
-            </div>
+            <div id={id} hidden={!shown} role="group" aria-label={g.label} className="mt-0.5 space-y-0.5">{items}</div>
           </div>
         );
       })}
@@ -126,20 +132,18 @@ export default function AppShell({ groups, children }: { groups: MenuGroup[]; ch
   }, [open]);
 
   const place = locate(loc.pathname, groups);
+  const ws = useWorkspace(groups, place);
+  const homeOf = (w: Workspace) => workspaceHome(groups, w, can);
   const unread = notif.data?.unread ?? 0;
 
   const renderSidebar = (compact: boolean, idPrefix: string) => (
     <aside className={cn("side flex h-full flex-col overflow-hidden border-r border-white/[.06] text-white transition-[width] duration-300 ease-standard",
       compact ? "w-[72px]" : "w-64")} style={{ background: "var(--sidebar-gradient)" }}>
       <div className="flex h-14 shrink-0 items-center border-b border-white/[.06] px-5"><Logo compact={compact} full /></div>
-      {!compact && me?.organization?.name && (
-        <div className="px-5 pb-3 pt-4 animate-fade">
-          <div className="text-[10.5px] font-medium uppercase tracking-[0.08em] text-slate-500">Organisation</div>
-          <div className="mt-0.5 truncate text-sm font-medium text-slate-100">{me.organization.name}</div>
-        </div>
-      )}
-      <nav className={cn("flex-1 overflow-y-auto overflow-x-hidden pb-4", (compact || !me?.organization?.name) && "pt-4")} aria-label="Main">
-        <SideNav groups={groups} can={can} compact={compact} place={place} idPrefix={idPrefix} />
+      {ws.available.length > 1 && <div className={cn("shrink-0", compact ? "px-3 pt-3" : "px-4 pt-4")}><WorkspaceSwitch current={ws.current} available={ws.available} homeOf={homeOf} compact={compact} /></div>}
+      <nav className={cn("flex-1 overflow-y-auto overflow-x-hidden pb-4 pt-4")} aria-label="Main">
+        <div key={ws.current ?? "all"} className="ws-menu">
+        <SideNav groups={ws.shown} can={can} compact={compact} place={place} idPrefix={idPrefix} /></div>
       </nav>
       <div className="border-t border-white/[.06] p-3">
         {compact ? (
@@ -169,7 +173,7 @@ export default function AppShell({ groups, children }: { groups: MenuGroup[]; ch
   );
 
   return (
-    <div className="flex h-screen overflow-hidden">
+    <div className="flex h-screen overflow-hidden" data-workspace={ws.current ?? undefined}>
       <a href="#main-content" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-lg focus:bg-white focus:px-3 focus:py-2 focus:text-sm focus:font-semibold focus:text-accent-700 focus:shadow-card">Skip to content</a>
       <div className="hidden h-full shrink-0 lg:block">{renderSidebar(compact, "menu")}</div>
       {open && (
@@ -213,7 +217,7 @@ export default function AppShell({ groups, children }: { groups: MenuGroup[]; ch
               </NavLink>
             </Tooltip>
             <span className="mx-1.5 hidden h-6 w-px bg-slate-200 sm:block" aria-hidden />
-            <ProfileMenu name={me?.user.full_name} sub={me?.department ?? me?.organization?.name ?? ""} onSignOut={signOut} />
+            <ProfileMenu name={me?.user.full_name} sub={me?.organization?.name ?? me?.department ?? ""} onSignOut={signOut} />
           </div>
         </header>
         <main id="main-content" tabIndex={-1} className="flex-1 focus:outline-none">

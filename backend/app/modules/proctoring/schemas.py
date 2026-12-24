@@ -17,5 +17,10 @@ class ProctorEventIn(BaseModel):
     duration_ms: int | None = Field(None, ge=0, le=86_400_000)  # client-measured duration (recovery events)
 
 
+class HeartbeatIn(BaseModel):
+    camera: bool
+    microphone: bool
+
+
 class ClassifyIn(BaseModel):
     review_status: str  # false_positive | technical_issue | confirmed

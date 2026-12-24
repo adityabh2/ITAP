@@ -243,3 +243,12 @@ create examinations or see recruitment. With "A second person must approve" swit
 
 Resumes of candidates need `recruitment.manage`; a hiring manager (`recruitment.review`) can read them only for their own jobs.
 Assessment rules need `assessments.manage`; the switches in the Automation Control Centre need `settings.manage`.
+
+## Added 24 Dec 2026: two workspaces and access requests
+
+The Internal and Recruitment workspaces are menus, not permissions: every page and API call still checks the permissions above. Somebody
+with rights in one workspace only sees no switch.
+
+`registrations.approve` opens Access requests (`/api/registrations*`), limited to the approver's departments. When no mail server is set
+up, the approval answer contains the temporary password once, only for approvers who also have `employees.manage`, and it is audited as
+`employee.temp_password_view`. `POST /api/attempts/{id}/heartbeat` is for the person taking that attempt only.

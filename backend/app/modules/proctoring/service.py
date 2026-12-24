@@ -26,7 +26,7 @@ from ..evaluation.service import queue_review, scope_check
 from ..examinations.service import (check_exam_session, ensure_closed_if_expired, lock_attempt, merged_settings,
                                     own_attempt, rate_limit, submit_attempt)
 from ..integrity.engine import recompute
-from ..integrity.events import SERVER_EVENTS, record_unauthorized
+from ..integrity.events import SERVER_EVENTS, record_server_event, record_unauthorized
 
 CONSENT_VERSION = "2026-12"  # notice now names the on-device person, phone and speech indicators
 
@@ -335,6 +335,53 @@ def report_event(db: Session, cu: CurrentUser, attempt_id: int, event_type: str,
     check_exam_session(db, att, token)
     rate_limit(db, "event", att)
     return record_proctoring_event(db, att, event_type, source, confidence, explanation, details, duration_ms)
+
+
+HEARTBEAT_LIMIT = 90  # seconds without a report; browsers wake a page in the background at least once a minute
+
+
+def heartbeat(db: Session, cu: CurrentUser, attempt_id: int, camera: bool, microphone: bool, token: str | None = None) -> dict:
+    """Note that the page is alive. A device it says is off, without having reported the loss, becomes that loss now."""
+    att = own_attempt(db, cu, attempt_id)
+    if ensure_closed_if_expired(db, att) or att.status != "in_progress":
+        return {"action": "none", "status": att.status}
+    if att.mode != "proctored":
+        raise HTTPException(400, "Proctoring is not active for normal assessments")
+    check_exam_session(db, att, token)
+    att.heartbeat_at = clock.now()
+    db.commit()
+    out = {"action": "none", "status": att.status}
+    for device, (lost, restored) in _required_devices(merged_settings(att.settings)["security"]).items():
+        if {"camera": camera, "microphone": microphone}[device]:
+            continue
+        last = db.scalar(select(ProctoringEvent.event_type).where(ProctoringEvent.attempt_id == att.id, ProctoringEvent.event_type.in_((lost, restored)))
+                         .order_by(ProctoringEvent.id.desc()).limit(1))
+        if last != lost:
+            r = record_proctoring_event(db, att, lost, "device", None, None, {"via": "heartbeat"}, None)
+            out = {"action": r["action"], "status": r["status"]}
+            if r["status"] != "in_progress":
+                break
+    return out
+
+
+def sweep_heartbeats(db: Session) -> int:
+    """Worker job: a proctored exam page that went silent is recorded once and sent to a reviewer. A lost connection
+    looks the same as a page that was stopped on purpose, so this never warns, pauses or ends an examination."""
+    limit = clock.now() - timedelta(seconds=HEARTBEAT_LIMIT)
+    silent = db.scalars(select(Attempt).where(Attempt.status == "in_progress", Attempt.mode == "proctored", Attempt.deadline_at > clock.now(),
+                                              Attempt.heartbeat_at < limit).limit(500))
+    n = 0
+    for att in list(silent):
+        seen = clock.aware(att.heartbeat_at).isoformat()
+        if any((d or {}).get("last_seen") == seen for d in db.scalars(select(ProctoringEvent.details).where(
+                ProctoringEvent.attempt_id == att.id, ProctoringEvent.event_type == "heartbeat_lost"))):
+            continue
+        record_server_event(db, "heartbeat_lost", attempt=att, details={"last_seen": seen}, dedupe_key=seen, commit=False)
+        queue_review(db, "proctoring_flag", att.id, "The exam page stopped reporting its camera and microphone. This can be a lost connection. "
+                     "Possible policy violation for human review; not proof of misconduct.")
+        db.commit()
+        n += 1
+    return n
 
 
 def save_snapshot(db: Session, cu: CurrentUser, attempt_id: int, event_id: int | None, capture_ok: bool,

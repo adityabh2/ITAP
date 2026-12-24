@@ -10,6 +10,7 @@ from sqlalchemy import func, select
 from app.core import clock
 from app.core.rate_limit import exam_limiter
 from app.models import Attempt, AttemptAnswer, AuditLog, ProctoringEvent, ReviewQueueItem
+from app.modules.proctoring.service import sweep_heartbeats
 from app.workers import jobs
 
 from .conftest import ist
@@ -240,3 +241,44 @@ def test_exam_start_with_audit_request_context(f, admin, db):
     assert r["session_token"] and r["attempt"]["status"] == "in_progress"
     log = db.scalar(select(AuditLog).where(AuditLog.action == "exam.start"))
     assert log.user_agent == "StartProbe/2.0"
+
+
+def test_heartbeat_reports_devices_and_silence_goes_to_review(f, admin, db):
+    emp = f.user("h10@test.local")
+    st, _ = _exam(f, admin, emp, security={"auto_submit": True, "grace_seconds": {"camera": 15, "microphone": 15}})
+    aid, tok = st["attempt"]["id"], st["session_token"]
+
+    def beat(camera=True, code=200, token=tok, who=emp):
+        return f.api("POST", f"/attempts/{aid}/heartbeat", who, code, headers=_hdr(token), json={"camera": camera, "microphone": True})
+
+    assert beat().json()["action"] == "none"
+    beat(code=409, token="somebody-elses-token")
+    assert beat(who=f.user("h11@test.local"), code=None).status_code in (403, 404)
+    # A device that is off without the page having reported it is recorded once, under the same policy as a reported loss.
+    assert beat(camera=False).json()["action"] == "grace"
+    assert beat(camera=False).json()["action"] == "none"
+    losses = select(func.count()).select_from(ProctoringEvent).where(ProctoringEvent.attempt_id == aid, ProctoringEvent.event_type == "camera_lost")
+    assert db.scalar(losses) == 1
+    now = f.api("GET", "/security/overview", admin, 200).json()["kpis"]
+    assert (now["paused_now"], now["silent_now"], now["camera_interruptions"], now["microphone_interruptions"]) == (1, 0, 1, 0)
+    f.api("POST", f"/attempts/{aid}/proctoring-events", emp, 200, json={"event_type": "camera_restored"}, headers=_hdr(tok))
+    beat()
+
+    assert sweep_heartbeats(db) == 0
+    clock.set_now(clock.now() + timedelta(seconds=100))
+    assert sweep_heartbeats(db) == 1 and sweep_heartbeats(db) == 0
+    clock.set_now(clock.now() + timedelta(seconds=100))
+    assert sweep_heartbeats(db) == 0  # the same silence, still one record
+    db.expire_all()
+    assert db.get(Attempt, aid).status == "in_progress"  # a lost connection is never a sanction
+    assert len(_server_events(db, aid, "heartbeat_lost")) == 1
+    assert db.scalar(select(ReviewQueueItem.id).where(ReviewQueueItem.attempt_id == aid, ReviewQueueItem.item_type == "proctoring_flag"))
+    assert f.api("GET", "/security/overview", admin, 200).json()["kpis"]["silent_now"] == 1
+
+
+def test_a_normal_examination_has_no_heartbeat(f, admin, db):
+    emp = f.user("h12@test.local")
+    st, _ = _exam(f, admin, emp, mode="normal")
+    aid = st["attempt"]["id"]
+    f.api("POST", f"/attempts/{aid}/heartbeat", emp, 400, headers=_hdr(st["session_token"]), json={"camera": True, "microphone": True})
+    assert db.get(Attempt, aid).heartbeat_at is None
