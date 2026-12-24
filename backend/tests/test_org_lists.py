@@ -63,3 +63,19 @@ def test_the_lists_do_not_ask_the_database_once_per_row(f, admin, db):
         d = f.api("POST", "/designations", admin, 201, json={"name": f"T{i}"}).json()["id"]
         f.api("POST", f"/designations/{d}/skills", admin, json={"skills": [{"name": f"S{i}"}]})
     assert (statements("/departments"), statements("/designations")) == few
+
+
+def test_employee_list_counts_each_account_state(f, admin, db):
+    people = [f.user(f"st{i}@test.local", f"State {i}") for i in range(5)]
+    for u, status in zip(people, ("active", "invited", "pending_approval", "inactive", "candidate")):
+        u.status = status
+    db.commit()
+
+    def page(**kw):
+        query = "&".join(f"{k}={v}" for k, v in kw.items())
+        return f.api("GET", f"/employees?q=State&{query}", admin).json()
+    # A recruitment candidate is never an employee, whatever the filter.
+    assert page()["counts"] == {"active": 1, "pending": 2, "inactive": 1, "all": 4}
+    pending = page(account="pending")
+    assert pending["total"] == 2 and pending["counts"]["all"] == 4
+    assert {i["full_name"] for i in page(account="inactive")["items"]} == {"State 3"}

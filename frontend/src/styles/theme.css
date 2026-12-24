@@ -1,8 +1,5 @@
-/* Stat tiles take a hue from their position in a row unless a tone sets one: blue, green, sky, violet. */
+/* Stat tiles use the brand colour unless a tone sets another. */
 .stat-tile { --stat-c: #3157e0; --stat-soft: rgba(49, 87, 224, 0.10); --stat-d: #2447c4; }
-.stat-tile:nth-child(4n + 2) { --stat-c: #14b88a; --stat-soft: rgba(20, 184, 138, 0.12); --stat-d: #0f7a4e; }
-.stat-tile:nth-child(4n + 3) { --stat-c: #12a5d6; --stat-soft: rgba(18, 165, 214, 0.12); --stat-d: #0b6f93; }
-.stat-tile:nth-child(4n + 4) { --stat-c: #7c5cf0; --stat-soft: rgba(124, 92, 240, 0.12); --stat-d: #5b3fe0; }
 
 /* Ring segments and the gauge arc draw in from zero (KPI board, Donut). */
 @keyframes donut-in { from { stroke-dasharray: 0 var(--C); } }
@@ -42,7 +39,6 @@ html:not(.dark) .side nav [aria-current="page"] { color: var(--brand); font-weig
 html:not(.dark) .side nav button.side-link { color: var(--ink); }
 html:not(.dark) .side nav [aria-current="page"] svg, html:not(.dark) .side nav a:hover svg, html:not(.dark) .side .text-accent-300 { color: var(--brand); }
 html:not(.dark) .side .bg-navy-700 { background: var(--brand-soft); color: var(--brand); }
-.live-dot { width: 7px; height: 7px; border-radius: 50%; background: #4ce0a0; animation: live-pulse 1.8s infinite; }
 @keyframes live-pulse { 0% { box-shadow: 0 0 0 0 rgba(76, 224, 160, 0.6); } 100% { box-shadow: 0 0 0 8px rgba(76, 224, 160, 0); } }
 
 /* Compact KPI tile. */

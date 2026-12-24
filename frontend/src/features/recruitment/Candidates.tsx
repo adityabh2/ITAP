@@ -15,7 +15,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useAction } from "@/hooks/useApi";
 import { Timeline } from "@/components/shared/Timeline";
 import { InlineError } from "@/components/shared/organization";
-import { fmtDateTime, pct } from "@/utils";
+import { fmtDate, fmtDateTime, pct } from "@/utils";
 import { AccessBadge } from "./Credentials";
 import { IssuedDialog } from "./Invitations";
 import { Interviews, Scorecard } from "./Scorecard";
@@ -27,7 +27,7 @@ export default function Candidates() {
   const manage = can("recruitment.manage");
   const [params, setParams] = useSearchParams();
   const jobId = params.get("job_id") ?? "";
-  const [stage, setStage] = useState("");
+  const [stage, setStage] = useState(() => new URLSearchParams(window.location.search).get("stage") ?? "");
   const [q, setQ] = useState("");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
@@ -60,10 +60,10 @@ export default function Candidates() {
           </Select>
         </div>
         {list.isLoading ? <Loading /> : list.error ? <div className="p-4"><ErrorBox error={list.error} onRetry={() => list.refetch()} /></div> : !list.data?.items.length ? (
-          <EmptyState icon={<Users />} title="No candidates" description={q || stage || jobId ? "Change the search or the filters." : "Open Job openings and add the people who applied."} />
+          <EmptyState icon={<Users />} title="No candidates" description={q || stage || jobId ? "Change the search or the filters." : "Open a job and add the people who applied."} />
         ) : (
           <Table>
-            <THead><Th>Candidate</Th><Th>Job opening</Th><Th>Stage</Th><Th>Sign-in details</Th><Th>Applied</Th><Th /></THead>
+            <THead><Th>Candidate</Th><Th>Job</Th><Th>Stage</Th><Th>Sign-in details</Th><Th>Applied</Th><Th className="text-right">Next step</Th></THead>
             <TBody>
               {list.data.items.map((a) => (
                 <tr key={a.id}>
@@ -72,21 +72,15 @@ export default function Candidates() {
                   <Td>{a.job}</Td>
                   <Td><Badge tone={stageTone(a.stage)}>{STAGE_LABELS[a.stage] ?? a.stage}</Badge></Td>
                   <Td><AccessBadge status={a.access_status} /></Td>
-                  <Td className="whitespace-nowrap text-xs">{fmtDateTime(a.applied_at)}</Td>
+                  <Td className="whitespace-nowrap text-xs">{fmtDate(a.applied_at)}</Td>
                   <Td className="text-right">
                     <div className="flex items-center justify-end gap-1.5">
                       {manage && a.next_stages.length > 0 && (
-                        <Select className="w-44" value="" aria-label={`Move ${a.candidate}`} disabled={move.isPending}
+                        <Select className="w-36" value="" aria-label={`Move ${a.candidate}`} disabled={move.isPending}
                           onChange={(e) => e.target.value && move.mutate({ id: a.id, to: e.target.value })}>
                           <option value="">Move to…</option>{a.next_stages.map((s) => <option key={s} value={s}>{STAGE_LABELS[s] ?? s}</option>)}
                         </Select>
                       )}
-                      {manage && canReissue(a) && (
-                        <ConfirmButton title={`New sign-in details for ${a.candidate}`} confirmLabel="Give new details"
-                          message="A new username and password are created and e-mailed. The old ones stop working at once. An assessment already started continues where it was."
-                          onConfirm={() => reissue.mutateAsync(a.id).catch(() => undefined)}>New sign-in details</ConfirmButton>
-                      )}
-                      <Button size="sm" variant="ghost" onClick={() => setOpen(a.id)}>Open</Button>
                     </div>
                   </Td>
                 </tr>
@@ -99,13 +93,13 @@ export default function Candidates() {
       </Card>
       <InlineError error={move.error} />
       <InlineError error={reissue.error} />
-      <ApplicationDialog id={open} onClose={closeDetail} />
+      <ApplicationDialog id={open} onClose={closeDetail} onReissue={manage ? (id) => reissue.mutateAsync(id).then(() => undefined, () => undefined) : undefined} />
       <IssuedDialog issued={issued} onClose={() => setIssued(null)} />
     </div>
   );
 }
 
-function ApplicationDialog({ id, onClose }: { id: number | null; onClose: () => void }) {
+function ApplicationDialog({ id, onClose, onReissue }: { id: number | null; onClose: () => void; onReissue?: (id: number) => Promise<void> }) {
   const q = useQuery({ queryKey: ["recruitment", "application", id], queryFn: () => get<ApplicationDetail>(`/recruitment/applications/${id}`), enabled: id != null });
   const [comment, setComment] = useState("");
   const [rec, setRec] = useState("");
@@ -122,6 +116,11 @@ function ApplicationDialog({ id, onClose }: { id: number | null; onClose: () => 
             {d.experience && <span className="meta-chip">{d.experience}</span>}
             {d.phone && <span className="meta-chip">{d.phone}</span>}
             {d.access_status && <span className="flex items-center gap-1.5 text-xs text-slate-500">Sign-in details <AccessBadge status={d.access_status} /></span>}
+            {onReissue && canReissue(d) && (
+              <ConfirmButton title={`New sign-in details for ${d.candidate}`} confirmLabel="Give new details"
+                message="A new username and password are created and e-mailed. The old ones stop working at once. An assessment already started continues where it was."
+                onConfirm={() => onReissue(d.id)}>New sign-in details</ConfirmButton>
+            )}
           </div>
           {d.result && (
             <div>

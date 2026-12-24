@@ -69,6 +69,10 @@ tbody tr:hover { background-color: color-mix(in srgb, var(--brand) 5%, transpare
 a.timeline-body:hover { background: var(--hov); border-color: var(--line); }
 .timeline-item:hover .timeline-node { transform: scale(1.1); background: color-mix(in srgb, var(--tl) 22%, var(--card-solid)); }
 
+/* A small bordered fact, such as a skill with its score. */
+.meta-chip { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border-radius: 999px; font-size: 12px; font-weight: 500;
+  color: var(--ink); background: var(--card-solid); border: 1px solid var(--line); white-space: nowrap; }
+
 @layer components { .card { position: relative; } }
 
 /* Blocks of a page rise in one after the other. */

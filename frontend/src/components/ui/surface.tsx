@@ -152,15 +152,13 @@ export function StatCard({ label, value, hint, tone = "default", icon, loading }
   } else if (typeof value === "string" && /^\d{1,3}(,\d{2,3})*$/.test(value)) {
     shown = <CountUp value={Number(value.replace(/,/g, ""))} />;
   }
-  // Colour: an explicit tone wins; otherwise the tile takes its hue from its position in the grid (see .stagger in
-  // index.css), so a row of tiles reads indigo, emerald, sky, violet.
+  // Colour only carries meaning: a tone (needs a look, bad, good) or the brand colour, never the tile's position.
   const hue = { default: undefined, warn: ["#f59e0b", "rgba(245,158,11,.14)", "#b45309"], bad: ["#f43f5e", "rgba(244,63,94,.12)", "#be123c"],
     good: ["#10b981", "rgba(16,185,129,.12)", "#047857"] }[tone];
   const vars = (hue ? { "--stat-c": hue[0], "--stat-soft": hue[1], "--stat-d": hue[2] } : {}) as CSSProperties;
   return (
     <Card className="stat-tile group relative overflow-hidden px-4 py-4 transition duration-300 ease-standard hover:-translate-y-0.5 hover:shadow-raised" style={vars}
       aria-busy={loading || undefined}>
-      <span aria-hidden className="absolute inset-x-0 top-0 h-[2px] origin-left animate-grow-x opacity-90" style={{ background: "var(--stat-c)" }} />
       <div className="flex items-center gap-3">
         {icon && (
           <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg transition-transform duration-300 group-hover:scale-105 [&_svg]:h-[19px] [&_svg]:w-[19px]"
@@ -169,7 +167,7 @@ export function StatCard({ label, value, hint, tone = "default", icon, loading }
           </span>
         )}
         <div className="min-w-0">
-          <div className="truncate text-xs font-medium text-slate-500">{label}</div>
+          <div className="text-xs font-medium leading-snug text-slate-500">{label}</div>
           {loading ? <Skeleton className="mt-1.5 h-6 w-20" /> : <div className={cn("figure text-2xl font-semibold leading-tight", toneCls)}>{shown}</div>}
         </div>
       </div>

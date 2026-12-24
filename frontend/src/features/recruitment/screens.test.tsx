@@ -68,10 +68,11 @@ const slow = { timeout: 15000 };
 describe("menus", () => {
   it("a recruiter gets five entries, and their own pages folded away", async () => {
     open("/");
-    await screen.findByText("Invited, not started", undefined, slow);
+    await screen.findByText("Assessment not finished", undefined, slow);
     expect(menu().slice(0, 5)).toEqual(["Overview", "Jobs", "Candidates", "Assessments", "Reports"]);
     expect(screen.getAllByRole("button", { name: "My workspace" })[0].getAttribute("aria-expanded")).toBe("false");
-    expect(screen.getByText("3 given out")).toBeTruthy();
+    // Sign-in details that never reached the candidate are called out, with a link to where they are sent again.
+    expect(screen.getByText(/did not get their sign-in details/).closest("a")?.getAttribute("href")).toBe("/admin/recruitment/invitations");
     expect(calls.some((c) => c.path === "/recruitment/assessments")).toBe(false);  // the counts come with the dashboard
   }, 30000);
   it("an administrator has Recruitment as one section of the menu, open on its pages", async () => {
@@ -112,7 +113,9 @@ describe("recruiter screens", () => {
   it("new sign-in details ask first, then are shown once", async () => {
     open("/admin/recruitment/candidates");
     await screen.findByText("Failed", undefined, slow);
-    fireEvent.click(screen.getByRole("button", { name: "New sign-in details" }));
+    answers["/recruitment/applications/7"] = { ...detail, ...app };
+    fireEvent.click(screen.getByRole("button", { name: /Asha Rao/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "New sign-in details" }, slow));
     expect(calls.some((c) => c.path.endsWith("/credentials"))).toBe(false);
     fireEvent.click(await screen.findByRole("button", { name: "Give new details" }));
     await screen.findByText("TV-CND-8K4P7Q2M");

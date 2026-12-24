@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, ClipboardCheck, UserPlus } from "lucide-react";
 import { Link, useParams } from "react-router-dom";
-import { Badge, Button, Card, CardHeader, EmptyState, ErrorBox, Loading, PageHeader, StatCard, StatGrid } from "@/components/ui";
+import { Badge, Button, Card, CardHeader, EmptyState, ErrorBox, Loading, PageHeader } from "@/components/ui";
 import { get } from "@/services/api-client";
 import { useAuth } from "@/contexts/AuthContext";
 import { fmtDateTime } from "@/utils";
@@ -36,11 +36,19 @@ export default function JobDetail() {
         actions={<>
           {manage && <Button variant="secondary" onClick={() => setOpen("edit")}>Edit</Button>}
           {active && <Button variant="secondary" onClick={() => setOpen("add")}><UserPlus className="h-4 w-4" /> Add candidates</Button>}
-          {active && j.applications > 0 && <Button onClick={() => setOpen("assess")}><ClipboardCheck className="h-4 w-4" /> Create assessment</Button>}
+          {active && j.applications > 0 && <Button onClick={() => setOpen("assess")}><ClipboardCheck className="h-4 w-4" /> Create Assessment</Button>}
         </>} />
-      <StatGrid className="mb-4 md:grid-cols-4 xl:grid-cols-9">
-        {PIPELINE.map((c) => <StatCard key={c.label} label={c.label} value={counts[c.label]} />)}
-      </StatGrid>
+      {/* One strip instead of nine cards: the job's candidates, stage by stage. */}
+      <Card className="mb-4 overflow-x-auto">
+        <dl className="flex min-w-[640px] divide-x divide-slate-100">
+          {PIPELINE.map((c) => (
+            <div key={c.label} className="flex-1 px-4 py-3">
+              <dt className="text-xs text-slate-500">{c.label}</dt>
+              <dd className={`text-lg font-semibold tabular-nums ${counts[c.label] ? "text-slate-900" : "text-slate-400"}`}>{counts[c.label]}</dd>
+            </div>
+          ))}
+        </dl>
+      </Card>
       <div className="mb-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
         <Card>
           <CardHeader title="Skills" description="Candidates are assessed on the required ones" />

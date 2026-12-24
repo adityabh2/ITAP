@@ -234,7 +234,7 @@ export function AssignTopicsButton() {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <Button variant="secondary" onClick={() => setOpen(true)}><Tags className="h-4 w-4" /> Add topics</Button>
+      <Button variant="secondary" onClick={() => setOpen(true)}><Tags className="h-4 w-4" /> Add skills to employees</Button>
       {open && <AssignDialog onClose={() => setOpen(false)} />}
     </>
   );
@@ -259,7 +259,7 @@ function AssignDialog({ onClose }: { onClose: () => void }) {
   });
   const ready = sel.length > 0 && (who === "department" ? !!dept : ids.length > 0);
   return (
-    <Dialog open onOpenChange={(o) => !o && onClose()} title="Add topics to employees" dirty={sel.length > 0 || ids.length > 0} wide
+    <Dialog open onOpenChange={(o) => !o && onClose()} title="Add skills to employees" dirty={sel.length > 0 || ids.length > 0} wide
       description="Adds the topics to each person's expertise. Nothing is removed, and no examination is assigned."
       footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button disabled={!ready} loading={save.isPending} onClick={() => save.mutate(undefined)}>Add topics</Button></>}>
       <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
@@ -317,7 +317,7 @@ export function TopicCatalogButton() {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <Button variant="ghost" onClick={() => setOpen(true)}><Star className="h-4 w-4" /> Topic suggestions</Button>
+      <Button variant="ghost" onClick={() => setOpen(true)}><Star className="h-4 w-4" /> Suggested skills</Button>
       {open && <CatalogDialog onClose={() => setOpen(false)} />}
     </>
   );
@@ -331,7 +331,7 @@ function CatalogDialog({ onClose }: { onClose: () => void }) {
   const remove = useAction((t: Topic) => del(`/expertise/topics/${t.id}`), { success: "Topic removed", invalidate: KEYS });
   const typed = tidyTopic(name);
   return (
-    <Dialog open onOpenChange={(o) => !o && onClose()} title="Topic suggestions"
+    <Dialog open onOpenChange={(o) => !o && onClose()} title="Suggested skills"
       description="Starred topics are offered to everyone when they add topics. Remove a topic that is inappropriate or a duplicate; it is taken off everyone's list."
       footer={<Button variant="secondary" onClick={onClose}>Done</Button>}>
       <form className="mb-4 flex gap-2" onSubmit={(e) => { e.preventDefault(); if (typed) add.mutate(typed); }}>
@@ -367,8 +367,8 @@ export function TopicFilter({ value, onChange }: { value: string; onChange: (v: 
   const used = (q.data ?? []).filter((t) => (t.people ?? 0) > 0 || String(t.id) === value);
   if (!used.length) return null;
   return (
-    <Select className="w-44" aria-label="Topic" value={value} onChange={(e) => onChange(e.target.value)}>
-      <option value="">All topics</option>
+    <Select className="w-44" aria-label="Skill they listed" value={value} onChange={(e) => onChange(e.target.value)}>
+      <option value="">Any listed skill</option>
       {used.map((t) => <option key={t.id} value={t.id}>{t.name} ({t.people})</option>)}
     </Select>
   );

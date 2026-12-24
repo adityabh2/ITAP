@@ -50,7 +50,6 @@ export default function EmployeeDetail() {
         description={<span className="inline-flex flex-wrap items-center gap-2">{e.email}<StatusBadge status={e.status} />{e.designation && <span>· {e.designation}</span>}{e.department && <span>· {e.department}</span>}</span>}
         actions={<>
           <Button asChild variant="secondary" size="sm"><Link to={`/admin/work?assignee_id=${uid}`}><ClipboardList className="h-3.5 w-3.5" /> Work</Link></Button>
-          <Button asChild variant="secondary" size="sm"><Link to={`/admin/results/employees/${uid}`}><TrendingUp className="h-3.5 w-3.5" /> Performance</Link></Button>
           <Button asChild variant="secondary" size="sm"><Link to={`/admin/development?user_id=${uid}`}><GraduationCap className="h-3.5 w-3.5" /> Development</Link></Button>
           {manage && <Button size="sm" onClick={() => setEditOpen(true)}><Pencil className="h-3.5 w-3.5" /> Edit profile</Button>}
         </>} />
@@ -124,12 +123,11 @@ export default function EmployeeDetail() {
           </Card>
         ) : <div />}
       </div>
-      {can("employees.delete") && !self && <DeleteUser uid={uid} name={e.full_name} />}
-
       {e.status !== "deleted" && <EmployeeExpertiseCard uid={uid} name={e.full_name} canManage={manage} />}
       {can("roles.manage") && <RolesCard uid={uid} current={e.roles} />}
       <SkillMatrix uid={uid} canRate={can("skills.rate")} isSelf={self} />
       <Memberships uid={uid} />
+      {can("employees.delete") && !self && <DeleteUser uid={uid} name={e.full_name} />}
       </TabsContent>
       </Tabs>
       <EditDialog open={editOpen} onOpenChange={setEditOpen} emp={e} />
@@ -138,7 +136,7 @@ export default function EmployeeDetail() {
 }
 
 function ActionRow({ text, children }: { text: string; children: ReactNode }) {
-  return <div className="flex items-center justify-between gap-3"><span className="text-xs text-slate-500">{text}</span>{children}</div>;
+  return <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2"><span className="min-w-[140px] flex-1 text-xs text-slate-500">{text}</span>{children}</div>;
 }
 
 // ---------------------------------------------------------------- edit
@@ -585,11 +583,11 @@ function DeleteUser({ uid, name }: { uid: number; name: string }) {
   const close = () => { setOpen(false); setTyped(""); };
   return (
     <Card className="mt-6 border-red-200">
-      <CardHeader title="Danger zone" />
+      <CardHeader title="Delete employee" />
       <div className="flex flex-wrap items-center justify-between gap-3 px-5 pb-5 text-sm">
         <p className="max-w-2xl text-slate-600">Delete this person. They lose access immediately and their name, e-mail and profile are removed.
           Exam results, reviews and the audit log are kept under "Deleted user #{uid}". This cannot be undone.</p>
-        <Button variant="danger" size="sm" onClick={() => setOpen(true)}>Delete user</Button>
+        <Button variant="danger" size="sm" onClick={() => setOpen(true)}>Delete employee</Button>
       </div>
       {open && (
         <Dialog open onOpenChange={(o) => !o && close()} title="Delete user?" description="This cannot be undone."
