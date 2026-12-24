@@ -1,7 +1,8 @@
 """One recruitment assessment for all applicants of a job, and restricted candidate access.
 
 * The job's skills define the paper (planning.py): the questions are divided by skill weight, with one difficulty shape
-  for every candidate. Preferred skills count only when chosen; what candidates say about themselves never does.
+  for every candidate. Preferred skills, and skills found in resumes, count only when a recruiter chooses them,
+  and then for every candidate alike.
 * `preview` answers everything a person needs to decide and saves nothing. The question pool is checked before anything
   is created; a shortage is refused with the exact numbers and never solved by asking fewer questions.
 * Candidates are taken by a campaign under a lock on the job, so two people pressing at once cannot assign anyone twice.
@@ -58,6 +59,12 @@ def _skills(db: Session, job: JobOpening, body: RecruitmentAssessmentIn) -> list
     rows = [tuple(r) for r in db.execute(select(Skill.id, Skill.name, JobSkillRequirement.weight).join(
         JobSkillRequirement, JobSkillRequirement.skill_id == Skill.id).where(
         JobSkillRequirement.job_id == job.id, JobSkillRequirement.importance.in_(wanted)))]
+    more = set(body.extra_skill_ids) - {r[0] for r in rows}
+    if more:
+        extra = [(i, n, 1.0) for i, n in db.execute(select(Skill.id, Skill.name).where(Skill.id.in_(more), Skill.is_active.is_(True)))]
+        if len(extra) != len(more):
+            raise HTTPException(422, "One of the added skills is no longer in the catalogue")
+        rows += extra
     if not rows:
         raise HTTPException(422, "This job has no required skills. Edit the job opening and choose what candidates are assessed on.")
     if body.question_count < len(rows):

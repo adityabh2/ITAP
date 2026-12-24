@@ -87,11 +87,12 @@ class RecruitmentAssessmentIn(BaseModel):
     duration_minutes: int = Field(30, ge=1, le=600)
     window_hours: int = Field(48, ge=1, le=24 * 60)
     opens_at: datetime | None = None  # local time in the organisation's time zone; default: now
-    mode: str = Field("normal", pattern="^(normal|proctored)$")
+    mode: str = Field("proctored", pattern="^(normal|proctored)$")
     pass_percentage: float = Field(60, ge=0, le=100)
     unique_papers: bool | None = None  # no question is given to two candidates (default: the organisation's rule, on)
     release_results: bool = False  # the candidate sees their own percentage once it is marked; never the answers
     include_preferred: bool = False  # also test the skills the job only prefers
+    extra_skill_ids: list[int] = Field(default_factory=list, max_length=20)  # chosen from the resumes: tested with weight 1, for everyone
     request_key: str | None = Field(None, max_length=100)  # one per click: the same key never creates a second one
     application_ids: list[int] | None = Field(None, min_length=1, max_length=5000)  # default: everyone eligible
 

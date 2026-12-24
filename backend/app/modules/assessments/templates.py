@@ -52,15 +52,16 @@ BEHAVIOUR = {"negative_marking": False, "shuffle_questions": True, "shuffle_opti
              "multi_select": "exact", "instructions": "", "unique_papers": True, "window_hours": 48}
 
 
-NORMAL_DEFAULT_KEY = "exam_templates_normal_default"  # system_settings marker: stored rows were moved once
+NORMAL_DEFAULT_KEY = "exam_templates_normal_default"  # system_settings markers: stored rows were moved once
+PROCTORED_DEFAULT_KEY = "exam_templates_proctored_default"
 
 
 def _sys(key, name, category, icon, description, questions, minutes, pass_pct, level, best_for, **extra) -> dict:
-    # Every built-in template ships in normal mode. An administrator chooses proctored, which switches every check on.
+    # Every built-in template ships proctored with every check on. Normal is one click away and never asks for a device.
     extra.pop("mode", None)
-    security = {**NORMAL_SECURITY, **extra.pop("security", {})}
+    security = {**PROCTORED_SECURITY, **extra.pop("security", {})}
     cfg = {"kind": extra.pop("kind", "skill"), "questions": questions, "duration_minutes": minutes,
-           "pass_percentage": pass_pct, "mode": "normal", "mix": level_mix(level), "level": level, "best_for": best_for,
+           "pass_percentage": pass_pct, "mode": "proctored", "mix": level_mix(level), "level": level, "best_for": best_for,
            "allow_repeats": False, "qtypes": extra.pop("qtypes", []),
            "max_attempts": extra.pop("max_attempts", 1), "result_policy": extra.pop("result_policy", "immediate"),
            "show_correct_answers": extra.pop("show_correct_answers", True), "skill_ids": [],
@@ -231,6 +232,7 @@ def _ensure_system(db: Session) -> None:
     _upgrade_system_levels(db)
     _upgrade_system_defaults(db)
     _upgrade_normal_default(db)
+    _upgrade_proctored_default(db)
     if have >= set(SYSTEM_BY_KEY) and not legacy_row:
         return
     for t in SYSTEM:
@@ -285,19 +287,30 @@ _OLD_DESCRIPTIONS = {
 
 
 def _upgrade_normal_default(db: Session) -> None:
-    """Once: built-in templates still on the settings shipped before (proctored with every check, shared questions)
-    become normal with unique papers. Security somebody changed is kept, and a later choice is never touched."""
+    """Once: built-in templates stored before unique papers were the rule follow the organisation's rule."""
     if db.scalar(select(SystemSetting.id).where(SystemSetting.key == NORMAL_DEFAULT_KEY)):
         return
     for row in db.scalars(select(ExamTemplate).where(ExamTemplate.scope == "system")):
         cfg = {**(row.config or {}), "unique_papers": allocation.unique_by_default(db)}
-        if cfg.get("mode") == "proctored" and cfg.get("security") == PROCTORED_SECURITY:
-            shipped = SYSTEM_BY_KEY.get(row.key)
-            cfg.update(mode="normal", security=dict(shipped["config"]["security"] if shipped else NORMAL_SECURITY))
         row.config = cfg
         if row.description == _OLD_DESCRIPTIONS.get(row.key):
             row.description = SYSTEM_BY_KEY[row.key]["description"]
     db.add(SystemSetting(key=NORMAL_DEFAULT_KEY, value={"done": True}))
+    db.commit()
+
+
+def _upgrade_proctored_default(db: Session) -> None:
+    """Once: built-in templates still on the normal settings they were shipped with become proctored. Security somebody
+    changed is kept, a later choice is never touched, and examinations already created keep their own settings."""
+    if db.scalar(select(SystemSetting.id).where(SystemSetting.key == PROCTORED_DEFAULT_KEY)):
+        return
+    relaxed = {"block_copy_paste": False, "block_right_click": False}  # the onboarding test was shipped like this
+    for row in db.scalars(select(ExamTemplate).where(ExamTemplate.scope == "system")):
+        cfg, shipped = dict(row.config or {}), SYSTEM_BY_KEY.get(row.key)
+        if shipped and cfg.get("mode") == "normal" and cfg.get("security") in (NORMAL_SECURITY, {**NORMAL_SECURITY, **relaxed}):
+            cfg.update(mode="proctored", security=dict(shipped["config"]["security"]))
+            row.config = cfg
+    db.add(SystemSetting(key=PROCTORED_DEFAULT_KEY, value={"done": True}))
     db.commit()
 
 

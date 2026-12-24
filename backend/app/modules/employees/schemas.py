@@ -47,6 +47,11 @@ class ApproveIn(BaseModel):
     designation_id: int | None = None
     manager_id: int | None = None
     note: str | None = None
+    employee_code: str | None = Field(None, max_length=64)  # corrected by the approver; default: what the person entered
+
+
+class AskIn(BaseModel):
+    note: str = Field(min_length=3, max_length=1000)
 
 
 # ---------------------------------------------------------------- responses

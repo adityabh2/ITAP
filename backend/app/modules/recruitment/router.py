@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 from ...api.dependencies import CurrentUser, get_current_user, get_db, require
 from ..onboarding import resumes as files
 from ..onboarding.router import file_response, read_files
-from . import applications, assessment, credentials, jobs, resumes, results, scorecards
+from . import applications, assessment, credentials, jobs, library, resumes, results, scorecards
 from .schemas import CandidatesIn, CheckIn, InterviewIn, JobIn, RecruitmentAssessmentIn, RemindIn, ReviewIn, ScorecardIn, StageIn
 
 router = APIRouter(prefix="/recruitment", tags=["recruitment"])
@@ -17,7 +17,7 @@ VIEW = ("recruitment.manage", "recruitment.review")
 
 @router.get("/dashboard")
 def dashboard(cu: CurrentUser = Depends(require(*VIEW)), db: Session = Depends(get_db)):
-    return applications.dashboard(db, cu)
+    return {**applications.dashboard(db, cu), **library.activity(db, cu)}
 
 
 @router.get("/skill-defaults")
@@ -77,6 +77,25 @@ async def upload_resumes(job_id: int, resume_files: list[UploadFile] = File(...,
 def job_resumes(job_id: int, cu: CurrentUser = Depends(require(*VIEW)), db: Session = Depends(get_db)):
     """The job's resumes with their match and how it was worked out."""
     return resumes.listed(db, cu, job_id)
+
+
+@router.get("/resumes")
+def resume_library(job_id: int | None = None, state: str | None = Query(None, pattern="^(reading|details|review|ready)$"), q: str | None = Query(None, max_length=200),
+                   page: int | None = Query(None, ge=1), page_size: int | None = Query(None, ge=1), cu: CurrentUser = Depends(require(*VIEW)),
+                   db: Session = Depends(get_db)):
+    """Candidates' resumes of every job the person may see, newest first."""
+    return library.listed(db, cu, job_id, state, q, page, page_size)
+
+
+@router.get("/resume-analysis")
+def resume_analysis(job_id: int | None = None, cu: CurrentUser = Depends(require(*VIEW)), db: Session = Depends(get_db)):
+    return library.analysis(db, cu, job_id)
+
+
+@router.post("/jobs/{job_id}/resume-skills")
+def job_resume_skills(job_id: int, body: RemindIn, cu: CurrentUser = Depends(require(*VIEW)), db: Session = Depends(get_db)):
+    """The skills the chosen candidates' resumes show, beside the ones the job asks for."""
+    return library.job_skills(db, cu, job_id, body.application_ids)
 
 
 @router.get("/resumes/{resume_id}")

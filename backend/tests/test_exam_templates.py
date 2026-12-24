@@ -117,7 +117,7 @@ def test_edit_and_reset_template_and_security_toggles(f, admin, db):
     assert a3.mode == "normal" and a3.settings["security"]["require_camera"] is False
 
     back = f.api("DELETE", "/assessment-templates/quick_check/customisation", admin, 200).json()
-    assert not back["customised"] and back["questions"] == 10 and back["mode"] == "normal"
+    assert not back["customised"] and back["questions"] == 10 and back["mode"] == "proctored"
 
 
 def test_quick_create_never_counts_answer_key_holders(f, admin, db):
@@ -140,7 +140,7 @@ def test_custom_templates_create_select_edit_delete(f, admin, db):
     f.api("POST", "/assessment-templates", admin, 422, json={"name": "Bad skills", "skill_ids": [999999]})
     t = f.api("POST", "/assessment-templates", admin, 201, json={
         "name": "Linux weekly", "copy_from": "proctored_cert", "questions": 6, "skill_ids": [o["linux"]["id"]]}).json()
-    assert t["key"].startswith("t") and not t["builtin"] and t["mode"] == "normal"
+    assert t["key"].startswith("t") and not t["builtin"] and t["mode"] == "proctored"
     assert t["questions"] == 6 and t["skill_ids"] == [o["linux"]["id"]] and t["unique_papers"]
     listed = {x["key"]: x for x in f.api("GET", "/assessment-templates", admin, 200).json()}
     assert t["key"] in listed and listed["monthly_skill"]["builtin"]
@@ -205,7 +205,7 @@ def test_versions_duplicate_personal_scope_and_exam_snapshot(f, admin, db):
     assert f.api("GET", f"/assessment-templates/{t['key']}", admin, 200).json()["usage_count"] == 1
 
     d = f.api("POST", "/assessment-templates/technical/duplicate", admin, 201, json={"scope": "organization"}).json()
-    assert d["name"] == "Technical Assessment (copy)" and d["mode"] == "normal" and d["scope"] == "organization"
+    assert d["name"] == "Technical Assessment (copy)" and d["mode"] == "proctored" and d["scope"] == "organization"
     d2 = f.api("POST", "/assessment-templates/technical/duplicate", admin, 201, json={}).json()
     assert d2["name"] == "Technical Assessment (copy 2)" and d2["scope"] == "personal"
     assert {x["key"] for x in f.api("GET", "/assessment-templates?scope=organization", admin, 200).json()} == {d["key"]}

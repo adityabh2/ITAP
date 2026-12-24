@@ -8,7 +8,7 @@ from ...schemas.common import OkResponse
 from ...utils import client_ip
 from . import service
 from ..recruitment.schemas import CandidateLoginIn
-from .schemas import (AccessTokenOut, ActivateIn, ChangePasswordIn, ForgotIn, LoginIn, LoginOut, MeOut, RegisterIn,
+from .schemas import (AccessRequestIn, AccessTokenOut, ActivateIn, ChangePasswordIn, ForgotIn, LoginIn, LoginOut, MeOut, RegisterIn,
                       RegistrationOptionsOut, StatusOut, TokenIn)
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -48,6 +48,13 @@ def registration_options(db: Session = Depends(get_db)):
 def register(body: RegisterIn, request: Request, db: Session = Depends(get_db)):
     check_auth_rate(request, "register", body.email)
     return service.register(db, body, client_ip(request))
+
+
+@router.post("/access-request", status_code=201, response_model=StatusOut)
+def request_access(body: AccessRequestIn, request: Request, db: Session = Depends(get_db)):
+    """An employee asks for access with their employee code and work e-mail. HR decides; nobody is let in by this."""
+    check_auth_rate(request, "register", body.email)
+    return service.request_access(db, body, client_ip(request))
 
 
 @router.post("/verify-email", response_model=StatusOut)

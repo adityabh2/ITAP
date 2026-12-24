@@ -110,7 +110,7 @@ class ModuleAssessmentIn(BaseModel):
     duration_minutes: int = Field(ge=1, le=600)
     opens_at: datetime
     window_minutes: int = Field(ge=1, le=60 * 24 * 31)
-    mode: str = "normal"
+    mode: str = "proctored"
     difficulty: str | None = None
 
 

@@ -84,3 +84,47 @@ def test_only_people_who_recruit_for_the_job_see_its_resumes(f, db, job):
     for who in (emp, hr):
         f.api("GET", f"/recruitment/resumes/{rid}/file", who, 403)
     assert b"Ben Ortiz" in f.api("GET", f"/recruitment/resumes/{rid}/file", job["rec"], 200).content
+
+
+def test_the_library_and_the_analysis_cover_every_job_the_person_may_see(f, db, job):
+    _send(f, job, ("ben.txt", CV.format(mail="ben@example.org")), ("nomail.txt", CV.format(mail="none")))
+    resumes.process_queue(db)
+    lib = f.api("GET", "/recruitment/resumes", job["rec"], 200).json()
+    assert lib["total"] == 2 and lib["counts"] == {"reading": 0, "details": 1, "review": 1, "ready": 0, "all": 2}
+    assert lib["items"][0]["job"] == "DevOps"
+    assert [r["filename"] for r in f.api("GET", "/recruitment/resumes?state=details", job["rec"], 200).json()["items"]] == ["nomail.txt"]
+    assert f.api("GET", "/recruitment/resumes?q=ben@", job["rec"], 200).json()["total"] == 1
+    a = f.api("GET", f"/recruitment/resume-analysis?job_id={job['id']}", job["rec"], 200).json()
+    assert a["resumes"] == 2 and next(s for s in a["skills"] if s["skill"] == "Linux")["people"] == 2
+    assert a["gaps"] == [{"skill": "Kubernetes", "missing": 2, "asked": 2}]
+    assert {m["key"]: m["resumes"] for m in a["match"]} == {"strong": 0, "partial": 2, "low": 0}
+    assert next(e for e in a["experience"] if e["label"] == "3 to 5 years")["resumes"] == 2
+    d = f.api("GET", "/recruitment/dashboard", job["rec"], 200).json()
+    assert d["resumes"]["all"] == 2 and sum(w["applied"] for w in d["weeks"]) == 1 and d["assessments"]["published"] == 0
+    # A hiring manager of another job sees none of it, an employee nothing at all.
+    other = f.user("hm@test.local", "Hugo", roles=("hiring_manager",))
+    assert f.api("GET", "/recruitment/resumes", other, 200).json()["total"] == 0
+    assert f.api("GET", "/recruitment/resume-analysis", other, 200).json()["resumes"] == 0
+    f.api("GET", f"/recruitment/resume-analysis?job_id={job['id']}", other, 404)
+    f.api("GET", "/recruitment/resumes", f.user("emp@test.local", "Eve"), 403)
+
+
+@pytest.mark.parametrize("asked,years,met", [("3-5 years", 3.0, True), ("5+ years", 3.0, False), ("Up to 2 years", 3.0, None), ("Senior", 3.0, None), ("2 years", None, None)])
+def test_experience_is_compared_only_when_the_job_names_a_minimum(asked, years, met):
+    from app.modules.recruitment.resumes import experience
+    assert experience(asked, years)["met"] is met and experience(None, years) is None
+
+
+def test_skills_found_in_resumes_can_be_tested_for_everyone(f, admin, db, job):
+    _send(f, job, ("ben.txt", CV.format(mail="ben@example.org")))
+    resumes.process_queue(db)
+    extra = Skill(name="Ansible")
+    db.add(extra)
+    db.commit()
+    s = f.api("POST", f"/recruitment/jobs/{job['id']}/resume-skills", job["rec"], 200, json={}).json()
+    assert s["resumes"] == 1 and {x["skill"]: x["resumes"] for x in s["skills"]}["Kubernetes"] == 0
+    body = {"name": "Screen", "question_count": 5, "extra_skill_ids": [extra.id], "mode": "normal"}
+    p = f.api("POST", f"/recruitment/jobs/{job['id']}/assessment/preview", job["rec"], 200, json=body).json()
+    assert {x["skill"] for x in p["skills"]} == {"Linux", "Docker", "AWS", "Kubernetes", "Ansible"} and p["mode"] == "normal"
+    assert f.api("POST", f"/recruitment/jobs/{job['id']}/assessment/preview", job["rec"], 200, json={"name": "Screen", "question_count": 5}).json()["mode"] == "proctored"
+    f.api("POST", f"/recruitment/jobs/{job['id']}/assessment/preview", job["rec"], 422, json={**body, "extra_skill_ids": [99999]})

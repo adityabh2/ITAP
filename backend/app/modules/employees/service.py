@@ -4,10 +4,10 @@ self-registration approvals.
 Transactions: endpoint functions commit. `set_placement` and `create_employee` only add to the caller's
 transaction (the import runs each row in a savepoint).
 """
-from datetime import date
+from datetime import date, timedelta
 
 from fastapi import HTTPException
-from sqlalchemy import func, or_, select
+from sqlalchemy import and_, case, func, or_, select
 from sqlalchemy.orm import Session
 
 from ...core import clock
@@ -719,6 +719,46 @@ REGISTRATION_SORTS = {"created": RegistrationRequest.created_at, "name": User.fu
 REGISTRATIONS_CAP = 500
 
 
+def _request_status():
+    """The stored decision, and "activated" once an approved person has signed in with a password of their own."""
+    return case((and_(RegistrationRequest.status == "approved", User.last_login_at.is_not(None), User.must_change_password.is_(False)), "activated"),
+                else_=RegistrationRequest.status)
+
+
+def _requests_in_scope(cu: CurrentUser):
+    stmt = select(RegistrationRequest, User).join(User, User.id == RegistrationRequest.user_id)
+    if not cu.org_wide:
+        mine = select(Department.id).where(or_(Department.head_user_id == cu.id, Department.manager_user_id == cu.id))
+        stmt = stmt.where(or_(RegistrationRequest.requested_department_id.is_(None),
+                              RegistrationRequest.requested_department_id.in_(mine)))
+    return stmt
+
+
+def _open_request(db: Session, cu: CurrentUser, req_id: int) -> RegistrationRequest:
+    """The request, when this person may decide it and nobody has yet."""
+    req = db.scalar(_requests_in_scope(cu).with_only_columns(RegistrationRequest).where(RegistrationRequest.id == req_id))
+    if req is None:
+        raise HTTPException(404, "Registration not found")
+    if req.status not in RegistrationRequest.OPEN:
+        raise HTTPException(409, "Already decided")
+    return req
+
+
+def registration_counts(db: Session, cu: CurrentUser) -> dict:
+    state = _request_status()
+    by = dict(db.execute(_requests_in_scope(cu).with_only_columns(state, func.count()).group_by(state)).all())
+    out = {k: by.get(k, 0) for k in ("pending", "under_review", "more_info", "approved", "activated", "rejected")}
+    return {**out, "open": sum(by.get(k, 0) for k in RegistrationRequest.OPEN), "all": sum(by.values())}
+
+
+def _code_owners(db: Session, codes: set[str]) -> dict[str, tuple[int, str]]:
+    """{employee code in lower case: (user id, name)} of the people who have these codes on file."""
+    if not codes:
+        return {}
+    return {c.lower(): (uid, name) for c, uid, name in db.execute(select(EmployeeProfile.employee_code, User.id, User.full_name).join(
+        User, User.id == EmployeeProfile.user_id).where(func.lower(EmployeeProfile.employee_code).in_(codes)))}
+
+
 def list_registrations(db: Session, cu: CurrentUser, status: str | None, q: str | None = None,
                        department_id: int | None = None, start: str | None = None, end: str | None = None,
                        sort: str | None = None, page: int | None = None,
@@ -726,13 +766,9 @@ def list_registrations(db: Session, cu: CurrentUser, status: str | None, q: str 
     """Self-registration requests. `status` = pending | approved | rejected | all. Users without org-wide scope only
     see requests for departments they head or manage (plus ones with no department). Scope is applied in SQL
     before counting."""
-    stmt = select(RegistrationRequest, User).join(User, User.id == RegistrationRequest.user_id)
+    stmt = _requests_in_scope(cu)
     if status and status != "all":
-        stmt = stmt.where(RegistrationRequest.status == status)
-    if not cu.org_wide:
-        mine = select(Department.id).where(or_(Department.head_user_id == cu.id, Department.manager_user_id == cu.id))
-        stmt = stmt.where(or_(RegistrationRequest.requested_department_id.is_(None),
-                              RegistrationRequest.requested_department_id.in_(mine)))
+        stmt = stmt.where(_request_status() == status if status != "open" else RegistrationRequest.status.in_(RegistrationRequest.OPEN))
     if department_id:
         stmt = stmt.where(RegistrationRequest.requested_department_id == department_id)
     if term := like(q):
@@ -747,18 +783,33 @@ def list_registrations(db: Session, cu: CurrentUser, status: str | None, q: str 
     total = count(db, stmt) if p.paged else None
     depts = {d.id: d.name for d in db.scalars(select(Department))}
     stmt = stmt.order_by(*order_by(sort, REGISTRATION_SORTS, "-created", RegistrationRequest.id))
-    out = [{**row(req), "full_name": u.full_name, "email": u.email, "user_status": u.status,
-            "email_verified": u.email_verified,
-            "requested_department": depts.get(req.requested_department_id) or req.requested_department_name}
-           for req, u in db.execute(stmt.offset(p.offset).limit(p.limit))]
+    found = list(db.execute(stmt.add_columns(_request_status()).offset(p.offset).limit(p.limit)))
+    owners = _code_owners(db, {r.employee_code.lower() for r, _, _ in found if r.employee_code})
+    placed = {x.user_id: x for x in db.scalars(select(EmployeeProfile).where(EmployeeProfile.user_id.in_([u.id for _, u, _ in found] or [-1])))}
+    titles = {d.id: d.name for d in db.scalars(select(Designation).where(Designation.id.in_({x.designation_id for x in placed.values() if x.designation_id} or {-1})))}
+    out = []
+    for req, u, state in found:
+        prof, owner = placed.get(u.id), owners.get((req.employee_code or "").lower())
+        out.append({**row(req), "full_name": u.full_name, "email": u.email, "user_status": u.status, "email_verified": u.email_verified, "stage": state,
+                    "requested_department": depts.get(req.requested_department_id) or req.requested_department_name,
+                    "department_id": (prof and prof.department_id) or req.requested_department_id, "designation_id": prof.designation_id if prof else None,
+                    "designation": titles.get(prof.designation_id) if prof else None,
+                    # Compared with the records HR already keeps: the account was there before the request, or the code is somebody else's.
+                    "known_employee": u.created_at < req.created_at - timedelta(seconds=5) and u.status in ("invited", "pending_activation"),
+                    "code_belongs_to": owner[1] if owner and owner[0] != u.id else None})
     return envelope(out, total, p) if p.paged else out
 
 
 def approve(db: Session, cu: CurrentUser, req_id: int, body: ApproveIn) -> dict:
     from ..auth.service import approve_registration
-    req = get_or_404(db, RegistrationRequest, req_id, "Registration")
-    if req.status != "pending":
-        raise HTTPException(409, "Already decided")
+    req = _open_request(db, cu, req_id)
+    code = (body.employee_code if body.employee_code is not None else req.employee_code or "").strip() or None
+    if code:
+        owner = _code_owners(db, {code.lower()}).get(code.lower())
+        if owner and owner[0] != req.user_id:
+            raise HTTPException(409, f"Employee code {code} belongs to {owner[1]}. Correct the code, or ask the person for theirs.")
+        req.employee_code = code
+        _profile(db, req.user_id).employee_code = code
     # An administrator may approve someone who has not verified their e-mail (the message may never have arrived).
     req.decision_note = body.note
     approve_registration(db, req, cu.id, body.department_id, body.designation_id, body.manager_id)
@@ -766,12 +817,35 @@ def approve(db: Session, cu: CurrentUser, req_id: int, body: ApproveIn) -> dict:
     return {"ok": True}
 
 
+def start_review(db: Session, cu: CurrentUser, req_id: int) -> dict:
+    """Someone picked the request up, so nobody else has to. Reversible: it stays open until a decision."""
+    req = _open_request(db, cu, req_id)
+    if req.status != "under_review":
+        req.status = "under_review"
+        audit(db, cu.id, "registration.review", "user", req.user_id)
+        db.commit()
+    return {"ok": True}
+
+
+def ask_more(db: Session, cu: CurrentUser, req_id: int, note: str) -> dict:
+    """Ask the person for something before deciding. They send the request again with the same e-mail."""
+    from ..notifications.service import frontend_link, queue_email
+    req = _open_request(db, cu, req_id)
+    req.status, req.decision_note = "more_info", note.strip()
+    u = db.get(User, req.user_id)
+    queue_email(db, "access_more_info", u, {"note": req.decision_note, "link": frontend_link("/register")},
+                dedupe_key=f"email:access_info:{req.id}:{int(clock.now().timestamp())}")
+    audit(db, cu.id, "registration.more_info", "user", u.id, new={"note": req.decision_note})
+    db.commit()
+    return {"ok": True}
+
+
 def reject(db: Session, cu: CurrentUser, req_id: int, body: ApproveIn) -> dict:
-    req = get_or_404(db, RegistrationRequest, req_id, "Registration")
-    if req.status != "pending":
-        raise HTTPException(409, "Already decided")
+    req = _open_request(db, cu, req_id)
     req.status, req.decided_by, req.decided_at, req.decision_note = "rejected", cu.id, clock.now(), body.note
-    db.get(User, req.user_id).status = "rejected"
+    u = db.get(User, req.user_id)
+    if u.status not in ("invited", "pending_activation"):  # somebody HR added themselves keeps their invitation
+        u.status = "rejected"
     audit(db, cu.id, "registration.reject", "user", req.user_id, new={"note": body.note})
     db.commit()
     return {"ok": True}

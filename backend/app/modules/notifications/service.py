@@ -37,6 +37,9 @@ DEFAULT_TEMPLATES: dict[str, tuple[str, str, str, list[str]]] = {
                        ["name", "link"]),
     "registration_received": ("Registration received", "Your TALVO registration is awaiting approval",
                               "Hello {{name}},\n\nYour registration was received and is awaiting approval.\n", ["name"]),
+    "access_more_info": ("More information needed", "Your TALVO access request needs one more detail",
+                         "Hello {{name}},\n\nBefore your access can be approved, HR asks:\n\n{{note}}\n\n"
+                         "Send your request again with the same e-mail address: {{link}}\n", ["name", "note", "link"]),
     "account_approved": ("Account approved", "Your TALVO account is active",
                          "Hello {{name}},\n\nYour account has been approved. Sign in at {{link}}\n", ["name", "link"]),
     "assessment_assigned": ("Assessment assigned", "New assessment: {{assessment}}",

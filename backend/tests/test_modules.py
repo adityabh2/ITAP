@@ -402,6 +402,7 @@ def test_module_assessment_end_to_end(f, org, admin, db, monkeypatch):
     # The employee starts the exam and is served exactly their allocated paper.
     clock.set_now(ist(2026, 12, 7, 18, 5))
     emp = emps[1]
+    f.api("POST", f"/exams/{out['instance_id']}/device-check", emp, 200, json={"camera_ok": True, "microphone_ok": True, "consent_given": True})
     st = f.api("POST", f"/exams/{out['instance_id']}/start", emp, 200).json()
     served = set(db.scalars(select(AttemptQuestion.question_id).where(AttemptQuestion.attempt_id == st["attempt"]["id"])))
     assert served == {x["question_id"] for x in papers[emp.id]}

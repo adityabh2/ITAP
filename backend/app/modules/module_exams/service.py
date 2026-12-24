@@ -162,7 +162,7 @@ def sync(db: Session, actor_id: int | None) -> dict:
     tz = org_tz(db)
     a = exam_assessment(db, cfg)
     if a is None:
-        a = Assessment(name=EXAM_NAME, kind="custom", mode="normal", settings=exam_settings(cfg, tz),
+        a = Assessment(name=EXAM_NAME, kind="custom", mode="proctored", settings=exam_settings(cfg, tz),
                        targets=dict(TARGETS), created_by=actor_id,
                        description="Every 15 days (15th and 30th). Each person answers questions from their own "
                                    "modules; nobody ever gets the same question twice.")

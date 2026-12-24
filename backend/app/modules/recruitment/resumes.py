@@ -2,13 +2,15 @@
 
 Reading a resume adds the person to the job as an applicant and nothing more. The comparison is arithmetic on the job's own
 skill list, shown with its working; it never moves, ranks out, rejects or hires anybody."""
+import re
+
 from fastapi import HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from ...core.security import CurrentUser, current_user_for
-from ...models import Candidate, CandidateApplication, JobSkillRequirement, Resume, ResumeSkill, Skill, User
+from ...models import Candidate, CandidateApplication, JobOpening, JobSkillRequirement, Resume, ResumeSkill, Skill, User
 from ..onboarding import resumes
 from .applications import EMAIL, add_candidates
 from .common import get_job_or_404, org_of
@@ -32,9 +34,18 @@ def needs(db: Session, jobs: list[int]) -> dict[int, list]:
     return out
 
 
+def experience(asked: str | None, years: float | None) -> dict | None:
+    """The job's own words about experience beside the years in the resume. Told apart from the percentage, never part of it."""
+    if not asked:
+        return None
+    n = None if re.search(r"\b(up to|under|less|max)", asked, re.I) else re.search(r"\d+(?:\.\d+)?", asked)
+    return {"asked": asked, "years": years, "met": None if years is None or n is None else years >= float(n.group())}
+
+
 def matches(db: Session, files: list[Resume]) -> dict[int, dict]:
     """{resume id: match with its working} for resumes that were read, in a fixed number of statements."""
     ready = [f for f in files if f.status == "ready" and f.job_id]
+    asks = dict(db.execute(select(JobOpening.id, JobOpening.experience).where(JobOpening.id.in_({f.job_id for f in ready} or {-1}))).all())
     wanted = needs(db, list({f.job_id for f in ready})) if ready else {}
     found: dict[int, dict[int, ResumeSkill]] = {}
     for x in db.scalars(select(ResumeSkill).where(ResumeSkill.resume_id.in_([f.id for f in ready]), ResumeSkill.skill_id.is_not(None),
@@ -52,7 +63,7 @@ def matches(db: Session, files: list[Resume]) -> dict[int, dict]:
                 {"skill": name, "found": x is not None, "inferred": bool(x and x.source == "inferred"), "evidence": x.evidence if x else None,
                  "context": x.context if x else None, "confidence": x.confidence if x else None})
         part = [f"{sum(s['found'] for s in rows)} of {len(rows)} {k}" for k, rows in lists.items() if rows]
-        out[f.id] = {**lists, "percent": round(100 * got / total) if total else None, "calculation": f"{', '.join(part)}. {HOW}" if part else
+        out[f.id] = {**lists, "experience": experience(asks.get(f.job_id), (f.data or {}).get("experience_years")), "percent": round(100 * got / total) if total else None, "calculation": f"{', '.join(part)}. {HOW}" if part else
                      "This job lists no skills, so there is nothing to compare."}
     return out
 

@@ -1,5 +1,5 @@
 """Recruitment campaigns: skill weights decide the split, one difficulty for everyone, a preview that saves nothing,
-chosen candidates only, strict papers and normal mode by default, and large campaigns that survive an interruption."""
+chosen candidates only, strict papers and proctored by default, and large campaigns that survive an interruption."""
 from datetime import timedelta
 
 import pytest
@@ -76,7 +76,7 @@ def test_a_heavier_skill_gets_more_questions_and_papers_have_the_same_shape(f, a
     for r in a.settings["blueprint"]:
         n[r["skill_id"]] = n.get(r["skill_id"], 0) + r["count"]
     assert n == {shop["skills"]["Linux"].id: 3, shop["skills"]["Docker"].id: 1}   # preferred skill not tested
-    assert a.mode == "normal" and a.settings["paper_mode"] == "unique"            # the defaults
+    assert a.mode == "proctored" and a.settings["paper_mode"] == "unique"            # the defaults
     users = list(db.scalars(select(AssessmentAssignment.user_id).where(AssessmentAssignment.instance_id == out["instance_id"])))
     papers = [f.api("GET", f"/instances/{out['instance_id']}/allocation/papers/{u}", admin, 200).json() for u in users]
     shapes = {tuple(sorted((q["skill"], q["difficulty"]) for q in p)) for p in papers}
@@ -111,7 +111,7 @@ def test_the_preview_shows_everything_and_saves_nothing(f, db, shop):
     assert [c["candidate"] for c in p["invited"]] == ["Person 0"]
     assert p["excluded"][0]["candidate"] == "Person 3" and "rejected" in p["excluded"][0]["reason"].lower()
     assert p["invalid"][0]["candidate"] == "Person 1" and "employee" in p["invalid"][0]["reason"]
-    assert p["ok"] is True and p["questions"] == 4 and p["mode"] == "normal" and p["email_ready"] is False
+    assert p["ok"] is True and p["questions"] == 4 and p["mode"] == "proctored" and p["email_ready"] is False
     assert {s["skill"]: s["count"] for s in p["skills"]} == {"Linux": 3, "Docker": 1}
     assert len(p["sample"]) == 4 and "is_correct" not in str(p["sample"])
     db.expire_all()

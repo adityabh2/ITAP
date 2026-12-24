@@ -18,6 +18,15 @@ class RegisterIn(BaseModel):
     requested_department_name: str | None = None
 
 
+class AccessRequestIn(BaseModel):
+    """An employee asks to be let in: no password, because the sign-in details are sent once HR approves."""
+    full_name: str = Field(min_length=1, max_length=200)
+    email: Email
+    employee_code: str | None = Field(None, max_length=64)
+    department_id: int | None = None
+    registration_code: str | None = Field(None, max_length=64)
+
+
 class TokenIn(BaseModel):
     token: str
 

@@ -9,7 +9,7 @@ from ...schemas.common import OkResponse
 from ...utils import client_ip
 from . import service
 from .deletion import delete_employee
-from .schemas import (ApproveIn, EmployeeIn, EmployeeOption, EmployeeOut, EmployeePage, EmployeeUpdate, MoveIn,
+from .schemas import (ApproveIn, AskIn, EmployeeIn, EmployeeOption, EmployeeOut, EmployeePage, EmployeeUpdate, MoveIn,
                       TempPasswordIn)
 
 router = APIRouter(tags=["employees"])
@@ -127,9 +127,24 @@ def list_registrations(status: str = "pending", q: str | None = None, department
                        start: str | None = None, end: str | None = None, sort: str | None = None,
                        page: int | None = Query(None, ge=1), page_size: int | None = Query(None, ge=1),
                        cu: CurrentUser = Depends(require("registrations.approve")), db: Session = Depends(get_db)):
-    """`status` = pending | approved | rejected | all; `sort` = created | name | email | decided | status.
+    """`status` = open (still to decide) | pending | under_review | more_info | approved | activated | rejected | all; `sort` = created | name | email | decided | status.
     Without `page` a capped array; with `page` the standard envelope."""
     return service.list_registrations(db, cu, status, q, department_id, start, end, sort, page, page_size)
+
+
+@router.get("/registrations/counts")
+def registration_counts(cu: CurrentUser = Depends(require("registrations.approve")), db: Session = Depends(get_db)):
+    return service.registration_counts(db, cu)
+
+
+@router.post("/registrations/{req_id}/review", response_model=OkResponse)
+def start_review(req_id: int, cu: CurrentUser = Depends(require("registrations.approve")), db: Session = Depends(get_db)):
+    return service.start_review(db, cu, req_id)
+
+
+@router.post("/registrations/{req_id}/ask", response_model=OkResponse)
+def ask_more(req_id: int, body: AskIn, cu: CurrentUser = Depends(require("registrations.approve")), db: Session = Depends(get_db)):
+    return service.ask_more(db, cu, req_id, body.note)
 
 
 @router.post("/registrations/{req_id}/approve", response_model=OkResponse)

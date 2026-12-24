@@ -232,6 +232,7 @@ def test_three_people_three_sessions_unique_and_never_repeated(f, org, db):
             received[uid] |= p
         clock.set_now(when)
         for u in emps:
+            f.api("POST", f"/exams/{inst.id}/device-check", u, 200, json={"camera_ok": True, "microphone_ok": True, "consent_given": True})
             st = f.api("POST", f"/exams/{inst.id}/start", u, 200).json()
             assert len(st["questions"]) == 3
 

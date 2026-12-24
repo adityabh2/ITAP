@@ -46,13 +46,15 @@ class EmployeeInvitation(IdMixin, TimestampMixin, Base):
 
 
 class RegistrationRequest(IdMixin, TimestampMixin, Base):
+    """An employee asking for access. `OPEN`: still needs somebody (waiting, being looked at, or waiting for an answer)."""
+    OPEN = ("pending", "under_review", "more_info")
     __tablename__ = "registration_requests"
     __table_args__ = (Index("ix_registration_requests_created_at", "created_at"),)  # paged, newest first
     user_id: Mapped[int] = fk("users.id", ondelete="CASCADE", nullable=False)
     requested_department_id: Mapped[int | None] = fk("departments.id")
     requested_department_name: Mapped[str | None] = mapped_column(String(150))
     employee_code: Mapped[str | None] = mapped_column(String(64))
-    status: Mapped[str] = mapped_column(String(32), default="pending", index=True)  # pending|approved|rejected
+    status: Mapped[str] = mapped_column(String(32), default="pending", index=True)  # OPEN | approved | rejected
     decided_by: Mapped[int | None] = fk("users.id")
     decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     decision_note: Mapped[str | None] = mapped_column(Text)

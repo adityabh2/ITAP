@@ -11,7 +11,7 @@ class RuleIn(AudienceIn):
     skill_ids: list[int] = Field(default_factory=list, max_length=20)  # empty: each person's own required and approved skills
     questions: int | None = Field(None, ge=1, le=100)
     duration_minutes: int | None = Field(None, ge=5, le=480)
-    mode: str = Field("normal", pattern="^(normal|proctored)$")
+    mode: str = Field("proctored", pattern="^(normal|proctored)$")
     result_policy: str | None = Field(None, pattern="^(immediate|after_close|manual)$")
     unique_papers: bool = False
     allow_repeats: bool = False
