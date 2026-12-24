@@ -21,6 +21,20 @@ def _quit(server: smtplib.SMTP) -> None:
         pass
 
 
+def reason(exc: Exception) -> str:
+    """Why a message was not sent, in a sentence: smtplib's own text is a Python value ({'a@b': (550, b'...')})."""
+    said = lambda code, text: f"{text.decode(errors='replace') if isinstance(text, bytes) else text} ({code})"  # noqa: E731
+    if isinstance(exc, smtplib.SMTPRecipientsRefused):
+        return "; ".join(f"The mail server refused {to}: {said(*why)}" for to, why in exc.recipients.items())
+    if isinstance(exc, smtplib.SMTPAuthenticationError):
+        return f"The mail server refused the sign-in details: {said(exc.smtp_code, exc.smtp_error)}"
+    if isinstance(exc, smtplib.SMTPResponseException):
+        return f"The mail server answered: {said(exc.smtp_code, exc.smtp_error)}"
+    if isinstance(exc, OSError) and not isinstance(exc, smtplib.SMTPException):
+        return f"Could not reach the mail server: {exc}"
+    return str(exc)
+
+
 def send(cfg: EmailProviderSettings, to: str, subject: str, body: str) -> None:
     msg = EmailMessage()
     msg["From"] = f"{cfg.sender_name} <{cfg.sender_email}>"

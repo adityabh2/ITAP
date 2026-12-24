@@ -56,7 +56,7 @@ def list_goals(db: Session, cu: CurrentUser, user_id: int | None, department_id:
              "employee": select(User.full_name).where(User.id == EmployeeGoal.user_id).scalar_subquery()}
     col = sorts.get(key, EmployeeGoal.due_date)
     p = PageParams(page, page_size, cap=GOAL_LIST_CAP)
-    items, total = fetch(db, q.order_by(col.desc() if desc else col.asc(), EmployeeGoal.id), p)
+    items, total = fetch(db, q.order_by((col.desc() if desc else col.asc()).nulls_last(), EmployeeGoal.id), p)
     lk = lookups(db)
     out = [goal_out(g, lk) for g in items]
     return envelope(out, total, p) if p.paged else out

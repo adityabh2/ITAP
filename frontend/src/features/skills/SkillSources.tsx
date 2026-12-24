@@ -15,16 +15,27 @@ const RESUME_LEVELS = ["", ...LEVELS];
 type Item = { name: string; level?: number | null; verified_by_hr?: boolean; evidence?: string | null };
 type Sources = { department: Item[]; designation: Item[]; resume: Item[]; declared: Item[]; assessed: Item[] };
 
+/** The person's own skills before any examination has tested them: what the resume says, then what they added. */
+export function useKnownSkills(enabled: boolean): Item[] {
+  const q = useQuery({ queryKey: ["skill-sources", "/my/skill-sources"], queryFn: () => get<Sources>("/my/skill-sources"), enabled });
+  const all = [...(q.data?.resume ?? []), ...(q.data?.declared ?? []).map((s) => ({ ...s, verified_by_hr: undefined }))];
+  return all.filter((s, i) => all.findIndex((x) => x.name === s.name) === i);
+}
+
+export const SkillChips = ({ items, names }: { items: Item[]; names?: string[] }) => (
+  <ul className="flex flex-wrap gap-1.5">{items.map((s) => (
+    <li key={s.name} title={s.evidence ?? undefined} className={cn("inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-xs", s.verified_by_hr === false ? "border-dashed border-slate-300 text-slate-600" : "border-slate-200 bg-slate-50 text-slate-800")}>
+      {s.verified_by_hr && <BadgeCheck className="h-3.5 w-3.5 text-emerald-600" aria-label="Checked by HR" />}{s.name}{names && s.level ? <span className="text-slate-500">{names[s.level]}</span> : null}{s.verified_by_hr === false && <span className="text-slate-500">not checked</span>}
+    </li>))}</ul>
+);
+
 export function SkillSources({ userId, own }: { userId?: number; own?: boolean }) {
   const url = own ? "/my/skill-sources" : `/employees/${userId}/skill-sources`;
   const q = useQuery({ queryKey: ["skill-sources", url], queryFn: () => get<Sources>(url) });
   const row = (title: string, hint: ReactNode, items: Item[], empty: string, names: string[] = PROFICIENCY) => (
     <div className="grid gap-x-6 gap-y-2 px-5 py-3.5 sm:grid-cols-[13rem_1fr]">
       <div><div className="text-sm font-medium text-slate-900">{title}</div><div className="text-xs text-slate-500">{hint}</div></div>
-      {items.length ? <ul className="flex flex-wrap gap-1.5">{items.map((s) => (
-        <li key={s.name} title={s.evidence ?? undefined} className={cn("inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-xs", s.verified_by_hr === false ? "border-dashed border-slate-300 text-slate-600" : "border-slate-200 bg-slate-50 text-slate-800")}>
-          {s.verified_by_hr && <BadgeCheck className="h-3.5 w-3.5 text-emerald-600" aria-label="Checked by HR" />}{s.name}{s.level ? <span className="text-slate-500">{names[s.level]}</span> : null}{s.verified_by_hr === false && <span className="text-slate-500">not checked</span>}
-        </li>))}</ul> : <p className="self-center text-xs text-slate-500">{empty}</p>}
+      {items.length ? <SkillChips items={items} names={names} /> : <p className="self-center text-xs text-slate-500">{empty}</p>}
     </div>
   );
   return (

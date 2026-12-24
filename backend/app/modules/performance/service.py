@@ -627,7 +627,7 @@ def cycle_reviews(db: Session, cu: CurrentUser, cid: int, search: str | None = N
              "department": select(Department.name).where(Department.id == M.department_id).scalar_subquery()}
     col = sorts.get(key, emp_name)
     p = PageParams(page, page_size, cap=CYCLE_REVIEWS_CAP)
-    items, total = fetch(db, q.order_by(col.desc() if desc else col.asc(), M.id.desc() if desc else M.id.asc()), p)
+    items, total = fetch(db, q.order_by((col.desc() if desc else col.asc()).nulls_last(), M.id.desc() if desc else M.id.asc()), p)
     ids = {r.user_id for r in items} | {r.reviewer_id for r in items if r.reviewer_id}
     users = {u.id: u.full_name for u in db.scalars(select(User).where(User.id.in_(ids)))} if ids else {}
     out = [review_summary(db, r, users) for r in items]

@@ -80,3 +80,15 @@ def test_multi_select_exact_vs_partial_and_idempotent(f, admin, db):
     evaluation.evaluate_pending(db)
     db.expire_all()
     assert db.scalar(select(func.count()).select_from(EvaluationResult).where(EvaluationResult.attempt_id == aid)) == 1
+
+
+def test_chosen_questions_keep_the_order_they_were_chosen_in(f, admin):
+    emp = f.user("order@test.local", "Order Person")
+    qs = [f.question(admin, f"q{i}", ["A", "B"], [0])["id"] for i in range(4)]
+    chosen = [qs[2], qs[0], qs[3], qs[1]]
+    aid, _ = _take(f, admin, emp, chosen, {})
+    paper = f.api("GET", f"/my/results/{aid}", emp, 200).json()
+    assert paper["unanswered_count"] == 4
+    from app.models import AttemptQuestion
+    rows = sorted(f.db.scalars(select(AttemptQuestion).where(AttemptQuestion.attempt_id == aid)), key=lambda x: x.position)
+    assert [r.question_id for r in rows] == chosen

@@ -4,6 +4,8 @@
 
 TALVO is an internal company platform for employee examinations, skill assessments, learning modules and performance tracking. It connects every employee's **role → required skills → assessed proficiency → assigned & verified work → goals → assessments → monthly performance → development plan** in one platform, with separate workspaces for administrators, managers/reviewers and employees.
 
+New employees start from a resume: HR uploads it, TALVO reads the skills, HR approves, and TALVO creates the account, sends the sign-in details and prepares the examinations ([how](docs/USER_GUIDE.md)).
+
 | Layer | Stack |
 |---|---|
 | Frontend | React 18, TypeScript, Vite, Tailwind CSS, Radix/shadcn-style components, TanStack Query, React Hook Form + Zod, Recharts |

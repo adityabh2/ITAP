@@ -285,7 +285,7 @@ def _build(db: Session, cu: CurrentUser, body: QuickCreateIn, p: Prepared, campa
     if campaign is not None:
         settings["studio"]["campaign_id"] = campaign.id
     a = service.create_assessment(db, cu, AssessmentIn(
-        name=body.name.strip(), description=cfg["instructions"].strip() or f"Created from the “{t.name}” template.",
+        name=body.name.strip(), description=cfg["instructions"].strip() or None,
         kind=cfg.get("kind") or "skill", mode=cfg["mode"], targets=body.targets(), settings=settings),
         audit_extra={"template": t.key, "skills": p.questions.skill_ids})
     instance_id = None

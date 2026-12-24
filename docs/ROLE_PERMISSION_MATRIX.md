@@ -229,3 +229,17 @@ organisation-wide role. Roles and permissions are edited under Settings → Role
 
 **Modules:** an employee may add a module for themselves (it waits for approval); only a Super Administrator can
 delete (archive) a module.
+
+## Added 24 Dec 2026: onboarding
+
+| Permission | Meaning | Default roles |
+|---|---|---|
+| `onboarding.manage` | Upload resumes, import lists, review skills, submit, resend invitations | Super Administrator, Administrator, HR Manager |
+| `onboarding.approve` | Approve, send back or reject a new employee | Super Administrator, Administrator, HR Manager |
+
+**HR Manager** (`hr_manager`) is a new built-in role: `employees.view`, `employees.manage`, `registrations.approve`,
+`onboarding.manage`, `onboarding.approve`, `reports.view`, for the whole organisation. It cannot open the question bank,
+create examinations or see recruitment. With "A second person must approve" switched on, whoever submitted a record cannot approve it.
+
+Resumes of candidates need `recruitment.manage`; a hiring manager (`recruitment.review`) can read them only for their own jobs.
+Assessment rules need `assessments.manage`; the switches in the Automation Control Centre need `settings.manage`.

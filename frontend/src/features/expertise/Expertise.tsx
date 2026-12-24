@@ -135,7 +135,7 @@ export function TopicChooser({ selected, onChange, userId, levels, onLevels, rol
           <Group title="Matching topics" topics={d.results} selected={selected} onToggle={toggle} />
           {canAddNew && (
             <button type="button" onClick={addTyped}
-              className="flex w-full items-center gap-2 rounded-control border border-dashed border-accent-300 bg-accent-50/50 px-3 py-2 text-left text-sm text-accent-800 transition-colors hover:bg-accent-50">
+              className="flex w-full items-center gap-2 rounded-control border border-dashed border-accent-300 bg-accent-50/60 px-3 py-2 text-left text-sm text-accent-800 transition-colors hover:bg-accent-50">
               <Plus className="h-4 w-4 shrink-0" aria-hidden /> Add <span className="font-semibold">“{typed}”</span> as a new topic
             </button>
           )}

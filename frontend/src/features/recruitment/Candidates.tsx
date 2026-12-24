@@ -19,6 +19,7 @@ import { fmtDate, fmtDateTime, pct } from "@/utils";
 import { AccessBadge } from "./Credentials";
 import { IssuedDialog } from "./Invitations";
 import { Interviews, Scorecard } from "./Scorecard";
+import { MatchDetail } from "./JobResumes";
 import { RECRUITMENT_KEYS as INV, STAGES, canReissue, STAGE_LABELS, stageTone, type Application, type ApplicationDetail, type Credential, type Job } from "./model";
 
 
@@ -134,6 +135,12 @@ function ApplicationDialog({ id, onClose, onReissue }: { id: number | null; onCl
                   {d.result.skills.map((s) => <span key={s.skill} className="meta-chip">{s.skill} <b>{s.percent == null ? "—" : pct(s.percent)}</b></span>)}
                 </div>
               </div>
+            </div>
+          )}
+          {d.resume?.match && (
+            <div>
+              <div className="label">Resume match with this job{d.resume.match.percent != null ? `: ${d.resume.match.percent}%` : ""}</div>
+              <div className="rounded-xl border border-slate-200 p-3"><MatchDetail match={d.resume.match} /></div>
             </div>
           )}
           <Scorecard d={d} />

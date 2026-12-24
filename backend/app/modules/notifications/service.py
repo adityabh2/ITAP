@@ -200,7 +200,7 @@ def process_email_queue(db: Session, limit: int = 50) -> int:
                 job.context = {k: v for k, v in job.context.items() if not k.endswith("_enc")}
             db.add(EmailDeliveryLog(job_id=job.id, attempt_no=job.attempts, success=True, at=clock.now()))
         except Exception as exc:  # noqa: BLE001 - every failure is logged and retried
-            job.last_error = str(exc)[:1000]
+            job.last_error = smtp.reason(exc)[:1000]
             db.add(EmailDeliveryLog(job_id=job.id, attempt_no=job.attempts, success=False,
                                     error=job.last_error, at=clock.now()))
             if job.attempts >= job.max_attempts:

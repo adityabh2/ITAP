@@ -50,13 +50,30 @@ def _fresh_rate_limits():
     auth_limiter.reset()
 
 
+_built: list[str] = []
+
+
+def _empty(eng) -> None:
+    """Every table empty and every counter back at 1, as if the tables had just been created."""
+    with eng.begin() as c:
+        c.exec_driver_sql("""DO $$ DECLARE r record; BEGIN
+            SET LOCAL session_replication_role = replica;
+            FOR r IN SELECT tablename FROM pg_tables WHERE schemaname = 'public' LOOP EXECUTE format('DELETE FROM %%I', r.tablename); END LOOP;
+            FOR r IN SELECT sequencename FROM pg_sequences WHERE schemaname = 'public' AND last_value IS NOT NULL LOOP
+                EXECUTE format('ALTER SEQUENCE %%I RESTART', r.sequencename); END LOOP; END $$""")
+
+
 @pytest.fixture()
 def engine():
     url = os.environ.get("TEST_DATABASE_URL")
     if url:
         eng = create_engine(url)
-        Base.metadata.drop_all(eng)
-        Base.metadata.create_all(eng)
+        if not _built:  # building the tables is slow on a real server: once per run, then emptied for every test
+            Base.metadata.drop_all(eng)
+            Base.metadata.create_all(eng)
+            _built.append(url)
+        else:
+            _empty(eng)
     else:
         eng = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
         Base.metadata.create_all(eng)

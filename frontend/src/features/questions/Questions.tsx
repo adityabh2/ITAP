@@ -373,7 +373,7 @@ function BankTab({ onEdit, canManage }: { onEdit: (q: any | null) => void; canMa
             </THead>
             <TBody>
               {list.data.items.map((q) => (
-                <tr key={q.id} className={isSelected(sel, q.id) ? "bg-accent-50/50" : "hover:bg-slate-50/60"}>
+                <tr key={q.id} className={isSelected(sel, q.id) ? "bg-accent-50/60" : "hover:bg-slate-50/60"}>
                   {canManage && (
                     <Td className="w-10">
                       <input type="checkbox" aria-label={`Select question ${q.id}`} className="h-4 w-4 rounded accent-accent-500"

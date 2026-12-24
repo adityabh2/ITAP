@@ -176,7 +176,7 @@ def _out(db: Session, found) -> list[dict]:
             "problems": issues[r.id], "skills": totals.get(r.id) or {"approved": 0, "pending": 0, "rejected": 0, "unmatched": 0},
             "resume": resumes.resume_out(db, f),
             "invitation": {"status": mail.status, "sent_at": iso(mail.sent_at), "attempts": mail.attempts,
-                           "error": mail.last_error if mail.status == "failed" else None} if mail is not None else None})
+                           "error": mail.last_error} if mail is not None else None})
     return out
 
 

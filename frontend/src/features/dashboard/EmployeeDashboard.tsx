@@ -9,6 +9,7 @@ import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { TrendArea } from "@/components/charts";
 import { ChartCard, KpiTile, SkillBars } from "@/components/dashboard";
+import { SkillChips, useKnownSkills } from "@/features/skills/SkillSources";
 import { Badge, Button, Card, CardHeader, EmptyState, ErrorBox, PageHeader, SkeletonText } from "@/components/ui";
 import { Countdown } from "@/components/shared/Countdown";
 import { useAuth } from "@/contexts/AuthContext";
@@ -80,6 +81,7 @@ export default function MyDashboard() {
   const results = [...(marks.data?.points ?? [])].reverse().slice(0, 5);
   const monthly = (progress.data?.monthly ?? []).filter((m) => m.average != null);
   const bars = [...(skills.data ?? [])].sort((a, b) => b.attempts - a.attempts).slice(0, 7);
+  const known = useKnownSkills(!skills.isLoading && !bars.length);
   const role = [me?.designation, me?.department].filter(Boolean).join(", ");
 
   return (
@@ -140,9 +142,10 @@ export default function MyDashboard() {
           csv={{ name: "my-monthly-score", rows: (progress.data?.monthly ?? []).map((m) => ({ month: m.label, average: m.average, examinations: m.count })) }}>
           <TrendArea data={monthly} x="label" y="average" label="My average score" unit="%" domain={[0, 100]} format={(v) => pct(v)} height={220} />
         </ChartCard>
-        <ChartCard title="My skills in examinations" subtitle="Latest score on each skill, and the change since the first" loading={skills.isLoading} empty={!bars.length} height={220}
+        <ChartCard title={bars.length || !known.length ? "My skills in examinations" : "My skills"} loading={skills.isLoading} empty={!bars.length && !known.length} height={220}
+          subtitle={bars.length || !known.length ? "Latest score on each skill, and the change since the first" : "Not tested yet. Scores appear here after your first examination."}
           emptyText="Appears once an examination that tests your skills is released." actions={<Link to="/my/insights/skills" className={linkCls}>My Skills</Link>}>
-          <SkillBars items={bars.map((x) => ({ id: x.skill_id, name: x.skill, percent: x.latest, change: x.attempts > 1 ? x.change : null }))} />
+          {bars.length ? <SkillBars items={bars.map((x) => ({ id: x.skill_id, name: x.skill, percent: x.latest, change: x.attempts > 1 ? x.change : null }))} /> : <div className="px-1 py-2"><SkillChips items={known} /></div>}
         </ChartCard>
       </div>
 

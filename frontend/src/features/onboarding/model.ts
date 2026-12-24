@@ -70,7 +70,7 @@ export function nextStep(r: OnboardingRecord): string {
     case "pending_approval": return "Approve, send back or reject";
     case "approved": return "The account is being created";
     case "account_failed": return r.error ?? "Create the account again";
-    case "account_created": return r.can_send_email === false ? "Set up the mail server so the invitation can be sent" : "The invitation is about to be sent";
+    case "account_created": return r.can_send_email === false ? "Set up the mail server so the invitation can be sent" : r.invitation?.error ? `The first try failed; it is sent again shortly. ${r.invitation.error}` : "The invitation is about to be sent";
     case "invite_failed": return r.invitation?.error ?? "Send the invitation again";
     case "invited": return "Waiting for the first sign-in";
     case "active": return "Signed in; still finishing the first steps";

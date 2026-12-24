@@ -11,14 +11,9 @@ import { del, download, get, post, put } from "@/services/api-client";
 import { cn } from "@/utils";
 import { ResumeUpload } from "@/features/onboarding/ResumeUpload";
 import { SkillReview, type SkillChange } from "@/features/onboarding/SkillReview";
-import type { ResumeData, ResumeFile } from "@/features/onboarding/model";
-import { RECRUITMENT_KEYS, STAGE_LABELS } from "./model";
+import type { ResumeData } from "@/features/onboarding/model";
+import { RECRUITMENT_KEYS, STAGE_LABELS, type JobResume, type Wanted } from "./model";
 
-type Wanted = { skill: string; found: boolean; inferred: boolean; evidence: string | null; context: string | null };
-export type JobResume = ResumeFile & {
-  job_id: number; candidate_id: number | null; name: string | null; email: string | null; phone: string | null; experience_years: number | null; application_id: number | null;
-  stage: string | null; needs_details: boolean; match: { percent: number | null; calculation: string; required: Wanted[]; preferred: Wanted[] } | null;
-};
 type Listing = { job: string; job_experience: string | null; resumes: JobResume[]; reading: number };
 
 export function MatchDetail({ match }: { match: NonNullable<JobResume["match"]> }) {

@@ -54,7 +54,7 @@ ROLE_DEFS: dict[str, tuple[str, list[str]]] = {
         "integrity.manage", "recruitment.manage", "recruitment.review",
     ]),
     "hr_manager": ("HR Manager", [
-        "employees.view", "employees.manage", "registrations.approve", "onboarding.manage", "onboarding.approve",
+        "employees.view", "employees.manage", "registrations.approve", "onboarding.manage", "onboarding.approve", "reports.view",
     ]),
     # Recruitment only: no access to the employee directory, performance reviews or skill ratings.
     "recruiter": ("Recruiter", ["recruitment.manage", "recruitment.review"]),

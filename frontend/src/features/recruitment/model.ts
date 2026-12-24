@@ -1,3 +1,4 @@
+import type { ResumeFile } from "@/features/onboarding/model";
 /** Recruitment types and the small pure helpers the screens share. */
 /** Every recruitment screen reads under this key, so one change refreshes them all. */
 export const RECRUITMENT_KEYS = [["recruitment"]];
@@ -99,8 +100,14 @@ export const INTERVIEW_OUTCOME: Record<string, string> = { passed: "Passed", on_
 export type ReportRow = {
   job_id: number; job: string; status: string; openings: number; applications: number; invited: number; completed: number; average: number | null;
   shortlisted: number; interview: number; hired: number; rejected: number };
+export type Wanted = { skill: string; found: boolean; inferred: boolean; evidence: string | null; context: string | null };
+export type JobResume = ResumeFile & {
+  job_id: number; candidate_id: number | null; name: string | null; email: string | null; phone: string | null; experience_years: number | null; application_id: number | null;
+  stage: string | null; needs_details: boolean; match: { percent: number | null; calculation: string; required: Wanted[]; preferred: Wanted[] } | null;
+};
 export type ApplicationDetail = Application & {
   result: Result | null;
+  resume?: JobResume | null;
   history: { from_stage: string | null; to_stage: string; actor: string | null; note: string | null; at: string }[];
   scorecard: ScoreRow[]; interviews: Interview[];
   reviews: { id: number; reviewer: string | null; recommendation: string | null; comment: string | null; at: string | null }[];

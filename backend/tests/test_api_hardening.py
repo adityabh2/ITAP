@@ -159,7 +159,7 @@ def test_error_shape_for_http_validation_and_unknown_routes(f, admin, client):
     assert r.status_code == 404 and r.json() == {"detail": "Not Found", "code": "not_found"}
     r = client.get("/api/auth/me")
     assert r.status_code == 401 and r.json() == {"detail": "Not authenticated", "code": "not_authenticated"}
-    r = client.post("/api/auth/login", json={"email": "not-an-email"})
+    r = client.post("/api/auth/login", json={"email": ""})
     body = r.json()
     assert r.status_code == 422 and body["code"] == "validation_error"
     assert isinstance(body["detail"], list) and {e["loc"][-1] for e in body["detail"]} >= {"email", "password"}

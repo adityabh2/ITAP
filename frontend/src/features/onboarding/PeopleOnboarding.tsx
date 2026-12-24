@@ -92,7 +92,7 @@ export default function PeopleOnboarding() {
           })}
         </div>
         {chosen.length > 0 ? (
-          <div className="flex min-h-[3.75rem] flex-wrap items-center gap-2 border-b border-slate-100 bg-accent-50/50 px-4 py-2.5">
+          <div className="flex min-h-[3.75rem] flex-wrap items-center gap-2 border-b border-slate-100 bg-accent-50/60 px-4 py-2.5">
             <span className="mr-auto text-sm font-medium text-slate-900" role="status">{chosen.length} selected</span>
             <Button size="sm" variant="ghost" onClick={() => setChosen([])}>Clear</Button>
             {prepare && toSubmit.length > 0 && <>
@@ -140,6 +140,7 @@ export default function PeopleOnboarding() {
                     <Td className="max-w-[16rem]">
                       <Link to={`/admin/onboarding/${r.id}`} onClick={(e) => e.stopPropagation()} className="block truncate font-medium text-slate-900 hover:text-accent-700">{r.full_name ?? r.resume?.filename ?? "No name yet"}</Link>
                       <span className="block truncate text-xs text-slate-500">{r.email ?? "No e-mail yet"}</span>
+                      <span className="mt-1 block sm:hidden"><Badge tone={stageTone(r.stage)}>{r.stage_label}</Badge></span>
                     </Td>
                     <Td><span className="block">{r.department ?? "—"}</span><span className="block text-xs text-slate-500">{r.designation}</span></Td>
                     <Td className="whitespace-nowrap text-xs text-slate-600">{r.skills.approved + r.skills.pending ? <>{r.skills.approved} approved{r.skills.pending > 0 && <span className="text-amber-700"> · {r.skills.pending} to check</span>}</> : r.resume ? "None found" : "No resume"}</Td>

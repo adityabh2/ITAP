@@ -86,7 +86,7 @@ def list_plans(db: Session, cu: CurrentUser, user_id: int | None, status: str | 
         q = q.where(DevelopmentPlan.status.in_(status.split(",")))
     sort = sort or "-updated"
     col = PLAN_SORTS.get(sort.lstrip("-"), DevelopmentPlan.updated_at)
-    q = q.order_by(col.desc() if sort.startswith("-") else col.asc(), DevelopmentPlan.id.desc())
+    q = q.order_by((col.desc() if sort.startswith("-") else col.asc()).nulls_last(), DevelopmentPlan.id.desc())
     p = PageParams(page, page_size, cap=PLAN_LIST_CAP)
     items, total = fetch(db, q, p)
     lk = _lookups(db)

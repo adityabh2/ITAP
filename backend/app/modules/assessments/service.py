@@ -254,7 +254,7 @@ def list_assessments(db: Session, status: str | None, templates: bool | None, q:
     if col is None:
         col, desc = Assessment.updated_at, True
     p = PageParams(page, page_size, cap=ASSESSMENT_LIST_CAP)
-    items, total = fetch(db, stmt.order_by(col.desc() if desc else col.asc(),
+    items, total = fetch(db, stmt.order_by((col.desc() if desc else col.asc()).nulls_last(),
                                            Assessment.id.desc() if desc else Assessment.id.asc()), p)
     out = [a_out(db, a) for a in items]
     return envelope(out, total, p) if p.paged else out
@@ -652,7 +652,7 @@ def list_instances(db: Session, start: datetime | None, end: datetime | None, as
              "assessment": select(Assessment.name).where(Assessment.id == AssessmentInstance.assessment_id).scalar_subquery()}
     col = sorts.get(key, AssessmentInstance.opens_at)
     p = PageParams(page, page_size, cap=INSTANCE_LIST_CAP)
-    items, total = fetch(db, stmt.order_by(col.desc() if desc else col.asc(),
+    items, total = fetch(db, stmt.order_by((col.desc() if desc else col.asc()).nulls_last(),
                                            AssessmentInstance.id.desc() if desc else AssessmentInstance.id.asc()), p)
     out = [inst_out(db, i, scope=scope) for i in items]
     return envelope(out, total, p) if p.paged else out
@@ -701,7 +701,7 @@ def list_assignments(db: Session, cu: CurrentUser, iid: int, q: str | None, stat
              .where(Attempt.assignment_id == AssessmentAssignment.id).scalar_subquery()}
     col = sorts.get(key, User.full_name)
     p = PageParams(page, page_size, cap=ASSIGNMENT_LIST_CAP)
-    items, total = fetch(db, stmt.order_by(col.desc() if desc else col.asc(), AssessmentAssignment.id), p)
+    items, total = fetch(db, stmt.order_by((col.desc() if desc else col.asc()).nulls_last(), AssessmentAssignment.id), p)
     users = {u.id: u.full_name for u in db.scalars(select(User).where(User.id.in_([a.user_id for a in items])))} if items else {}
     attempts = _attempt_rows(db, [a.id for a in items])
     # Department and designation as recorded on the assignment; older rows fall back to the person's profile now.

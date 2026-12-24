@@ -82,7 +82,7 @@ def _work_order(sort: str | None) -> list:
         col = WORK_SORTS[key]
     else:
         return [WorkItem.due_date.is_(None), WorkItem.due_date.desc() if desc else WorkItem.due_date, WorkItem.id]
-    return [col.desc() if desc else col.asc(), WorkItem.id]
+    return [(col.desc() if desc else col.asc()).nulls_last(), WorkItem.id]
 
 
 def list_work(db: Session, cu: CurrentUser, assignee_id: int | None, status: str | None, project_id: int | None,

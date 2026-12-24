@@ -338,3 +338,72 @@ def test_a_resume_with_any_file_name_can_be_downloaded(f, db, hr):
     rid = _send(f, hr["user"], ("\u0906\u0936\u093e \u201ccv\u201d.txt", RESUME.encode()))["files"][0]["record_id"]
     r = f.api("GET", f"/onboarding/records/{rid}/resume", hr["user"], 200)
     assert r.content == RESUME.encode() and "filename*=UTF-8''" in r.headers["content-disposition"]
+
+
+def test_why_an_invitation_was_not_sent_is_said_in_words():
+    import smtplib
+
+    from app.integrations.email.smtp import reason
+    refused = reason(smtplib.SMTPRecipientsRefused({"a@b.org": (550, b"no such mailbox")}))
+    assert refused == "The mail server refused a@b.org: no such mailbox (550)"
+    assert reason(smtplib.SMTPAuthenticationError(535, b"bad login")) == "The mail server refused the sign-in details: bad login (535)"
+    assert reason(ConnectionRefusedError("refused")).startswith("Could not reach the mail server")
+    assert reason(RuntimeError("other")) == "other"
+
+
+def _docx(skills_in_table: bool) -> bytes:
+    import docx
+    d, out = docx.Document(), io.BytesIO()
+    d.add_heading("Ravi Menon", 0)
+    d.add_paragraph("ravi.menon@example.org | +91 98200 55555 | Pune")
+    d.add_heading("Technical Skills", 1)
+    if skills_in_table:
+        cells = d.add_table(rows=1, cols=2).rows[0].cells
+        cells[0].text, cells[1].text = "Cloud", "AWS, Docker"
+    else:
+        d.add_paragraph("AWS, Docker")
+    d.add_heading("Work Experience", 1)
+    d.add_paragraph("Cloud Engineer, Beta Labs (Mar 2020 - Present)")
+    d.add_paragraph("Ran Kubernetes clusters for production", style="List Bullet")
+    d.save(out)
+    return out.getvalue()
+
+
+def _pdf(two_columns: bool) -> bytes:
+    from reportlab.pdfgen import canvas
+    out = io.BytesIO()
+    c = canvas.Canvas(out, pagesize=(595, 842))
+    c.setFont("Helvetica-Bold", 20)
+    c.drawString(50, 780, "Ravi Menon")
+    c.setFont("Helvetica", 10)
+    c.drawString(50, 760, "ravi.menon@example.org | +91 98200 55555")
+    for i, ln in enumerate(("Technical Skills", "AWS, Docker")):
+        c.drawString(50, 720 - 14 * i, ln)
+    x, top = (300, 720) if two_columns else (50, 680)
+    for i, ln in enumerate(("Work Experience", "Cloud Engineer, Beta Labs (Mar 2020 - Present)", "- Ran Kubernetes clusters for production")):
+        c.drawString(x, top - 14 * i, ln)
+    c.showPage()
+    c.save()
+    return out.getvalue()
+
+
+@pytest.mark.parametrize("name,make,wide", [("a.docx", _docx, False), ("table.docx", _docx, True), ("a.pdf", _pdf, False), ("columns.pdf", _pdf, True)])
+def test_word_and_pdf_resumes_are_read(f, db, hr, name, make, wide):
+    rid = _send(f, hr["user"], (name, make(wide)))["files"][0]["record_id"]
+    resumes.process_queue(db)
+    rec = f.api("GET", f"/onboarding/records/{rid}", hr["user"], 200).json()
+    assert (rec["full_name"], rec["email"], rec["phone"]) == ("Ravi Menon", "ravi.menon@example.org", "+91 98200 55555")
+    assert {"AWS", "Docker", "Kubernetes"} <= {s["name"] for s in rec["resume"]["skills"]}
+
+
+def test_the_same_details_for_several_people_at_once(f, db, hr):
+    who = hr["user"]
+    ids = [f.api("POST", "/onboarding/records", who, 201, json={"full_name": f"Person {n}", "email": f"p{n}@example.org"}).json()["id"] for n in range(3)]
+    done = _ready(f, db, hr)
+    f.api("POST", "/onboarding/submit", who, 200, json={"ids": [done]})
+    out = f.api("POST", "/onboarding/bulk-edit", who, 200, json={"ids": [*ids, done], "department_id": hr["dept"], "designation_id": hr["desig"]}).json()
+    assert out["changed"] == 3 and [s["id"] for s in out["skipped"]] == [done]      # a record under approval is not changed behind the approver
+    recs = [f.api("GET", f"/onboarding/records/{i}", who, 200).json() for i in ids]
+    assert all((r["department_id"], r["designation_id"], r["problems"]) == (hr["dept"], hr["desig"], []) for r in recs)
+    f.api("POST", "/onboarding/bulk-edit", who, 422, json={"ids": ids})
+    f.api("POST", "/onboarding/bulk-edit", f.user("plain@test.local"), 403, json={"ids": ids, "department_id": hr["dept"]})

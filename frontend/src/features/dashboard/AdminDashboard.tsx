@@ -65,7 +65,7 @@ export default function Dashboard() {
   const o = home.data?.overview ?? undefined;
   const s = home.data?.summary ?? undefined;
   const team = o?.scope === "team";
-  const onboards = !team && (can("onboarding.manage") || can("onboarding.approve"));
+  const onboards = can("onboarding.manage") || can("onboarding.approve");
   const setup = useSetupStatus(!team);
   const empty = !team && isEmptyOrganisation(setup.data);
 
@@ -87,7 +87,7 @@ export default function Dashboard() {
         </>} />
 
       {can("registrations.approve") && <PendingRegistrationsCard />}
-      {!team && needsSetup(setup.data) && setup.data && <SetupChecklist status={setup.data} />}
+      {!team && (can("org.manage") || can("settings.manage")) && needsSetup(setup.data) && setup.data && <SetupChecklist status={setup.data} />}
       {onboards && <OnboardingPanel />}
       {!empty && <>
         <FilterBar filters={defs} onChange={(key, v) => setF({ [key]: v })}

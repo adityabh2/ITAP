@@ -11,7 +11,8 @@ from sqlalchemy import func
 
 def order_by(sort: str | None, columns: dict, default: str, pk) -> list:
     """`columns` maps sort keys to column expressions. Unknown keys fall back to `default` (which may itself
-    start with "-"). Text columns are compared case-insensitively."""
+    start with "-"). Text columns are compared case-insensitively.
+    Rows without a value come last both ways, on every database (PostgreSQL would put them first when descending)."""
     raw = (sort or "").strip()
     key, desc = raw.lstrip("-"), raw.startswith("-")
     if key not in columns:
@@ -23,7 +24,7 @@ def order_by(sort: str | None, columns: dict, default: str, pk) -> list:
         is_text = False
     if is_text:
         col = func.lower(col)
-    return [col.desc() if desc else col.asc(), pk.desc() if desc else pk.asc()]
+    return [(col.desc() if desc else col.asc()).nulls_last(), pk.desc() if desc else pk.asc()]
 
 
 def like(term: str | None) -> str | None:

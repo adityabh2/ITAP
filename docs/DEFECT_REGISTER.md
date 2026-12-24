@@ -253,3 +253,21 @@ thousands of assignments.
 
 Still open: D-015 (several people behind one address can lock each other out; kept on purpose, because loosening it weakens
 sign-in protection), D-062 and D-079 as described, R-011, T-009, T-014 (react-router 7 and zod 4 are major upgrades).
+
+## Product automation (2026-12-24)
+
+| ID | Severity | Area | Defect | Status |
+|---|---|---|---|---|
+| P-001 | P2 | Sign-in | The password label was not tied to its field, so a screen reader did not name it | FIXED (shared `PasswordInput`) |
+| P-002 | P3 | Resumes | A file name with an accent or a dash broke the download | FIXED (`test_a_resume_with_any_file_name_can_be_downloaded`) |
+| P-003 | P2 | Dashboard | HR saw no onboarding figures and none for the whole organisation | FIXED (role default, browser) |
+| P-004 | P3 | Dashboard | The setup checklist was shown to people who cannot open the setup guide | FIXED |
+| P-005 | P3 | E-mail | A refused message was reported as program text instead of a sentence | FIXED (`test_why_an_invitation_was_not_sent_is_said_in_words`) |
+| P-006 | P4 | Examinations | Employees read "Created from the … template" on an examination without instructions | FIXED |
+| P-007 | P4 | Dark theme | Four selection bars were washed-out grey | FIXED (browser) |
+| P-008 | P4 | Phone | The status column of the onboarding list was off the screen | FIXED: also under the name |
+| P-009 | P4 | Tests | On PostgreSQL every test rebuilt all tables | CHANGED: built once for each run, emptied for each test |
+| P-010 | P2 | Lists | Sorted from high to low on PostgreSQL, rows without a value came first: people who had not started stood above those with 100% | FIXED: empty values last, both ways (`test_full_lifecycle`, `test_employees_past_end_invalid_sort_and_filters` on PostgreSQL) |
+| P-011 | P2 | Examinations | On PostgreSQL, questions picked by hand could appear in another order than chosen, with shuffling off | FIXED (`test_chosen_questions_keep_the_order_they_were_chosen_in`) |
+
+Still open: D-015, D-062, D-079, R-011, T-009, T-014, as described above.

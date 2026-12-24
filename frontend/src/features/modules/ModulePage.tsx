@@ -212,7 +212,7 @@ function Topics({ m, readOnly, invalidate }: { m: Detail; readOnly: boolean; inv
   return (
     <div className="space-y-4">
       {!readOnly && suggestions.length > 0 && (
-        <div className="rounded-lg border border-accent-100 bg-accent-50/50 p-3">
+        <div className="rounded-lg border border-accent-100 bg-accent-50/60 p-3">
           <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
             <span className="text-sm font-medium text-slate-800">Suggested from your files</span>
             <Button size="sm" variant="secondary" onClick={() => addTopics(suggestions.map((s) => s.text))}>Add all</Button>

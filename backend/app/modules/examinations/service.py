@@ -131,6 +131,8 @@ def select_questions(db: Session, settings: dict) -> list[Question]:
     if settings.get("question_ids"):
         qs = list(db.scalars(select(Question).where(Question.id.in_(settings["question_ids"]),
                                                     Question.status == "active")))
+        place = {qid: n for n, qid in enumerate(settings["question_ids"])}  # the order they were chosen in
+        qs.sort(key=lambda q: place[q.id])
         if len(qs) != len(set(settings["question_ids"])):
             raise HTTPException(409, "Some fixed questions are no longer active")
         return qs

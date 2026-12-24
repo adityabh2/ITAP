@@ -333,7 +333,7 @@ def admin_results(db: Session, cu: CurrentUser, q: str | None, department_id: in
     col = sorts.get(key)
     if col is None:
         col, desc = Attempt.submitted_at, True
-    stmt = stmt.order_by(col.desc() if desc else col.asc(), Attempt.id.desc() if desc else Attempt.id.asc())
+    stmt = stmt.order_by((col.desc() if desc else col.asc()).nulls_last(), Attempt.id.desc() if desc else Attempt.id.asc())
     p = PageParams(page, page_size, cap=ADMIN_RESULTS_CAP)
     total = count(db, stmt) if p.paged else None
     out = []

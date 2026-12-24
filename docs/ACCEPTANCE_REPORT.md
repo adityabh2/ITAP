@@ -1,8 +1,91 @@
 # TALVO: Acceptance Report
 
-## Product restructuring (24 Dec 2026)
+## Product automation (24 Dec 2026)
 
-The work is on the branch `talvo-restructure`. It is not on the live server.
+The work is on the local `main` branch. It is not on the live server.
+
+Status words: **Tested** = built, and automated tests or a walk through the browser passed. **Partly tested** = built; the missing
+check is named. **Not built** = not there.
+
+### 1. Status by section of the brief
+
+| Section | Item | Status |
+|---|---|---|
+| 2 | Resume, extraction, review, approval, account, invitation, sign-in, examination, result | Tested: automated, and once from start to finish in the browser |
+| 3 | People & Onboarding: upload many, import a list, add one, review, bulk correct, submit and approve, failed and completed lists | Tested. Bulk correction and list import by automated tests only |
+| 4 | Resume reading with evidence and certainty, encrypted storage, manual entry, retry | Tested with PDF, DOCX and TXT made for the tests. Not measured on a large set of real resumes. Scanned pictures cannot be read; they go to manual entry |
+| 5 | One account per person, temporary password, resend, optional second approver | Tested |
+| 6 | My Home and My Skills, with resume skills marked as checked by HR or not | Tested |
+| 7 | One catalogue, five separate sources, unmatched skills decided by a person | Tested |
+| 8, 10 | Weekly, monthly and joining rules; approval before publishing; shortage per skill | Tested |
+| 9 | Draft questions for a shortage, always reviewed | Tested with a simulated AI service; works without a key |
+| 11 | Portal and e-mail notices, sent once; failures listed with retry | Tested with a local mail receiver. Real delivery is not tested |
+| 12 | Candidate resumes per job, match with its calculation, no automatic decision | Tested |
+| 13, 14, 15 | Dashboards: onboarding steps, figures that open their lists, employee home | Tested |
+| 16 | Sign-in with e-mail or employee code, show password, request access, candidate sign-in | Tested. The screenshot named in the brief was not attached, so the layout follows the written description |
+| 17, 18 | Automation Control Centre: switches, last run, failures, retry, history; background tasks that never run twice | Tested |
+| 19 | One look, light and dark, phone width | Partly tested: see 3 |
+| 20 | Permissions, private resumes, audit, AI off unless switched on | Tested |
+| 21 | Examination rules | Unchanged; the existing tests pass |
+
+### 2. Automated tests
+
+| Check | Result |
+|---|---|
+| Backend, SQLite, final code | 803 passed, 0 failed, 6 skipped because they need PostgreSQL (798 in one full run; 5 written afterwards) |
+| Backend, PostgreSQL 17 | full run: 793 passed, 4 failed. After the fixes those 4 and the changed areas (100 tests) passed; the full run was not repeated. The tests that need PostgreSQL passed too |
+| Frontend | 273 tests passed, type check 0 errors, production build succeeded |
+| Backend lint | clean |
+| Migration 0030 on PostgreSQL 17 | up, down to 0029 and up again; no difference between tables and models |
+
+This was the first time the whole suite ran on PostgreSQL, the database of the live server. It found two faults that SQLite hides
+(P-010 and P-011 in `DEFECT_REGISTER.md`). Both are fixed.
+
+### 3. Checked by hand in a browser (separate test database, invented people)
+
+- Seven resumes were uploaded and read. Four people were approved. The accounts were created and the messages reached a local mail receiver.
+  Two people signed in with the password from their message and chose their own (through the API, not by typing in the form).
+- One more person was selected and approved on the screen: nine seconds later the invitation had been sent.
+- A good file, the same file under another name, a broken PDF and an EXE were uploaded together. Each got the right answer, and the
+  broken PDF was offered for manual entry.
+- A monthly rule prepared an examination for four people from their own skills. After approval an employee opened it, answered eight
+  questions, submitted, and saw 6 of 8 (75%) on My Home. It did not ask for a camera or microphone. Its opening time was moved forward in
+  the test database.
+- Four resumes for a job were listed by match, with the calculation and the sentences behind it.
+- Five new or changed pages at 375 px: none is wider than the screen. Three pages in the dark theme. Tablet width was not checked.
+
+Sessions were opened by a local helper, so the sign-in form itself was only covered by automated tests.
+
+### 4. Not tested
+
+- Real e-mail delivery, the real AI service, and a real camera and microphone.
+- How accurately real resumes are read. Every skill is shown with its sentence so that a person can check it.
+- Hundreds of resumes at once, and 1,000 people in an examination at once.
+- A screen-reader audit, and repeatable browser tests (Playwright needs a download, so it waits for the owner's decision).
+
+### 5. Needed from outside
+
+A mail server for invitations. Without one the account is created and the record says that the message could not be sent. An AI key only
+if AI drafts are wanted.
+
+### 6. Known limits
+
+- Resumes are read by rules, not by understanding. Unusual layouts need more correction by hand.
+- Before this change: one organisation per installation (R-011), D-015, D-062, D-079, T-009, T-014.
+
+### 7. Database and going live
+
+Migration **0030** only adds tables; no existing row changes. Going back to 0029 deletes the onboarding records, resumes, their skills
+and the assessment rules. No new package is needed. All rules start switched off because none exist until somebody makes one.
+"Add new employees to open examinations" keeps its present behaviour (on) and can be switched off.
+
+Take a database backup first: the deployment itself does not make one.
+
+---
+
+# Earlier: Product restructuring
+
+This work was merged in pull request #3 and is on the live server.
 
 ### 1. What changed
 

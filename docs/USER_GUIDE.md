@@ -2,13 +2,16 @@
 
 TALVO (Talent Assessment & Development Platform) — *Prove skills. Hire right. Grow teams.*
 
-This guide describes the screens as built on 23 Dec 2026. Setup and start-up commands are in `RUNNING_AND_TESTING.md`;
+This guide describes the screens as built on 24 Dec 2026. Setup and start-up commands are in `RUNNING_AND_TESTING.md`;
 first-time organisation setup is in `ORGANIZATION_SETUP_GUIDE.md`.
 
 ## 1. Signing in
 
-Open the portal, enter your work e-mail and password and choose **Sign in**. The eye button shows or hides the
+Open the portal, enter your work e-mail or employee code and your password, and choose **Sign in**. The eye button shows or hides the
 password. **Forgot password?** sends a single-use reset link (valid for 2 hours) when e-mail delivery is configured.
+**Request access** is for employees without an account; **Candidate sign-in** is the separate page for people who applied for a job.
+
+If HR added you, your e-mail holds a temporary password. You choose your own at the first sign-in.
 
 ## 2. Administrators
 
@@ -17,13 +20,13 @@ The menu has eight sections. You see only those your role allows. Candidates and
 | Section | Pages |
 |---|---|
 | **Overview** | Dashboard: six key figures, charts, what needs attention, and the employee performance table. The filters apply to everything on the page. |
-| **People** | Employees, Departments, Designations, Organisation (chart and setup guide) |
+| **People** | People & Onboarding, Employees, Departments, Designations, Organisation (chart and setup guide) |
 | **Skills & Learning** | Skill Catalogue, Department Skills, Designation Skills, Learning Modules |
-| **Assessments** | Internal Campaigns, Examination Calendar, Question Bank, Question Papers |
+| **Assessments** | Internal Campaigns, Examination Calendar, Assessment Automation, Question Bank, Question Papers |
 | **Performance** | Employee Performance, Results, Monthly Reviews, Development Progress, Goals |
 | **Recruitment** | Recruitment Dashboard, Jobs, Candidates, Assessments, Results, Pipeline, Reports |
 | **Integrity & Proctoring** | Overview, Live Sessions, Incidents, Reviews, Evidence, Policies, Audit Reports. A flag is a signal for a person to review, never proof of misconduct. |
-| **Settings** | Organisation Settings, Notifications, Assessment Defaults, Access and Permissions |
+| **Settings** | Organisation Settings, Automation Control Centre, Notifications, Assessment Defaults, Access and Permissions |
 
 **Employees** can be shown by account state: Active, Pending activation, Inactive. Deactivating someone changes the counts and keeps
 their history.
@@ -69,12 +72,47 @@ How the figures are calculated:
 - *Needs attention* means an average below 50 % or two or more missed examinations in the period.
 - You see only the people in your scope (a department head sees their department).
 
+### 2.3 New employees (People → People & Onboarding)
+
+1. **Upload resumes** (PDF, DOCX or TXT, 10 MB each, as many as you like), **Import list** (a CSV or pasted table) or **Add employee**.
+   A list is matched with resumes by e-mail, employee code or file name, never by name alone.
+2. TALVO reads each resume in the background. **To review** shows what is missing and every skill with the sentence it came from.
+   Approve, remove or add skills. A skill that is not in the catalogue must be matched or added by a person.
+3. **Send for approval**, then **Approve**, one person or many at once.
+4. TALVO creates the account and e-mails a temporary password. No administrator sees the password.
+5. The record moves to **Invited** and, after the first sign-in, to **Completed**.
+
+| If this happens | Do this |
+|---|---|
+| Unreadable resume | *Read again*, replace the file, or fill in the details yourself |
+| Same file, same e-mail or same code | The duplicate is named and no second person is created |
+| Invitation failed | Read the reason on the record, correct the e-mail, then *Send invitation again*. It is the same account with a new temporary password; the old one stops working |
+
+Resumes are stored encrypted, only for people who may onboard, and each download is recorded. They are read on your own server.
+They go to the AI service only if an administrator switches that on in the Automation Control Centre.
+
+### 2.4 Examinations that prepare themselves (Assessments → Assessment Automation)
+
+Make a rule: when (weekly, monthly, or when somebody joins), who, how many questions, how long. TALVO prepares the examination
+from each person's required and approved skills. It then waits under **Prepared for you** until somebody presses *Approve and
+publish*, unless the rule says otherwise. If the question bank is too small, the missing number is shown for each skill and
+nothing is published. Uploading a resume never publishes an examination.
+
+### 2.5 Automation Control Centre (Settings)
+
+Every automatic step: whether it is on, what starts it, when it last ran, what failed, and *Run now*, *Retry* and *Pause*.
+
+### 2.6 Resumes of candidates (Recruitment → Jobs → a job → Resumes)
+
+Each resume becomes a candidate of that job, listed by how many of the job's skills were found. Open one to see the calculation
+and the sentences behind it. The match decides nothing. Candidates are never employees.
+
 ## 3. Employees
 
 | Page | What you see |
 |---|---|
 | My Home | What to do now, pending and completed examinations, latest released results, monthly score, skills, notifications, recent activity. |
-| My Skills | Your learning modules, the skills you work with and how well you know each. You are asked once, at your first sign-in; change them here at any time. Skills required by your role are set by an administrator. |
+| My Skills | Where your skills come from, kept apart: tested, needed by your department, needed by your designation, found in your resume (and whether HR checked it), and added by you. Your learning modules, the skills you work with and how well you know each. You are asked once, at your first sign-in; change them here at any time. Skills required by your role are set by an administrator. |
 | My Examinations | Upcoming, open and past examinations, and your results. |
 | My Performance | Monthly reviews, goals and development. |
 | Notifications | Your messages. |
