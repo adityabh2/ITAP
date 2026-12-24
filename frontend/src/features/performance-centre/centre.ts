@@ -8,6 +8,8 @@ export type EmployeeRow = Person & {
   total: number; completed: number; pending: number; in_progress: number; missed: number; evaluated: number;
   average: number | null; highest: number | null; lowest: number | null; this_week: number | null; last_week: number | null;
   month: number | null; trend: Trend; last_exam_at: string | null; status: Status;
+  /** Newest score; official skill level (never the person's own rating); flags are null without integrity access. */
+  latest: number | null; verified_level: number | null; verified_skills: number; flags: number | null; flags_open: number | null;
 };
 export type Page<T> = { items: T[]; total: number; page: number; page_size: number; total_pages: number };
 export type EmployeesOut = Page<EmployeeRow> & {

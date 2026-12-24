@@ -63,7 +63,7 @@
   --disabled-opacity: 0.5;
 
   /* Chart palette. Fixed order; never cycle past four. */
-  --c1: #3157e0; --c2: #f5a524; --c3: #14b88a; --c4: #7c5cf0; --c-other: #a3aec6;
+  --c1: #3157e0; --c2: #d97706; --c3: #0d9f77; --c4: #7c5cf0; --c-other: #a3aec6;
   --good: var(--success); --warn: var(--warning); --bad: var(--danger);
   /* Dashboard accents and KPI tile tints: blue, violet, green (positive), amber, red. */
   --accent-indigo: #3157e0; --accent-violet: #7c5cf0; --accent-teal: #14b88a; --accent-amber: #f5a524; --accent-red: #f0506e;
@@ -106,7 +106,7 @@ html.dark {
   --shadow-raised: 0 16px 36px -18px rgba(0, 0, 0, 0.8);
   --shadow-overlay: 0 30px 70px -30px rgba(0, 0, 0, 0.8);
 
-  --c1: #5b8cff; --c2: #ffc15a; --c3: #34d399; --c4: #a78bfa; --c-other: #7c8bb0;
+  --c1: #5b8cff; --c2: #d9890a; --c3: #12a37f; --c4: #a277f0; --c-other: #7c8bb0;
   --accent-indigo: #7fa5ff; --accent-violet: #a78bfa; --accent-teal: #34d399; --accent-amber: #ffc15a; --accent-red: #ff7a85;
   --tint-indigo: rgba(91, 140, 255, 0.14); --tint-violet: rgba(167, 139, 250, 0.12); --tint-teal: rgba(52, 211, 153, 0.10);
   --tint-amber: rgba(255, 193, 90, 0.10); --tint-red: rgba(255, 122, 133, 0.10);

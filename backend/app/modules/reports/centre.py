@@ -481,8 +481,8 @@ def flag_kind(event_type: str) -> str:
 
 
 def _flag_rows(db: Session, cu: CurrentUser, user_ids: list[int], s: date | None, e: date | None,
-               instance_ids: set[int] | None = None) -> list[tuple[str, str | None, int]] | None:
-    """(event type, review status, person) of the integrity incidents. None when the caller may not see them."""
+               instance_ids: set[int] | None = None) -> list[tuple] | None:
+    """(event type, review status, person, time) of the integrity incidents. None when the caller may not see them."""
     if not cu.has("integrity.view"):
         return None
     from datetime import time, timezone
@@ -492,7 +492,7 @@ def _flag_rows(db: Session, cu: CurrentUser, user_ids: list[int], s: date | None
     from ..integrity.scope import build
     z = tz(db)
     who = func.coalesce(Attempt.user_id, ProctoringEvent.user_id)
-    q = (select(ProctoringEvent.event_type, ProctoringEvent.review_status, who)
+    q = (select(ProctoringEvent.event_type, ProctoringEvent.review_status, who, ProctoringEvent.at)
          .outerjoin(Attempt, Attempt.id == ProctoringEvent.attempt_id).where(*engine.incident_filter()))
     if s:
         q = q.where(ProctoringEvent.at >= datetime.combine(s, time.min, z).astimezone(timezone.utc))
@@ -508,14 +508,12 @@ def _flag_rows(db: Session, cu: CurrentUser, user_ids: list[int], s: date | None
     return [r for r in db.execute(q.order_by(ProctoringEvent.at.desc()).limit(50000)) if r[2] in allowed]
 
 
-def _flags(db: Session, cu: CurrentUser, user_ids: list[int], s: date, e: date,
-           instance_ids: set[int] | None = None) -> dict | None:
-    """Integrity incidents in the period, by kind. None when the caller may not see integrity data."""
-    rows = _flag_rows(db, cu, user_ids, s, e, instance_ids)
+def _flags(rows: list[tuple] | None) -> dict | None:
+    """Integrity incidents by kind. None when the caller may not see integrity data."""
     if rows is None:
         return None
     out = {"total": 0, "tab_switch": 0, "camera": 0, "microphone": 0, "other": 0, "pending_review": 0}
-    for event_type, review, _uid in rows:
+    for event_type, review, _uid, _at in rows:
         out["total"] += 1
         out[flag_kind(event_type)] += 1
         out["pending_review"] += review in (None, "pending")
@@ -529,10 +527,69 @@ def _flags_by_person(db: Session, cu: CurrentUser, user_ids: list[int], s: date 
     if rows is None:
         return None
     out: dict[int, tuple[int, int]] = {}
-    for _type, review, uid in rows:
+    for _type, review, uid, _at in rows:
         n, waiting = out.get(uid, (0, 0))
         out[uid] = (n + 1, waiting + (review in (None, "pending")))
     return out
+
+
+def _flag_weeks(db: Session, rows: list[tuple] | None, weeks: list[date]) -> list[dict] | None:
+    """Flags by the week they were raised in, and how many of those a person has decided on."""
+    if rows is None:
+        return None
+    out = {w: {"start": w.isoformat(), "label": _week_label(w), "raised": 0, "reviewed": 0} for w in weeks}
+    for _type, review, _uid, at in rows:
+        if (row := out.get(monday(_local(db, at).date()))) is not None:
+            row["raised"] += 1
+            row["reviewed"] += review not in (None, "pending")
+    return list(out.values())
+
+
+def _week_label(w: date) -> str:
+    return f"{w.day} {MONTHS[w.month - 1]}"
+
+
+STRONG, DEVELOPING = 80.0, 50.0
+
+
+def _skill_bands(db: Session, recs: dict[int, list[dict]]) -> list[dict]:
+    """Per skill: how many people score strongly (80 % or more), are developing (50 % or more) or need work, by each
+    person's average on that skill. Examination evidence only; official levels are decided by a reviewer."""
+    from ...models import Skill
+    owner = {r["attempt_id"]: uid for uid, rs in recs.items() for r in rs if r["evaluated"]}
+    scores: dict[int, dict[int, list[float]]] = defaultdict(lambda: defaultdict(list))
+    for chunk in _chunks(list(owner)):
+        for attempt_id, per_skill in db.execute(select(EvaluationResult.attempt_id, EvaluationResult.per_skill)
+                                                .where(EvaluationResult.attempt_id.in_(chunk))):
+            for key, v in (per_skill or {}).items():
+                if str(key).isdigit() and isinstance(v, dict) and v.get("percentage") is not None:
+                    scores[int(key)][owner[attempt_id]].append(float(v["percentage"]))
+    names = dict(db.execute(select(Skill.id, Skill.name).where(Skill.id.in_(list(scores) or [-1]))).all())
+    out = []
+    for sid, people in scores.items():
+        if sid not in names:
+            continue
+        means = [sum(v) / len(v) for v in people.values()]
+        strong, ok = sum(m >= STRONG for m in means), sum(m >= DEVELOPING for m in means)
+        out.append({"skill_id": sid, "skill": names[sid], "average": _mean(means), "employees": len(means),
+                    "strong": strong, "developing": ok - strong, "needs_work": len(means) - ok})
+    return sorted(out, key=lambda x: (-x["employees"], x["skill"].lower()))
+
+
+def _progress(recs: dict[int, list[dict]], months: list[tuple[str, date, date]]) -> list[dict]:
+    """Per month: people whose average rose, held or fell against their own last month with a result."""
+    out = {label: {"label": label, "improved": 0, "steady": 0, "fell": 0} for label, _, _ in months}
+    for rs in recs.values():
+        last = None
+        for label, a, b in months:
+            avg, n = _avg(rs, a, b)
+            if not n:
+                continue
+            if last is not None:
+                d = avg - last
+                out[label]["improved" if d >= TREND_POINTS else "fell" if d <= -TREND_POINTS else "steady"] += 1
+            last = avg
+    return list(out.values())
 
 
 def _completion(recs: list[dict], start: date, end: date) -> dict:
@@ -542,7 +599,7 @@ def _completion(recs: list[dict], start: date, end: date) -> dict:
 
 
 def summary(db: Session, cu: CurrentUser, *, start=None, end=None, department_id=None, user_id=None, module_id=None,
-            assessment_id=None, designation_id=None) -> dict:
+            assessment_id=None, designation_id=None, skill_id=None) -> dict:
     """Dashboard figures for a period (default: the last 30 days), with the equally long period before it."""
     t = today(db)
     e = _day(end, "end") if end else t
@@ -557,6 +614,8 @@ def summary(db: Session, cu: CurrentUser, *, start=None, end=None, department_id
                 if p["status"] not in ("inactive", "rejected", "deleted")}
     people = {i: p for i, p in everyone.items() if p["status"] == "active"}
     recs = records(db, list(people), module_id, assessment_id)
+    if skill_id is not None:
+        recs = for_skill(db, recs, skill_id)
     flat = [r for rs in recs.values() for r in rs]
     cur = [r for r in flat if s <= r["day"] <= e]
     prev = [r for r in flat if ps <= r["day"] <= pe]
@@ -571,16 +630,17 @@ def summary(db: Session, cu: CurrentUser, *, start=None, end=None, department_id
     for i in range(11, -1, -1):
         w = monday(t) - timedelta(days=7 * i)
         avg, n = _avg(flat, w, w + timedelta(days=6))
-        weekly.append({"start": w.isoformat(), "label": f"{w.day} {MONTHS[w.month - 1]}", "average": avg, "count": n,
+        weekly.append({"start": w.isoformat(), "label": _week_label(w), "average": avg, "count": n,
                        **_completion(flat, w, w + timedelta(days=6))})
-    monthly, y, m = [], t.year, t.month
+    monthly, bounds, y, m = [], [], t.year, t.month
     for _ in range(12):
         a, b = _month_bounds(date(y, m, 1))
+        bounds.append((f"{MONTHS[m - 1]} {y}", a, b))
         avg, n = _avg(flat, a, b)
         monthly.append({"start": a.isoformat(), "label": f"{MONTHS[m - 1]} {y}", "average": avg, "count": n,
                         **_completion(flat, a, b)})
         y, m = (y - 1, 12) if m == 1 else (y, m - 1)
-    ranked, attention, by_dept = [], 0, defaultdict(lambda: {"scores": [], "assigned": 0, "completed": 0})
+    ranked, attention, by_dept = [], 0, defaultdict(lambda: {"scores": [], "assigned": 0, "completed": 0, "missed": 0})
     for uid, person in people.items():
         mine = [r for r in recs.get(uid, []) if s <= r["day"] <= e]
         ps_ = stats(mine)
@@ -588,19 +648,29 @@ def summary(db: Session, cu: CurrentUser, *, start=None, end=None, department_id
         d = by_dept[person["department"] or "No department"]
         d["assigned"] += ps_["total"]
         d["completed"] += ps_["completed"]
+        d["missed"] += ps_["missed"]
         d["scores"] += [r["percentage"] for r in mine if r["evaluated"]]
         if ps_["evaluated"]:
             ranked.append({**_person(person), "average": ps_["average"], "evaluated": ps_["evaluated"],
                            "marks": ps_["marks"], "max_marks": ps_["max_marks"]})
     ranked.sort(key=lambda r: (-r["average"], r["name"].lower()))
+    over = [r for r in cur if r["status"] in ("completed", "missed")]
+    weeks = [monday(t) - timedelta(days=7 * i) for i in range(11, -1, -1)]
+    only = {r["instance_id"] for r in flat} if (module_id or assessment_id or skill_id) else None
+    flag_rows = _flag_rows(db, cu, list(people), min(s, weeks[0]), max(e, t), only)
+    in_period = None if flag_rows is None else [r for r in flag_rows if s <= _local(db, r[3]).date() <= e]
     return {
         "period": {"start": s.isoformat(), "end": e.isoformat(), "days": days},
         "kpis": {"employees": len(everyone), "active_employees": len(people),
                  "examinations": len({r["instance_id"] for r in cur}), "completed": st["completed"],
                  "upcoming": sum(1 for r in flat if r["status"] == "pending" and r["scheduled_at"] > now_local),
                  "average": st["average"], "evaluated": st["evaluated"], "attention": attention,
+                 # Sessions whose start has passed; completion looks only at examinations whose time is over.
+                 "conducted": len({r["instance_id"] for r in cur if r["scheduled_at"] <= now_local}),
+                 "completion_rate": round(100 * st["completed"] / len(over), 1) if over and skill_id is None else None,
                  "highest": st["highest"], "lowest": st["lowest"]},
         "previous": {"start": ps.isoformat(), "end": pe.isoformat(), "completed": pst["completed"],
+                     "conducted": len({r["instance_id"] for r in prev}),
                      "average": pst["average"], "evaluated": pst["evaluated"]},
         "activity": activity,
         "distribution": [{"label": label, "count": sum(1 for v in scores if lo <= v < hi)} for label, lo, hi in DISTRIBUTION],
@@ -608,11 +678,13 @@ def summary(db: Session, cu: CurrentUser, *, start=None, end=None, department_id
         "weekly": weekly, "monthly": list(reversed(monthly)),
         "departments": sorted(({"department": k, "average": _mean(v["scores"]), "evaluated": len(v["scores"]),
                                 "assigned": v["assigned"], "completed": v["completed"],
-                                "completion": round(100 * v["completed"] / v["assigned"], 1) if v["assigned"] else None}
+                                "completion": round(100 * v["completed"] / (v["completed"] + v["missed"]), 1)
+                                if v["completed"] + v["missed"] and skill_id is None else None}
                                for k, v in by_dept.items()), key=lambda x: x["department"].lower()),
         "employees": ranked[:10], "employees_lowest": list(reversed(ranked[-5:])) if len(ranked) > 10 else [],
-        "flags": _flags(db, cu, list(people), s, e,
-                        {r["instance_id"] for r in flat} if (module_id or assessment_id) else None),
+        "flags": _flags(in_period), "flag_weeks": _flag_weeks(db, flag_rows, weeks),
+        "skills": _skill_bands(db, {uid: [r for r in rs if s <= r["day"] <= e] for uid, rs in recs.items()}),
+        "progress": _progress(recs, list(reversed(bounds)))[-6:],
     }
 
 

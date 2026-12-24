@@ -33,12 +33,12 @@ function NavItem({ item, can, active, nested }: { item: MenuItem; can: Can; acti
 const OPEN = "talvo.menu.open";
 const readOpen = (): string[] => { try { const v = JSON.parse(localStorage.getItem(OPEN) ?? "[]"); return Array.isArray(v) ? v : []; } catch { return []; } };
 
-/** Sections that open and close. The section of the current page is always open when a page is reached; the others stay
- *  the way the person left them. A section with one entry is shown as that entry. */
+/** Sections that open and close. Arriving in another section opens it and closes the rest, so the menu stays short; a
+ *  person can open more by hand. A section with one entry is shown as that entry. */
 function SideNav({ groups, can, compact, place, idPrefix }: { groups: MenuGroup[]; can: Can; compact?: boolean; place: Place | null; idPrefix: string }) {
   const [open, setOpen] = useState<string[]>(readOpen);
   const here = place?.group?.key;
-  useEffect(() => { if (here) setOpen((o) => (o.includes(here) ? o : [...o, here])); }, [here, place?.item.path]);
+  useEffect(() => { if (here) setOpen((o) => (o.includes(here) ? o : [here])); }, [here, place?.item.path]);
   useEffect(() => { try { localStorage.setItem(OPEN, JSON.stringify(open)); } catch { /* storage unavailable: not remembered */ } }, [open]);
 
   if (compact) {

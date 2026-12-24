@@ -1,371 +1,246 @@
 /**
- * Admin and manager dashboard (design 2026-12-07): organisation-wide performance and flagged activity, within the
- * caller's scope. Filters (date range, department, designation, employee, module, assessment) live in the address
- * bar; the whole first screen comes from one request (GET /dashboard/home); charts can be exported as CSV and drill
- * down to the underlying list. Most important first: four key figures, the score trend beside what needs attention,
- * examination activity beside what is coming up, then the detail: one tabbed Breakdown card (departments, skills,
- * people, modules, participation, daily activity) beside recent activity, then People & skills.
- * No figure is invented: an empty series shows a plain message.
+ * Dashboard for administrators, HR and team leads: employees only (candidates have their own Recruitment Dashboard),
+ * within what the caller may see. In order: six figures, what happened this week beside what needs a person, scores
+ * and completion, departments and skills, progress and integrity, then the employee table. Filters live in the
+ * address bar and reach every figure except the to-do list, which always shows everything that is waiting. The page
+ * comes from one request (GET /dashboard/home) plus the table. A series without data says so; nothing is estimated.
  */
-import { MetaChip, Timeline } from "@/components/shared/Timeline";
+import { useQuery } from "@tanstack/react-query";
+import { AlertTriangle, CalendarClock, CheckCircle2, ClipboardCheck, ClipboardList, FileSearch, RefreshCw, Target, UserCheck, Users } from "lucide-react";
+import { Link } from "react-router-dom";
+import { ChartCard, FilterBar, KpiTile, RangeChips, SkillBars, useDateRange, useUrlFilters, type FilterDef } from "@/components/dashboard";
+import { TrendArea } from "@/components/charts";
+import { Button, Card, CardHeader, EmptyState, ErrorBox, PageHeader, SkeletonCard } from "@/components/ui";
 import { PendingRegistrationsCard } from "@/features/employees/PendingRegistrations";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Activity, CheckCircle2, ClipboardCheck, FileSearch, RefreshCw, Target, Users } from "lucide-react";
-import { useState, type ReactNode } from "react";
-import { Link, useNavigate } from "react-router-dom";
-import { Area, AreaChart, CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { ActivityHeatmap, ChartLegend, tooltipStyle } from "@/components/charts";
-import { ChartCard, DonutCard, FilterBar, KpiTile, RangeChips, SkillBars, useDateRange, useUrlFilters, type FilterDef } from "@/components/dashboard";
-import { Card, CardHeader, CountUp, EmptyState, ErrorBox, Section, SkeletonCard, SkeletonText } from "@/components/ui";
-import { get } from "@/services/api-client";
-import { useAuth } from "@/contexts/AuthContext";
-import { CHART_TOKENS, chartMotion } from "@/styles/tokens";
-import { cn, fmtDateTime } from "@/utils";
-import { monthLabel } from "@/components/shared/performance";
+import { pct } from "@/features/performance-centre/centre";
 import { useSetupStatus } from "@/features/setup/api";
 import { isEmptyOrganisation, needsSetup } from "@/features/setup/model";
+import { useAuth } from "@/contexts/AuthContext";
+import { get, qs } from "@/services/api-client";
+import { cn, fmtDateTime } from "@/utils";
+import { PeriodBars, SkillBands, StatusSplit, type Series } from "./charts";
+import { EmployeeTable } from "./EmployeeTable";
+import { DepartmentGapsCard, PeopleAttentionCard, REVIEW_LABELS, SkillGapsCard, type Overview } from "./parts";
 import { SetupChecklist } from "./SetupChecklist";
-import { ExamPulse, type Summary } from "./ExamPulse";
-import { analyticsQuery, peopleSplit, type Analytics, type Filters } from "./orgAnalytics";
-import type { ActivityPage } from "./personal";
-import {
-  AttentionList, DepartmentGapsCard, ImprovingCard, PeopleAttentionCard, ReviewsCard, SessionsCard, SkillGapsCard, type Overview as OverviewData,
-} from "./parts";
+import { change, completionOf, homeQuery, openOf, type BasicKpis, type Filters, type Summary } from "./summary";
 
-/** GET /dashboard/home: a section the caller may not see is null. */
-type Home = { overview: OverviewData | null; analytics: Analytics | null; activity: ActivityPage | null; summary: Summary | null };
+/** GET /dashboard/home: a section the caller may not see, or did not ask for, is null. */
+type Home = { overview: Overview | null; analytics: { kpis: BasicKpis } | null; summary: Summary | null };
 
-const RING = 2 * Math.PI * 74;  // circumference of the average ring in the header
+const OUTCOME: Series[] = [{ key: "completed", label: "Completed", tone: "good" }, { key: "open", label: "Not finished yet", tone: "open" }, { key: "missed", label: "Missed", tone: "look" }];
+const PROGRESS: Series[] = [{ key: "improved", label: "Improved", tone: "good" }, { key: "steady", label: "About the same", tone: "open" }, { key: "fell", label: "Fell", tone: "look" }];
+const FLAGS: Series[] = [{ key: "reviewed", label: "Reviewed", tone: "good" }, { key: "waiting", label: "Waiting for review", tone: "look" }];
 
 function greeting() {
   const h = new Date().getHours();
   return h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
 }
-const pct = (v: number | null | undefined) => (v == null ? "—" : `${Math.round(v * 10) / 10}%`);
-const tick = { fontSize: 11, fill: "var(--mut)" };
 const asList = (x: any): any[] => (Array.isArray(x) ? x : x?.items ?? []);
 
 /** Picker options from the existing list endpoints; each is already limited to what the caller may see. */
-function useFilterOptions(can: (p: string) => boolean) {
+function useFilterOptions(withSkills: boolean) {
   const opt = { staleTime: 5 * 60_000, retry: false } as const;
   const depts = useQuery({ queryKey: ["opt-departments"], queryFn: () => get<any>("/departments"), ...opt });
   const desigs = useQuery({ queryKey: ["opt-designations"], queryFn: () => get<any>("/designations"), ...opt });
   const people = useQuery({ queryKey: ["opt-employees"], queryFn: () => get<any[]>("/employees/options"), ...opt });
-  const modules = useQuery({ queryKey: ["opt-modules"], queryFn: () => get<any>("/modules?page_size=200"), ...opt });
-  const assess = useQuery({ queryKey: ["opt-assessments"], queryFn: () => get<any>("/assessments?page_size=200&internal=true"), ...opt,
-    enabled: can("assessments.manage") || can("assessments.results") });
+  const skills = useQuery({ queryKey: ["opt-skills"], queryFn: () => get<any>("/skills"), ...opt, enabled: withSkills });
   const o = (rows: any[], label: (r: any) => string) => rows.map((r) => ({ value: String(r.id), label: label(r) }))
     .sort((a, b) => a.label.localeCompare(b.label));
   return {
     department_id: o(asList(depts.data), (r) => r.name), designation_id: o(asList(desigs.data), (r) => r.name),
-    user_id: o(asList(people.data), (r) => r.full_name), module_id: o(asList(modules.data), (r) => r.name),
-    assessment_id: o(asList(assess.data), (r) => r.name),
+    user_id: o(asList(people.data), (r) => r.full_name), skill_id: o(asList(skills.data), (r) => r.name),
   };
 }
 
-export default function Overview() {
+export default function Dashboard() {
   const { me, can } = useAuth();
-  const qc = useQueryClient();
   const range = useDateRange("quarter");
-  const [f, setF] = useUrlFilters(["department_id", "designation_id", "user_id", "module_id", "assessment_id"] as const);
-  const filters: Filters = { ...f, start: range.start, end: range.end };
-  // One request for the whole first screen (it was four): overview, analytics, recent activity and the examination summary.
-  const home = useQuery({ queryKey: ["dashboard-home", filters], queryFn: () => get<Home>(`/dashboard/home${analyticsQuery(filters)}`),
-    placeholderData: (p) => p, refetchInterval: 60_000 });
-  const section = <T,>(data: T | null | undefined) => ({ data: data ?? undefined, isLoading: home.isLoading, isFetching: home.isFetching, error: home.error, refetch: () => home.refetch() });
-  const ov = section(home.data?.overview);
-  const d = ov.data;
-  const team = d?.scope === "team";
+  const [f, setF] = useUrlFilters(["department_id", "designation_id", "user_id", "skill_id"] as const);
+  const results = can("reports.view") || can("assessments.results");
+  const filters: Filters = { ...f, skill_id: results ? f.skill_id : undefined, start: range.start, end: range.end };
+  const url = `/dashboard/home${homeQuery(filters, ["overview", results ? "summary" : "analytics"])}`;
+  const home = useQuery({ queryKey: ["dashboard-home", url], queryFn: () => get<Home>(url), placeholderData: (p) => p, refetchInterval: 60_000 });
+  const o = home.data?.overview ?? undefined;
+  const s = home.data?.summary ?? undefined;
+  const team = o?.scope === "team";
   const setup = useSetupStatus(!team);
-  const showChecklist = !team && needsSetup(setup.data);
   const empty = !team && isEmptyOrganisation(setup.data);
 
-  const an = section(home.data?.analytics);
-  const feed = section(home.data?.activity);
-  const options = useFilterOptions(can);
+  const options = useFilterOptions(results);
   const defs: FilterDef[] = [
     { key: "department_id", label: "Departments", options: options.department_id, value: f.department_id },
     { key: "designation_id", label: "Designations", options: options.designation_id, value: f.designation_id },
     { key: "user_id", label: "Employees", options: options.user_id, value: f.user_id },
-    { key: "module_id", label: "Modules", options: options.module_id, value: f.module_id },
-    { key: "assessment_id", label: "Assessments", options: options.assessment_id, value: f.assessment_id },
+    { key: "skill_id", label: "Skills", options: options.skill_id, value: f.skill_id },
   ].filter((x) => x.options.length || x.value);
 
-  const refresh = () => {
-    qc.invalidateQueries({ queryKey: ["dashboard-home"] });
-  };
-  const a = an.data;
-  const k = a?.kpis;
-  const loading = an.isLoading;
-  const people = peopleSplit(a?.employees);
-  // The examination figures need results access; without it the dashboard keeps its four basic figures.
-  const pulse = can("reports.view") || can("assessments.results");
-  const summary = section(home.data?.summary);
-  const sum = pulse && !empty ? summary.data : undefined;
-  const live = sum?.activity.in_progress ?? 0;
-  const heroAvg = pulse ? sum?.kpis.average : k?.average_percent;
-  const waiting = d ? Object.values(d.reviews ?? {}).reduce((n, r) => n + (r?.count ?? 0), 0) : 0;
-  const weekday = new Date().toLocaleDateString(undefined, { weekday: "long" });
-
   return (
-    <div className="dash space-y-4">
-      <header className="hero flex flex-wrap items-center justify-between gap-6 px-6 py-6 sm:px-8 sm:py-7">
-        <span aria-hidden className="hero-aurora" />
-        <span aria-hidden className="hero-light" />
-        <span aria-hidden className="hero-sweep" />
-        <div className="min-w-0 max-w-xl">
-          <span className="hero-pill">
-            <i aria-hidden className={cn("live-dot", !live && "opacity-40 [animation:none]")} />
-            {live ? `${live} examination${live === 1 ? "" : "s"} in progress` : "No examination in progress"}
-          </span>
-          <p className="hero-eyebrow mt-3 text-[12px] font-semibold">{weekday} overview · {a?.scope === "team" || team ? "your team" : "organisation"}</p>
-          <h1 className="mt-0.5 leading-tight text-white">{greeting()}, {me?.user.full_name?.split(" ")[0]}</h1>
-          <div className="mt-3 flex flex-wrap gap-1.5">
-            {d ? <>
-              <MetaChip icon={<Users />}>{d.employees} {d.employees === 1 ? "person" : "people"} in {team ? "your team" : "your organisation"}</MetaChip>
-              {waiting ? <MetaChip icon={<FileSearch />}>{waiting} review{waiting === 1 ? "" : "s"} waiting</MetaChip> : null}
-              <MetaChip icon={<RefreshCw />}>Updated {fmtDateTime(d.generated_at, { dateStyle: undefined })}</MetaChip>
-            </> : <MetaChip>Loading live figures…</MetaChip>}
-          </div>
-          <div className="mt-4 flex flex-wrap gap-2">
-            {can("assessments.manage") && <Link to="/admin/assess/create" className="hero-btn hero-btn-primary"><ClipboardCheck className="h-4 w-4" /> Create examination</Link>}
-            {can("employees.manage") && <Link to="/admin/people/employees" className="hero-btn hero-btn-ghost"><Users className="h-4 w-4" /> Add employee</Link>}
-            <button type="button" onClick={refresh} aria-label="Refresh dashboard" className="hero-btn hero-btn-ghost">
-              <RefreshCw className={cn("h-3.5 w-3.5", (an.isFetching || ov.isFetching) && "animate-spin")} /> Refresh
-            </button>
-          </div>
-        </div>
-        <div className="flex flex-col items-center">
-          <div className="hero-ring">
-            <svg viewBox="0 0 168 168" aria-hidden>
-              <defs><linearGradient id="hero-ring-g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#9db4fa" /><stop offset="1" stopColor="#5eead4" /></linearGradient></defs>
-              <circle className="track" cx="84" cy="84" r="74" />
-              {heroAvg != null && <circle key={heroAvg} className="value" cx="84" cy="84" r="74"
-                style={{ ["--C" as any]: RING, strokeDasharray: `${(Math.max(0, Math.min(100, heroAvg)) / 100) * RING} ${RING}` }} />}
-            </svg>
-            <div className="figure text-[40px] leading-none text-white">
-              {heroAvg == null ? "—" : <CountUp value={heroAvg} decimals={Number.isInteger(heroAvg) ? 0 : 1} suffix="%" />}
-            </div>
-          </div>
-          <p className="mt-2 text-[13px] text-white/70">{team ? "Team average" : "Organisation average"}</p>
-        </div>
-      </header>
+    <div className="space-y-5">
+      <PageHeader title={`${greeting()}, ${me?.user.full_name?.split(" ")[0] ?? ""}`}
+        description={<>How {team ? "your team is" : "your employees are"} doing in their examinations.{o && ` Updated ${fmtDateTime(o.generated_at, { dateStyle: undefined })}.`}</>}
+        actions={<>
+          <Button variant="secondary" onClick={() => home.refetch()} aria-label="Refresh dashboard"><RefreshCw aria-hidden className={cn("h-4 w-4", home.isFetching && "animate-spin")} /> Refresh</Button>
+          {can("assessments.manage") && <Button asChild><Link to="/admin/assess/create"><ClipboardCheck aria-hidden className="h-4 w-4" /> Create Assessment</Link></Button>}
+        </>} />
 
       {can("registrations.approve") && <PendingRegistrationsCard />}
-      {showChecklist && setup.data && <SetupChecklist status={setup.data} />}
-      {!empty && (
-        <>
-          <FilterBar filters={defs} onChange={(key, v) => setF({ [key]: v })}
-            onClear={() => setF({ department_id: undefined, designation_id: undefined, user_id: undefined, module_id: undefined, assessment_id: undefined })}
-            leading={<RangeChips value={range.kind} onChange={range.setKind} start={range.start} end={range.end} onDates={range.setDates} kinds={["month", "quarter", "custom"]} />} />
+      {!team && needsSetup(setup.data) && setup.data && <SetupChecklist status={setup.data} />}
+      {!empty && <>
+        <FilterBar filters={defs} onChange={(key, v) => setF({ [key]: v })}
+          onClear={() => setF({ department_id: undefined, designation_id: undefined, user_id: undefined, skill_id: undefined })}
+          leading={<RangeChips value={range.kind} onChange={range.setKind} start={range.start} end={range.end} onDates={range.setDates} kinds={["month", "quarter", "custom"]} />} />
+        {home.error ? <ErrorBox error={home.error} onRetry={() => home.refetch()} />
+          : results ? <Figures s={s} o={o} loading={home.isLoading} filters={filters} canBuild={can("assessments.manage")} />
+            : <Basics k={home.data?.analytics?.kpis} o={o} loading={home.isLoading} />}
+      </>}
+    </div>
+  );
+}
 
-          {pulse ? <ExamPulse filters={filters} q={summary}
-            attention={d ? (
-              <div className="space-y-4">
-                {team ? <PeopleAttentionCard items={d.people_attention} total={d.people_attention_total} /> : <AttentionList items={d.attention} />}
-                <ReviewsCard reviews={d.reviews} />
-              </div>
-            ) : <SkeletonCard lines={6} />}
-            upcoming={d?.sessions ? <SessionsCard sessions={d.sessions} title="Running and upcoming examinations" /> : undefined} /> : an.error ? <ErrorBox error={an.error} onRetry={() => an.refetch()} /> : (
-            <div className="pop-in grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-              <KpiTile loading={loading} tone="indigo" icon={<Users />} label="Employees" value={k?.employees ?? 0}
-                hint={k ? `${k.active_employees} active` : undefined} href="/admin/people/employees" />
-              <KpiTile loading={loading} tone="teal" icon={<CheckCircle2 />} label="Exams completed" value={k?.completed ?? 0} />
-              <KpiTile loading={loading} tone="violet" icon={<Target />} label="Average marks" value={pct(k?.average_percent)} />
-              <KpiTile loading={loading} tone="amber" icon={<FileSearch />} label="Pending reviews" value={k?.pending_reviews ?? 0} href="/admin/results/review" />
-            </div>
-          )}
+function Figures({ s, o, loading, filters, canBuild }: { s?: Summary; o?: Overview; loading: boolean; filters: Filters; canBuild: boolean }) {
+  const k = s?.kpis;
+  const weekly = (s?.weekly ?? []).map((w) => ({ ...w, open: openOf(w) }));
+  const scored = weekly.filter((w) => w.average != null);
+  const monthly = (s?.monthly ?? []).map((m) => ({ ...m, rate: completionOf(m) }));
+  const first = monthly.findIndex((m) => m.rate != null);
+  const months = first < 0 ? [] : monthly.slice(first);
+  const flagWeeks = (s?.flag_weeks ?? []).map((w) => ({ ...w, waiting: w.raised - w.reviewed }));
+  const depts = (s?.departments ?? []).filter((d) => d.average != null).sort((a, b) => b.average! - a.average!);
+  const all = s ? Object.values(s.activity).reduce((a, b) => a + b, 0) : 0;
+  const people = (extra: Record<string, string>) => `/admin/results/employees${qs({ ...filters, ...extra })}`;
+  const vs = s ? ` compared with the ${s.period.days} days before` : undefined;
+  const oneSkill = !!filters.skill_id;
 
-          {!pulse && <Section id="action" title={team ? "Your team" : "Needs your attention"}
-            description={team ? "People and reviews waiting on you." : "Open problems and decisions waiting on you."}>
-            {ov.isLoading ? (
-              <div className="grid grid-cols-1 gap-4 xl:grid-cols-3"><SkeletonCard className="xl:col-span-2" lines={4} /><SkeletonCard lines={4} /></div>
-            ) : ov.error ? <ErrorBox error={ov.error} onRetry={() => ov.refetch()} /> : d && (
-              <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
-                <div className="xl:col-span-2">
-                  {team ? <PeopleAttentionCard items={d.people_attention} total={d.people_attention_total} /> : <AttentionList items={d.attention} />}
-                </div>
-                <ReviewsCard reviews={d.reviews} />
-              </div>
-            )}
-          </Section>}
+  return <>
+    <div className="grid grid-cols-2 gap-3 md:grid-cols-3 2xl:grid-cols-6">
+      <KpiTile loading={loading} tone="indigo" icon={<Users />} label="Total employees" value={k?.employees ?? 0} href="/admin/people/employees" />
+      <KpiTile loading={loading} tone="indigo" icon={<UserCheck />} label="Active employees" value={k?.active_employees ?? 0}
+        hint={k && k.employees > k.active_employees ? `${k.employees - k.active_employees} not active yet` : k ? "everyone is active" : undefined} />
+      <KpiTile loading={loading} tone="indigo" icon={<ClipboardList />} label="Assessments conducted" value={k?.conducted ?? 0} href="/admin/exams/assessments"
+        hint={k ? `${k.upcoming} still to come` : undefined} />
+      <KpiTile loading={loading} tone="indigo" icon={<CheckCircle2 />} label="Completion rate" value={pct(k?.completion_rate)}
+        hint={!s ? undefined : oneSkill ? "not counted per skill" : `${s.activity.completed} completed, ${s.activity.missed} missed`} />
+      <KpiTile loading={loading} tone="indigo" icon={<Target />} label="Average score" value={pct(k?.average)}
+        delta={change(k?.average, s?.previous.average)} deltaLabel={vs} hint={k ? `${k.evaluated} results` : undefined} />
+      <KpiTile loading={loading} tone={k?.attention ? "amber" : "indigo"} icon={<AlertTriangle />} label="Need attention" value={k?.attention ?? 0}
+        href={people({ status: "attention" })} hint="below 50% or 2 missed" />
+    </div>
 
-          <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">
-            <ChartCard className="xl:col-span-2" title="Performance trend" subtitle="Average marks and pass rate by month" loading={loading}
-              empty={!a?.trend.length} csv={{ name: "performance-trend", rows: (a?.trend ?? []).map((t) => ({ ...t })) }}>
-              {a && <TrendChart a={a} />}
-            </ChartCard>
-            <DonutCard title="Pass and fail" subtitle={k ? `${k.completed} evaluated result${k.completed === 1 ? "" : "s"}` : undefined} loading={loading}
-              data={a ? [{ label: "Passed", value: a.pass_fail.passed }, { label: "Not passed", value: a.pass_fail.failed }] : []}
-              centerLabel="results" csvName="pass-fail" />
-          </div>
+    <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">
+      <ChartCard className="xl:col-span-2" title="Weekly assessment activity" subtitle="Examinations assigned to employees, last 12 weeks" loading={loading} empty={!weekly.some((w) => w.assigned)}
+        csv={{ name: "weekly-activity", rows: weekly.map((w) => ({ week_start: w.start, assigned: w.assigned, completed: w.completed, not_finished: w.open, missed: w.missed })) }}>
+        <PeriodBars data={weekly} series={OUTCOME} label="Weekly assessment activity" />
+      </ChartCard>
+      <ToDo o={o} loading={loading} />
+    </div>
 
-          <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">
-            <Breakdown className="xl:col-span-2" a={a} loading={loading} people={people} />
-            <Card className="flex flex-col">
-              <CardHeader icon={<Activity />} title="Recent activity" actions={can("integrity.view") ? <Link to="/admin/security/incidents" className="text-xs font-semibold text-accent-700 hover:underline">Flagged activity</Link> : undefined} />
-              {feed.isLoading ? <div className="p-5"><SkeletonText lines={5} /></div> : feed.error ? <div className="p-4"><ErrorBox error={feed.error} /></div> : !feed.data?.items.length ? (
-                <EmptyState title="No activity" description="Nothing happened in this period for these filters." />
-              ) : (
-                <Timeline label="Recent activity" items={feed.data.items.map((it) => ({
-                  id: it.id, title: it.title, to: it.link, time: fmtDateTime(it.at),
-                  tone: it.kind === "incident_note" ? "red" as const : "indigo" as const,
-                }))} />
-              )}
-            </Card>
-          </div>
+    <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">
+      <ChartCard className="xl:col-span-2" title="Average score by week" subtitle="Evaluated examinations only, last 12 weeks" loading={loading} empty={!scored.length}
+        csv={{ name: "weekly-average", rows: weekly.map((w) => ({ week_start: w.start, average: w.average, results: w.count })) }}>
+        <TrendArea data={scored} x="label" y="average" label="Average score" unit="%" domain={[0, 100]} format={(v) => pct(v)} height={240} />
+      </ChartCard>
+      <ChartCard title="Completed and pending" subtitle={`${all} examinations in this period`} loading={loading} empty={!all}
+        csv={{ name: "examination-status", rows: Object.entries(s?.activity ?? {}).map(([status, count]) => ({ status, count })) }}>
+        {s && <StatusSplit parts={[
+          { label: "Completed", value: s.activity.completed, tone: "good" }, { label: "In progress", value: s.activity.in_progress, tone: "open" },
+          { label: "Not started", value: s.activity.scheduled + s.activity.available, tone: "open" }, { label: "Missed", value: s.activity.missed, tone: "look" }]} />}
+      </ChartCard>
+    </div>
 
-          {d && <PeopleAndSkills d={d} team={team} />}
-        </>
+    <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
+      <ChartCard title="Monthly examination completion" subtitle="Share completed of the examinations whose time is over" loading={loading} empty={!months.length || oneSkill}
+        emptyText={oneSkill ? "Completion is counted per examination, not per skill." : undefined}
+        csv={{ name: "monthly-completion", rows: monthly.map((m) => ({ month: m.label, completed: m.completed, missed: m.missed, completion_percent: m.rate })) }}>
+        <PeriodBars data={months} series={[{ key: "rate", label: "Completed", tone: "good" }]} label="Monthly examination completion" unit="%" max={100} height={220} />
+      </ChartCard>
+      <ChartCard title="Employee progress" subtitle="Each person against their own last month with a result" loading={loading} empty={!s?.progress.some((p) => p.improved + p.steady + p.fell)}
+        emptyText="Appears once employees have results in two different months." csv={{ name: "employee-progress", rows: s?.progress ?? [] }}>
+        <PeriodBars data={s?.progress ?? []} series={PROGRESS} label="Employees who improved, stayed level or fell" height={196} />
+      </ChartCard>
+      <ChartCard title="Department performance" subtitle="Average score in this period" loading={loading} empty={!depts.length} csv={{ name: "department-performance", rows: s?.departments ?? [] }}>
+        <SkillBars items={depts.slice(0, 8).map((d) => ({ id: d.department, name: d.department, percent: d.average, hint: `${d.evaluated} result${d.evaluated === 1 ? "" : "s"}${d.completion == null || oneSkill ? "" : ` · ${d.completion}% completed`}` }))} />
+      </ChartCard>
+      <ChartCard title="Skill levels in examinations" subtitle="Employees by their average score on each skill" loading={loading} empty={!s?.skills.length} csv={{ name: "skill-levels", rows: s?.skills ?? [] }}>
+        <SkillBands skills={s?.skills ?? []} />
+      </ChartCard>
+    </div>
+
+    <EmployeeTable filters={filters} />
+
+    <div className={cn("grid grid-cols-1 gap-5", s?.flag_weeks !== null && "xl:grid-cols-2")}>
+      {s?.flag_weeks !== null && (
+        <ChartCard title="Integrity flags and reviews" subtitle="Signals for a person to look at, not proof of misconduct" loading={loading} empty={!flagWeeks.some((w) => w.raised)} emptyText="No flags in the last 12 weeks."
+          actions={<Link to="/admin/security/incidents" className="text-xs font-semibold text-accent-700 hover:underline">Open incidents</Link>}
+          csv={{ name: "integrity-flags", rows: flagWeeks.map((w) => ({ week_start: w.start, raised: w.raised, reviewed: w.reviewed, waiting: w.waiting })) }}>
+          <PeriodBars data={flagWeeks} series={FLAGS} label="Integrity flags by week" height={196} />
+        </ChartCard>
       )}
+      <Upcoming o={o} loading={loading} canBuild={canBuild} />
     </div>
-  );
+  </>;
 }
 
-/** Segmented tab control shared by the Breakdown and People & skills cards. */
-function SegTabs<K extends string>({ tabs, value, onChange, label }: {
-  tabs: { key: K; label: string; count?: number }[]; value: K; onChange: (k: K) => void; label: string;
-}) {
-  return (
-    <div className="inline-flex max-w-full flex-wrap rounded-md bg-slate-100 p-0.5 text-xs font-medium" role="tablist" aria-label={label}>
-      {tabs.map((v) => (
-        <button key={v.key} type="button" role="tab" aria-selected={value === v.key} onClick={() => onChange(v.key)}
-          className={cn("inline-flex items-center gap-1.5 rounded-[5px] px-2.5 py-1 transition-all duration-200",
-            value === v.key ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-800")}>
-          {v.label}
-          {!!v.count && <span className={cn("rounded-full px-1.5 text-[10px] tabular-nums", value === v.key ? "bg-accent-50 text-accent-700" : "bg-slate-200 text-slate-600")}>{v.count}</span>}
-        </button>
-      ))}
-    </div>
-  );
-}
-
-// ---------------------------------------------------------------- Breakdown (one card, seven views)
-
-type Slice = "departments" | "skills" | "top" | "support" | "modules" | "participation" | "activity";
-
-function Breakdown({ a, loading, people, className }: { a?: Analytics; loading: boolean; people: ReturnType<typeof peopleSplit>; className?: string }) {
-  const nav = useNavigate();
-  const [view, setView] = useState<Slice>("departments");
-  const views: Record<Slice, { label: string; subtitle: string; empty: boolean; emptyText?: string; csv: { name: string; rows: Record<string, unknown>[] }; body: () => ReactNode }> = {
-    departments: {
-      label: "Departments", subtitle: "Average marks, highest first · select one to open it", empty: !a?.departments.length,
-      csv: { name: "departments", rows: (a?.departments ?? []).map((x) => ({ department: x.name, average_percent: x.average_percent, pass_rate: x.pass_rate, results: x.attempts })) },
-      body: () => <SkillBars items={(a?.departments ?? []).slice(0, 10).map((x) => ({ id: x.id ?? "none", name: x.name, percent: x.average_percent, hint: `${x.attempts} results · ${x.pass_rate}% passed` }))}
-        onClick={(x) => x.id !== "none" && nav(`/admin/departments/${x.id}`)} />,
-    },
-    skills: {
-      label: "Skills", subtitle: "Average result per skill", empty: !a?.skills.length,
-      csv: { name: "skills", rows: (a?.skills ?? []).map((x) => ({ skill: x.skill, average_percent: x.average_percent, results: x.results })) },
-      body: () => <SkillBars items={(a?.skills ?? []).slice(0, 10).map((x) => ({ id: x.skill_id, name: x.skill, percent: x.average_percent, hint: `${x.results} results` }))} />,
-    },
-    top: {
-      label: "Top performers", subtitle: "Highest average marks in this period", empty: !people.top.length,
-      csv: { name: "top-performers", rows: people.top.map((x) => ({ name: x.name, average_percent: x.average_percent, results: x.attempts })) },
-      body: () => <SkillBars items={people.top.map((x) => ({ id: x.user_id, name: x.name ?? "—", percent: x.average_percent, hint: `${x.attempts} results` }))}
-        onClick={(x) => nav(`/admin/employees/${x.id}?tab=performance`)} />,
-    },
-    support: {
-      label: "Needs support", subtitle: "Lowest average marks in this period", empty: !people.needs.length, emptyText: "Nobody else to show for these filters.",
-      csv: { name: "needs-support", rows: people.needs.map((x) => ({ name: x.name, average_percent: x.average_percent, results: x.attempts })) },
-      body: () => <SkillBars items={people.needs.map((x) => ({ id: x.user_id, name: x.name ?? "—", percent: x.average_percent, hint: `${x.attempts} results` }))}
-        onClick={(x) => nav(`/admin/employees/${x.id}?tab=performance`)} />,
-    },
-    modules: {
-      label: "Modules", subtitle: "Share of assigned people who completed each module", empty: !a?.modules.length,
-      csv: { name: "module-completion", rows: (a?.modules ?? []).map((m) => ({ module: m.name, assigned: m.assigned, completed: m.completed, rate: m.rate })) },
-      body: () => <SkillBars items={(a?.modules ?? []).slice(0, 10).map((m) => ({ id: m.module_id, name: m.name, percent: m.rate, hint: `${m.completed} of ${m.assigned} completed` }))}
-        onClick={(m) => nav(`/admin/assess/modules/${m.id}`)} />,
-    },
-    participation: {
-      label: "Participation", subtitle: "People invited to an exam and people who sat one, by month", empty: !(a?.participation ?? []).some((p) => p.invited),
-      csv: { name: "participation", rows: (a?.participation ?? []).map((p) => ({ ...p })) },
-      body: () => a && <ParticipationChart rows={a.participation} />,
-    },
-    activity: {
-      label: "Daily activity", subtitle: "Results submitted per day", empty: !a?.heatmap.length,
-      csv: { name: "exam-activity", rows: (a?.heatmap ?? []).map((h) => ({ ...h })) },
-      body: () => a && <ActivityHeatmap data={a.heatmap} noun={["result", "results"]} />,
-    },
-  };
-  const v = views[view];
-  return (
-    <ChartCard className={className} title="Breakdown" subtitle={v.subtitle} loading={loading} empty={v.empty} emptyText={v.emptyText} csv={v.csv}
-      actions={<SegTabs label="Breakdown view" value={view} onChange={setView}
-        tabs={(Object.keys(views) as Slice[]).map((key) => ({ key, label: views[key].label }))} />}>
-      <div key={view} className="animate-page-in" role="tabpanel">{v.body()}</div>
-    </ChartCard>
-  );
-}
-
-function TrendChart({ a }: { a: Analytics }) {
-  const data = a.trend.map((t) => ({ ...t, label: monthLabel(t.month) }));
-  return (
-    <div>
-      <ResponsiveContainer width="100%" height={250}>
-        <LineChart data={data} margin={{ top: 8, right: 12, left: -16, bottom: 0 }}>
-          <CartesianGrid stroke={CHART_TOKENS.grid} vertical={false} />
-          <XAxis dataKey="label" tick={tick} tickLine={false} axisLine={false} />
-          <YAxis domain={[0, 100]} tick={tick} tickLine={false} axisLine={false} unit="%" width={48} />
-          <Tooltip {...tooltipStyle} formatter={(v: any, name: any) => [v == null ? "—" : `${v}%`, name]} />
-          {a.target_percent != null && <ReferenceLine y={a.target_percent} stroke="var(--accent-amber)" strokeDasharray="6 4" ifOverflow="extendDomain" />}
-          <Line dataKey="average_percent" name="Average marks" stroke="var(--accent-indigo)" strokeWidth={2.5} dot={{ r: 3 }} connectNulls {...chartMotion()} />
-          <Line dataKey="pass_percent" name="Pass rate" stroke="var(--accent-teal)" strokeWidth={2} dot={{ r: 3 }} {...chartMotion()} />
-        </LineChart>
-      </ResponsiveContainer>
-      <ChartLegend className="mt-2 justify-center" items={[
-        { label: "Average marks", color: "var(--accent-indigo)" }, { label: "Pass rate", color: "var(--accent-teal)" },
-        ...(a.target_percent != null ? [{ label: `Target ${a.target_percent}%`, color: "var(--accent-amber)" }] : []),
-      ]} />
-    </div>
-  );
-}
-
-function ParticipationChart({ rows }: { rows: Analytics["participation"] }) {
-  const data = rows.map((r) => ({ ...r, label: monthLabel(r.month).split(" ")[0] }));
-  return (
-    <div>
-      <ResponsiveContainer width="100%" height={220}>
-        <AreaChart data={data} margin={{ top: 8, right: 8, left: -24, bottom: 0 }}>
-          <defs>
-            <linearGradient id="part-inv" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="var(--accent-violet)" stopOpacity={0.25} /><stop offset="100%" stopColor="var(--accent-violet)" stopOpacity={0} /></linearGradient>
-            <linearGradient id="part-att" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="var(--accent-indigo)" stopOpacity={0.35} /><stop offset="100%" stopColor="var(--accent-indigo)" stopOpacity={0} /></linearGradient>
-          </defs>
-          <CartesianGrid stroke={CHART_TOKENS.grid} vertical={false} />
-          <XAxis dataKey="label" tick={tick} tickLine={false} axisLine={false} />
-          <YAxis allowDecimals={false} tick={tick} tickLine={false} axisLine={false} />
-          <Tooltip {...tooltipStyle} />
-          <Area dataKey="invited" name="Invited" stroke="var(--accent-violet)" fill="url(#part-inv)" strokeWidth={2} {...chartMotion()} />
-          <Area dataKey="attempted" name="Sat the exam" stroke="var(--accent-indigo)" fill="url(#part-att)" strokeWidth={2} {...chartMotion()} />
-        </AreaChart>
-      </ResponsiveContainer>
-      <ChartLegend className="mt-1 justify-center" items={[{ label: "Invited", color: "var(--accent-violet)" }, { label: "Sat the exam", color: "var(--accent-indigo)" }]} />
-    </div>
-  );
-}
-
-// ---------------------------------------------------------------- People & skills (one card, four views)
-
-type View = "people" | "improving" | "skills" | "departments";
-
-function PeopleAndSkills({ d, team }: { d: OverviewData; team: boolean }) {
-  const views: { key: View; label: string; count?: number; show: boolean }[] = [
-    { key: "people", label: "Need attention", count: d.people_attention_total, show: !team },
-    { key: "improving", label: "Improving", count: d.improving?.length, show: true },
-    { key: "skills", label: "Skill gaps", count: d.skill_gaps?.length, show: true },
-    { key: "departments", label: "Department gaps", count: d.departments_with_gaps?.length, show: !team },
+/** Everything waiting for a decision, in one list. Independent of the filters. */
+function ToDo({ o, loading }: { o?: Overview; loading: boolean }) {
+  if (loading) return <SkeletonCard lines={6} />;
+  const items = [
+    ...(o?.attention ?? []).map((a) => ({ key: a.key, title: a.title, count: a.count, link: a.link, urgent: a.severity === "high" })),
+    ...Object.entries(o?.reviews ?? {}).filter(([, r]) => r.count > 0).map(([key, r]) => ({ key, title: REVIEW_LABELS[key] ?? key, count: r.count, link: r.link, urgent: false })),
   ];
-  const shown = views.filter((v) => v.show);
-  const [view, setView] = useState<View>(shown[0].key);
-  let body: ReactNode = null;
-  if (view === "people") body = <PeopleAttentionCard items={d.people_attention} total={d.people_attention_total} />;
-  if (view === "improving") body = <ImprovingCard items={d.improving} />;
-  if (view === "skills") body = <SkillGapsCard items={d.skill_gaps} title={team ? "Important skill gaps in your team" : undefined} />;
-  if (view === "departments") body = <DepartmentGapsCard items={d.departments_with_gaps} />;
   return (
-    <Section id="people-skills" title="People & skills" description="Who needs support, who is improving, and where skills fall short."
-      actions={<SegTabs label="People and skills view" value={view} onChange={setView} tabs={shown} />}>
-      <div key={view} className="animate-page-in" role="tabpanel">{body}</div>
-    </Section>
+    <Card className="flex flex-col">
+      <CardHeader title="Waiting for you" description="Open problems and decisions, most urgent first." />
+      {!items.length ? <EmptyState icon={<CheckCircle2 />} title="Nothing is waiting" description="New reviews and problems appear here." /> : (
+        <ul className="divide-y divide-slate-100">
+          {items.slice(0, 7).map((i) => (
+            <li key={i.key}><Link to={i.link} className="flex items-center gap-3 px-5 py-3 text-sm transition-colors hover:bg-slate-50">
+              <AlertTriangle aria-hidden className={cn("h-4 w-4 shrink-0", i.urgent ? "text-red-600" : "text-amber-600")} />
+              <span className="min-w-0 flex-1 text-slate-800">{i.title}{i.urgent && <span className="ml-1.5 text-xs font-semibold text-red-700">Urgent</span>}</span>
+              <b className="tabular-nums text-slate-900">{i.count}</b>
+            </Link></li>
+          ))}
+        </ul>
+      )}
+    </Card>
   );
+}
+
+function Upcoming({ o, loading, canBuild }: { o?: Overview; loading: boolean; canBuild: boolean }) {
+  if (loading) return <SkeletonCard lines={5} />;
+  if (!o?.sessions) return null;
+  const rows = [...o.sessions.running.map((x) => ({ ...x, now: true })), ...o.sessions.upcoming.map((x) => ({ ...x, now: false }))].slice(0, 5);
+  return (
+    <Card>
+      <CardHeader title="Running and upcoming examinations" description="Open now, then the next 14 days."
+        actions={<Link to="/admin/exams/calendar" className="text-xs font-semibold text-accent-700 hover:underline">Examination Calendar</Link>} />
+      {!rows.length ? <EmptyState icon={<CalendarClock />} title="No examinations in the next 14 days" description={canBuild ? "Create an assessment to schedule one." : undefined} /> : (
+        <ul className="divide-y divide-slate-100">
+          {rows.map((x) => (
+            <li key={x.instance_id}><Link to={x.link} className="flex items-center gap-3 px-5 py-3 text-sm transition-colors hover:bg-slate-50">
+              <span className="min-w-0 flex-1"><span className="block truncate font-medium text-slate-900">{x.assessment}</span>
+                <span className="block text-xs text-slate-500">{x.now ? `Open now, closes ${fmtDateTime(x.closes_at)}` : `Opens ${fmtDateTime(x.opens_at)}`}</span></span>
+              <span className="shrink-0 text-right text-xs text-slate-500"><b className="block text-sm tabular-nums text-slate-900">{x.completed} of {x.assigned}</b>completed</span>
+            </Link></li>
+          ))}
+        </ul>
+      )}
+    </Card>
+  );
+}
+
+/** For people who may see employees but not their results. */
+function Basics({ k, o, loading }: { k?: BasicKpis; o?: Overview; loading: boolean }) {
+  return <>
+    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <KpiTile loading={loading} tone="indigo" icon={<Users />} label="Employees" value={k?.employees ?? 0} hint={k ? `${k.active_employees} active` : undefined} href="/admin/people/employees" />
+      <KpiTile loading={loading} tone="indigo" icon={<CheckCircle2 />} label="Examinations completed" value={k?.completed ?? 0} />
+      <KpiTile loading={loading} tone="indigo" icon={<Target />} label="Average score" value={pct(k?.average_percent)} />
+      <KpiTile loading={loading} tone="indigo" icon={<FileSearch />} label="Waiting for review" value={k?.pending_reviews ?? 0} href="/admin/results/review" />
+    </div>
+    <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">
+      <div className="xl:col-span-2">{o ? <PeopleAttentionCard items={o.people_attention} total={o.people_attention_total} /> : <SkeletonCard lines={6} />}</div>
+      <ToDo o={o} loading={loading} />
+    </div>
+    {o && <div className="grid grid-cols-1 gap-5 xl:grid-cols-2"><SkillGapsCard items={o.skill_gaps} /><DepartmentGapsCard items={o.departments_with_gaps} /></div>}
+  </>;
 }
