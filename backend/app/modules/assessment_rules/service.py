@@ -223,7 +223,7 @@ def _verify(db: Session, rule: AssessmentRule, run: AssessmentRun, cu: CurrentUs
 
 def _tell(db: Session, run: AssessmentRun, title: str, body: str, key: str) -> None:
     for uid in manager_ids(db):
-        notify(db, uid, "assessment", title, body, link="/admin/automation/prepared", dedupe_key=f"rule-run:{run.id}:{key}:{uid}")
+        notify(db, uid, "assessment", title, body, link="/admin/exams/automation?view=prepared", dedupe_key=f"rule-run:{run.id}:{key}:{uid}")
 
 
 def _prepare(db: Session, rule: AssessmentRule, key: str, opens: datetime, people: list[int]) -> AssessmentRun:
@@ -277,7 +277,7 @@ def prepare_due(db: Session) -> int:
             db.rollback()
             rule = db.get(AssessmentRule, rid)
             for uid in manager_ids(db):
-                notify(db, uid, "assessment", f"The rule “{rule.name}” could not run", str(e.detail), link="/admin/automation/rules",
+                notify(db, uid, "assessment", f"The rule “{rule.name}” could not run", str(e.detail), link="/admin/exams/automation?view=rules",
                        dedupe_key=f"rule-stuck:{rid}:{now.date()}:{uid}")
             db.commit()
     for run_id in list(db.scalars(select(AssessmentRun.id).where(AssessmentRun.status.in_(WAITING + ("approved",))).order_by(AssessmentRun.id))):

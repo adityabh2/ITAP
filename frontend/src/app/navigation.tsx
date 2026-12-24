@@ -6,13 +6,15 @@
 import {
   Activity, Award, BarChart3, Boxes, Bell, BookOpenCheck, Briefcase, Building2, CalendarDays, ClipboardCheck, ClipboardList, FileSearch,
   GraduationCap, Home, IdCard, Image, KanbanSquare, Layers, LayoutDashboard, LifeBuoy, ListChecks, Mail, Network, Radio, ScrollText, Settings, ShieldAlert, ShieldCheck,
-  Shuffle, SlidersHorizontal, Sparkles, Target, TrendingUp, User, Users, type LucideIcon,
+  Shuffle, SlidersHorizontal, Sparkles, Target, TrendingUp, Repeat, User, UserPlus, Users, type LucideIcon,
 } from "lucide-react";
 import { lazy, type ComponentType, type LazyExoticComponent } from "react";
 
 const p = (f: () => Promise<{ default: ComponentType<any> }>) => lazy(f);
 
 export const Pages = {
+  AssessmentAutomation: p(() => import("@/features/assessment-automation/AssessmentAutomation")),
+  Onboarding: p(() => import("@/features/onboarding/PeopleOnboarding")),
   Overview: p(() => import("@/features/dashboard/AdminDashboard")),
   Organization: p(() => import("@/features/organization/Organization")),
   Setup: p(() => import("@/features/setup/QuickSetup")),
@@ -113,6 +115,10 @@ export const MANAGE: NavEntry[] = [
     page: Pages.ReviewerDashboard, description: "Everything waiting for your review or approval.", keywords: "reviewer dashboard approvals disputes incidents",
   },
   {
+    to: "/admin/onboarding", label: "People & Onboarding", icon: UserPlus, perms: ["onboarding.manage", "onboarding.approve"], page: Pages.Onboarding,
+    description: "Resumes, approvals, accounts and invitations of new employees.", keywords: "onboarding resume upload approve new employee invitation import",
+  },
+  {
     to: "/admin/people", label: "Employees", icon: Users, description: "Add, invite and manage employees and the organisation.",
     tabs: [
       { key: "setup", label: "Setup guide", icon: ListChecks, perms: ["org.manage", "settings.manage"], page: Pages.Setup, legacy: "/admin/setup", keywords: "wizard onboarding getting started setup" },
@@ -146,6 +152,7 @@ export const MANAGE: NavEntry[] = [
       { key: "assessments", label: "Examinations", icon: ClipboardList, perms: ["assessments.manage", "assessments.results+employees.view"], page: Pages.Assessments, legacy: "/admin/assessments", keywords: "assessment exam studio templates create schedule hybrid builder" },
       { key: "calendar", label: "Calendar", icon: CalendarDays, perms: ["assessments.manage"], page: Pages.Calendar, legacy: "/admin/calendar", keywords: "schedule publish" },
       { key: "allocation", label: "Question papers", icon: Shuffle, perms: ["assessments.manage"], page: Pages.Allocation, keywords: "unique papers zero overlap" },
+      { key: "automation", label: "Automation", icon: Repeat, perms: ["assessments.manage"], page: Pages.AssessmentAutomation, keywords: "rules weekly monthly recurring new employee prepare approve" },
     ],
   },
   {
@@ -212,7 +219,7 @@ export const MANAGE: NavEntry[] = [
     tabs: [
       { key: "defaults", label: "Assessment defaults", icon: SlidersHorizontal, perms: ["settings.manage", "performance.cycles"], page: Pages.AssessmentDefaults, keywords: "rating framework weights thresholds reminders evidence retention unique papers" },
       { key: "settings", label: "Access and permissions", icon: Settings, perms: ["roles.manage"], page: Pages.Settings, legacy: "/admin/settings", keywords: "roles permissions weights" },
-      { key: "automation", label: "Background jobs", icon: Activity, perms: ["settings.manage", "email.manage", "audit.view"], page: Pages.AutomationCenter, legacy: "/admin/automation", keywords: "jobs worker retry schedule" },
+      { key: "automation", label: "Automation Control Centre", icon: Activity, perms: ["settings.manage", "email.manage", "audit.view"], page: Pages.AutomationCenter, legacy: "/admin/automation", keywords: "jobs worker retry schedule" },
       { key: "audit", label: "Audit log", icon: ScrollText, perms: ["audit.view"], page: Pages.AuditLogs, keywords: "history" },
     ],
   },
@@ -299,7 +306,7 @@ export function entryVisible(entry: NavEntry, can: (...p: string[]) => boolean) 
 // ---------------------------------------------------------------- which layout and start page a person gets
 
 export const ADMIN_PERMS = ["employees.manage", "employees.view", "org.manage", "settings.manage", "assessments.manage", "questions.manage", "reports.view",
-  "recruitment.manage", "recruitment.review"];
+  "recruitment.manage", "recruitment.review", "onboarding.manage", "onboarding.approve"];
 export const REVIEW_PATHS = ["/admin/reviewer", "/admin/results", "/admin/security"];
 export type LayoutKind = "admin" | "reviewer" | "employee";
 type Can = (...p: string[]) => boolean;

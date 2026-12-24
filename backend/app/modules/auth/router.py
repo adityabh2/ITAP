@@ -16,6 +16,7 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 
 @router.post("/login", response_model=LoginOut)
 def login(body: LoginIn, request: Request, db: Session = Depends(get_db)):
+    body.email = service.sign_in_email(db, body.email)  # one failure count per account, however the person signs in
     check_auth_rate(request, "login", body.email)
     return service.login(db, body, client_ip(request), request)
 

@@ -6,9 +6,9 @@
  * as tabs on that page instead of taking a line of their own in the menu.
  */
 import {
-  Award, BarChart3, BookOpenCheck, Boxes, Briefcase, Building2, CalendarDays, ClipboardCheck, ClipboardList, FileSearch, GraduationCap, Home, IdCard,
+  Activity, Award, BarChart3, BookOpenCheck, Boxes, Briefcase, Building2, CalendarDays, ClipboardCheck, ClipboardList, FileSearch, GraduationCap, Home, IdCard,
   Image, KanbanSquare, KeyRound, Layers, LayoutDashboard, Mail, Bell, Radio, Settings, ShieldAlert, ShieldCheck, Shuffle, SlidersHorizontal, Sparkles,
-  Target, TrendingUp, User, Users, type LucideIcon,
+  Target, TrendingUp, Repeat, User, UserPlus, Users, type LucideIcon,
 } from "lucide-react";
 import { MANAGE, MY, allowed, type NavEntry } from "./navigation";
 
@@ -38,6 +38,7 @@ export const ADMIN_MENU: MenuGroup[] = [
   },
   {
     key: "people", label: "People", icon: Users, items: [
+      { label: "People & Onboarding", path: "/admin/onboarding", icon: UserPlus, description: "Upload resumes, review, approve; TALVO creates the account and sends the sign-in details." },
       { label: "Employees", path: "/admin/people/employees", icon: Users, owns: ["/admin/employees"], description: "Add, import and manage the people in your organisation." },
       { label: "Departments", path: "/admin/departments", icon: Layers, description: "The teams in your organisation and who leads them." },
       { label: "Designations", path: "/admin/designations", icon: IdCard, description: "Job titles, and the departments that use them." },
@@ -59,6 +60,7 @@ export const ADMIN_MENU: MenuGroup[] = [
         description: "Create, schedule and follow examinations for employees.", action: { label: "Create Assessment", to: "/admin/assess/create", perms: ["assessments.manage"] },
       },
       { label: "Examination Calendar", path: "/admin/exams/calendar", icon: CalendarDays, description: "Every scheduled examination, by month or as a list." },
+      { label: "Assessment Automation", path: "/admin/exams/automation", icon: Repeat, description: "Weekly, monthly and joining examinations, prepared by rules and published as you decide." },
       { label: "Question Bank", path: "/admin/bank/questions", tab: "Questions", icon: BookOpenCheck, with: ["/admin/bank/generator"], description: "Write, import, review and approve questions." },
       { label: "Question Papers", path: "/admin/exams/allocation", icon: Shuffle, description: "Check that there are enough questions, and see who gets which paper." },
     ],
@@ -99,7 +101,8 @@ export const ADMIN_MENU: MenuGroup[] = [
   },
   {
     key: "settings", label: "Settings", icon: Settings, items: [
-      { label: "Organisation Settings", path: "/admin/people/organization", tab: "Organisation", icon: Building2, with: ["/admin/system/automation", "/admin/system/audit"], description: "Name, time zone, registration and background jobs." },
+      { label: "Organisation Settings", path: "/admin/people/organization", tab: "Organisation", icon: Building2, with: ["/admin/system/audit"], description: "Name, time zone and registration." },
+      { label: "Automation Control Centre", path: "/admin/system/automation", icon: Activity, description: "What TALVO does by itself, whether it worked, and what to retry." },
       { label: "Notifications", path: "/admin/notifications/email", icon: Mail, description: "The mail server, message templates and delivery." },
       { label: "Assessment Defaults", path: "/admin/system/defaults", icon: SlidersHorizontal, description: "What new examinations and monthly reviews start with." },
       { label: "Access and Permissions", path: "/admin/system/settings", icon: KeyRound, description: "What each role may see and do." },

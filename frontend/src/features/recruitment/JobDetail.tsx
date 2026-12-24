@@ -10,6 +10,7 @@ import { fmtDateTime } from "@/utils";
 import { AddCandidatesDialog } from "./AddCandidatesDialog";
 import { AssessmentDialog } from "./AssessmentDialog";
 import { JobDialog } from "./JobDialog";
+import { JobResumes } from "./JobResumes";
 import { ResultsTable } from "./ResultsDialog";
 import { PIPELINE, PROGRESS_LABELS, pipelineCounts, type Job, type RecruitmentExam } from "./model";
 
@@ -78,6 +79,7 @@ export default function JobDetail() {
           )}
         </Card>
       </div>
+      <JobResumes jobId={j.id} manage={manage} active={j.status !== "closed"} />
       <Card>
         <CardHeader title="Compare candidates" description="Best result first. Scores inform a decision; they do not make it."
           actions={<Link to={`/admin/recruitment/candidates?job_id=${j.id}`} className="text-xs font-semibold text-accent-700 hover:underline">Open in Candidates</Link>} />

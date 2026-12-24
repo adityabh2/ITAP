@@ -9,13 +9,13 @@ describe("menus", () => {
   it("gives the administrator the sections of the brief, in order", () => {
     expect(adminMenu(all).map((g) => [g.label, g.items.map((i) => i.label)])).toEqual([
       ["Overview", ["Dashboard"]],
-      ["People", ["Employees", "Departments", "Designations", "Organisation"]],
+      ["People", ["People & Onboarding", "Employees", "Departments", "Designations", "Organisation"]],
       ["Skills & Learning", ["Skill Catalogue", "Department Skills", "Designation Skills", "Learning Modules"]],
-      ["Assessments", ["Internal Campaigns", "Examination Calendar", "Question Bank", "Question Papers"]],
+      ["Assessments", ["Internal Campaigns", "Examination Calendar", "Assessment Automation", "Question Bank", "Question Papers"]],
       ["Performance", ["Employee Performance", "Results", "Monthly Reviews", "Development Progress", "Goals"]],
       ["Recruitment", ["Recruitment Dashboard", "Jobs", "Candidates", "Assessments", "Results", "Pipeline", "Reports"]],
       ["Integrity & Proctoring", ["Overview", "Live Sessions", "Incidents", "Reviews", "Evidence", "Policies", "Audit Reports"]],
-      ["Settings", ["Organisation Settings", "Notifications", "Assessment Defaults", "Access and Permissions"]],
+      ["Settings", ["Organisation Settings", "Automation Control Centre", "Notifications", "Assessment Defaults", "Access and Permissions"]],
     ]);
   });
   it("gives employees six entries and recruiters five", () => {
@@ -35,7 +35,8 @@ describe("menus", () => {
     expect(g.map((x) => x.label)).toEqual(["Overview", "Performance", "Integrity & Proctoring"]);
     expect(g[0].items.map((i) => i.label)).toEqual(["Review Desk"]);
     const auditor = adminMenu(can("audit.view")).find((x) => x.key === "settings")!;
-    expect(itemHref(auditor.items[0], can("audit.view"))).toBe("/admin/system/automation");
+    expect(itemHref(auditor.items[0], can("audit.view"))).toBe("/admin/system/audit");
+    expect(auditor.items.map((i) => i.label)).toContain("Automation Control Centre");
   });
   it("every landing page is in that person's menu", () => {
     for (const held of [["employees.manage", "reports.view"], ["exams.review"], ["recruitment.manage", "recruitment.review"], ["assessments.manage"], []]) {

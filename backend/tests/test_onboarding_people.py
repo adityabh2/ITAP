@@ -332,3 +332,9 @@ def test_the_summary_counts_what_the_lists_show(f, db, hr):
 def test_ordinary_words_are_not_taken_for_skills():
     found = {s["name"] for s in find_skills("I sip tea and go hiking. I like to rest and react quickly to basics.", {"SIP": 1, "Go": 2, "REST APIs": 3})}
     assert found <= {"React"} and "SIP" not in found
+
+
+def test_a_resume_with_any_file_name_can_be_downloaded(f, db, hr):
+    rid = _send(f, hr["user"], ("\u0906\u0936\u093e \u201ccv\u201d.txt", RESUME.encode()))["files"][0]["record_id"]
+    r = f.api("GET", f"/onboarding/records/{rid}/resume", hr["user"], 200)
+    assert r.content == RESUME.encode() and "filename*=UTF-8''" in r.headers["content-disposition"]

@@ -1,10 +1,10 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from ...schemas.common import ApiModel, Email
 
 
 class LoginIn(BaseModel):
-    email: Email
+    email: str = Field(min_length=1, max_length=254)  # the work e-mail, or the employee code
     password: str
 
 

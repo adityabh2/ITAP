@@ -58,6 +58,15 @@ def me_payload(db: Session, user: User) -> dict:
     }
 
 
+def sign_in_email(db: Session, name: str) -> str:
+    """The e-mail behind what was typed: an e-mail as it is, or the employee code of exactly one account."""
+    name = name.strip().lower()
+    if name and "@" not in name:
+        found = list(db.scalars(select(User.email).join(EmployeeProfile, EmployeeProfile.user_id == User.id).where(func.lower(EmployeeProfile.employee_code) == name).limit(2)))
+        return found[0].lower() if len(found) == 1 else name
+    return name
+
+
 def login(db: Session, body: LoginIn, ip: str | None, request: Request | None = None) -> dict:
     """Constant-time with respect to unknown e-mails (a dummy bcrypt check runs). Failures are counted for the
     shared throttle (core.rate_limit) and audited as ``auth.login_failed`` (never with the attempted password)."""
@@ -71,7 +80,7 @@ def login(db: Session, body: LoginIn, ip: str | None, request: Request | None = 
         audit(db, user.id if user else None, "auth.login_failed", "user", user.id if user else None,
               new={"email": email, "reason": "bad_credentials" if user else "unknown_account"}, ip=ip)
         db.commit()
-        raise HTTPException(401, "Incorrect e-mail or password")
+        raise HTTPException(401, "These sign-in details are not correct")
     if user.status != "active":
         audit(db, user.id, "auth.login_failed", "user", user.id, new={"email": email, "reason": f"status:{user.status}"},
               ip=ip)

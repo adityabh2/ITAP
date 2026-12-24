@@ -507,7 +507,7 @@ def _tell_approvers(db: Session, cu: CurrentUser, n: int) -> None:
     stamp = int(clock.now().timestamp())
     for uid in people - {cu.id}:
         notify(db, uid, "account", f"{n} new {'employee needs' if n == 1 else 'employees need'} approval", f"Sent by {cu.user.full_name}.",
-               link="/admin/onboarding/approvals", dedupe_key=f"onboarding:submit:{cu.id}:{stamp}:{uid}")
+               link="/admin/onboarding?group=approval", dedupe_key=f"onboarding:submit:{cu.id}:{stamp}:{uid}")
 
 
 def approve(db: Session, cu: CurrentUser, ids: list[int]) -> dict:
@@ -544,7 +544,7 @@ def send_back(db: Session, cu: CurrentUser, rid: int, reason: str, reject: bool 
     audit(db, cu.id, "onboarding.reject" if reject else "onboarding.send_back", "onboarding_record", r.id, new={"reason": r.note})
     if r.submitted_by and r.submitted_by != cu.id:
         notify(db, r.submitted_by, "account", f"{r.full_name or 'A new employee'} was {'not approved' if reject else 'sent back for changes'}", r.note,
-               link="/admin/onboarding/review", dedupe_key=f"onboarding:back:{r.id}:{int(clock.now().timestamp())}")
+               link="/admin/onboarding?group=review", dedupe_key=f"onboarding:back:{r.id}:{int(clock.now().timestamp())}")
     db.commit()
     return one(db, cu, rid)
 
@@ -576,7 +576,7 @@ def make_account(db: Session, rid: int) -> bool:
     r = db.get(R, rid)
     r.error = message
     if r.approved_by:
-        notify(db, r.approved_by, "account", f"No account yet for {r.full_name}", message, link="/admin/onboarding/failed",
+        notify(db, r.approved_by, "account", f"No account yet for {r.full_name}", message, link="/admin/onboarding?group=failed",
                dedupe_key=f"onboarding:failed:{rid}:{int(clock.now().timestamp())}")
     db.commit()
     return False

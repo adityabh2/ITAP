@@ -184,3 +184,23 @@ def test_rotate_encryption_key(db, monkeypatch, tmp_path):
     assert storage.get(key) == b"material bytes"
     db.expire_all()
     assert crypto.decrypt_str(db.scalar(select(EmailProviderSettings)).password_encrypted) == "smtp-pass"
+
+
+def test_sign_in_with_the_employee_code_counts_against_the_same_account(f, client, db):
+    from sqlalchemy import select
+
+    from app.models import EmployeeProfile
+    u = f.user("code@test.local")
+    db.scalar(select(EmployeeProfile).where(EmployeeProfile.user_id == u.id)).employee_code = "TV-7"
+    db.commit()
+
+    def attempt(name, password=PASSWORD):
+        return client.post("/api/auth/login", json={"email": name, "password": password})
+    r = attempt(" tv-7 ")
+    assert r.status_code == 200 and r.json()["me"]["user"]["email"] == "code@test.local"
+    wrong, unknown = attempt("tv-7", "nope"), attempt("nobody", "nope")
+    assert wrong.status_code == unknown.status_code == 401 and wrong.json()["detail"] == unknown.json()["detail"]
+    for i in range(rate_limit.ACCOUNT_FAIL_LIMIT):
+        rate_limit.record_login_failure(db, _req(f"192.168.9.{i}"), "code@test.local")
+    db.commit()
+    assert attempt("TV-7").status_code == 429      # the code is no way around the account's cool-down

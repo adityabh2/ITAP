@@ -27,6 +27,7 @@ const ExamRunner = p(() => import("@/features/examinations/ExamRunner"));
 const ResultDetail = p(() => import("@/features/examinations/ResultDetail"));
 const DepartmentDetail = p(() => import("@/features/departments/DepartmentDetail"));
 const EmployeeDetail = p(() => import("@/features/employees/EmployeeDetail"));
+const OnboardingRecord = p(() => import("@/features/onboarding/OnboardingRecord"));
 const EmployeeRecord = p(() => import("@/features/performance-centre/EmployeeRecord"));
 const AssessmentDetail = p(() => import("@/features/assessments/AssessmentDetail"));
 const InstanceDetail = p(() => import("@/features/assessments/InstanceDetail"));
@@ -75,6 +76,7 @@ function Guard({ entry, children }: { entry: NavEntry; children: ReactNode }) {
   return <>{children}</>;
 }
 
+const ONBOARDING = MANAGE.find((e) => e.to === "/admin/onboarding")!;
 const GuardRecruitment = ({ children }: { children: ReactNode }) => <Guard entry={RECRUITMENT}>{children}</Guard>;
 
 /** Old single-page URL → its hub tab, keeping any query string. */
@@ -137,6 +139,7 @@ export default function AppRoutes() {
         <Route path="my/performance/:id" element={<ReviewDetail />} />
         <Route path="admin/departments/:id" element={<DepartmentDetail />} />
         <Route path="admin/recruitment/jobs/:id" element={<GuardRecruitment><JobDetail /></GuardRecruitment>} />
+        <Route path="admin/onboarding/:id" element={<Guard entry={ONBOARDING}><OnboardingRecord /></Guard>} />
         <Route path="admin/employees/:id" element={<EmployeeDetail />} />
         <Route path="admin/work/:id" element={<WorkDetail />} />
         <Route path="admin/assessments/:id" element={<AssessmentDetail />} />

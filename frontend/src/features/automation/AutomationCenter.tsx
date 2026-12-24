@@ -13,6 +13,7 @@ import {
   TBody, Td, Th, THead, Table,
 } from "@/components/ui";
 import { get, post, qs } from "@/services/api-client";
+import { FlowSettings } from "./FlowSettings";
 import { useAuth } from "@/contexts/AuthContext";
 import { useAction } from "@/hooks/useApi";
 import { fmtDateTime } from "@/utils";
@@ -20,14 +21,24 @@ import { useListParams } from "@/hooks/useListParams";
 import { clearFilters, hasFilters, type Page } from "@/features/organization/listing";
 
 type Job = {
-  name: string; label: string; description: string; group: string; enabled: boolean; interval_seconds: number;
+  name: string; label: string; description: string; trigger: string; group: string; enabled: boolean; interval_seconds: number;
   last_run_at: string | null; last_status: string | null; last_processed: number | null; last_error: string | null;
   last_success_at: string | null; next_expected_run: string | null; overdue: boolean; runs_24h: number; failures_24h: number;
   processed_24h: number; recent_failures: any[]; pending_request: { requested_at: string; requested_by_name?: string } | null;
   retry: { supported: boolean; label: string | null; pending: number | null };
 };
 
-const every = (s: number) => (s < 60 ? `every ${s} s` : `every ${Math.round(s / 60)} min`);
+/** Jobs in the order the work happens; anything new lands under "Other". */
+const FLOW: [string, string[]][] = [
+  ["New employees and messages", ["read_resumes", "create_accounts", "send_emails"]],
+  ["Examinations", ["prepare_assessments", "run_schedules", "build_campaigns", "publish_instances", "exam_notices", "close_instances", "expire_attempts", "sweep_device_grace"]],
+  ["Results and performance", ["evaluate_submitted", "refresh_reviews", "learning_snapshots", "task_and_review_reminders"]],
+  ["Questions and learning", ["generate_module_questions", "process_materials", "module_exam_supply"]],
+];
+function byFlow(jobs: Job[]): [string, Job[]][] {
+  const known = FLOW.flatMap(([, n]) => n);
+  return [...FLOW.map(([t, names]) => [t, names.flatMap((n) => jobs.filter((j) => j.name === n))] as [string, Job[]]), ["Other", jobs.filter((j) => !known.includes(j.name))] as [string, Job[]]].filter(([, l]) => l.length);
+}
 const firstLine = (e?: string | null) => (e ?? "").split("\n")[0];
 
 function Attention() {
@@ -170,7 +181,7 @@ export default function AutomationCenter() {
 
   return (
     <div className="space-y-4">
-      <PageHeader title="Automation Center" description="Every scheduled background job, its last and next run, failures and manual controls. Manual runs are queued and executed by the worker on its next cycle." />
+      <PageHeader title="Automation Control Centre" description="What TALVO does by itself, whether it worked, and what to retry." />
       <StatGrid>
         <StatCard icon={<Cpu />} label="Worker" value={d.worker.healthy ? "Running" : "Not running"} tone={d.worker.healthy ? "good" : "bad"}
           hint={d.worker.last_seen ? `Last seen ${fmtDateTime(d.worker.last_seen, { timeStyle: "medium" })}` : "No heartbeat recorded"} />
@@ -185,12 +196,16 @@ export default function AutomationCenter() {
         </div>
       )}
 
+      {canRun && <FlowSettings />}
+
       <Card>
-        <CardHeader title="Jobs" description="Fast jobs run every worker cycle; slow jobs about once a minute." />
+        <CardHeader title="Tasks" description="What starts each task, when it last ran and what failed." />
         <Table>
-          <THead><Th>Job</Th><Th>Schedule</Th><Th>Last run</Th><Th>Next run</Th><Th>24 h</Th><Th /></THead>
+          <THead><Th>Task</Th><Th>Starts when</Th><Th>Last run</Th><Th>Next run</Th><Th>24 h</Th><Th /></THead>
           <TBody>
-            {jobs.map((j) => (
+            {byFlow(jobs).map(([title, list]) => <Fragment key={title}>
+              <tr><td colSpan={6} className="bg-slate-50 px-5 py-2 text-xs font-semibold text-slate-600">{title}</td></tr>
+              {list.map((j) => (
               <tr key={j.name} className="align-top">
                 <Td className="max-w-xs">
                   <div className="flex items-center gap-2 font-medium text-slate-900">
@@ -200,9 +215,9 @@ export default function AutomationCenter() {
                   <div className="pl-4 text-xs text-slate-500">{j.description}</div>
                   {j.last_status === "failed" && j.last_error && <div className="mt-1 text-xs text-red-700">{firstLine(j.last_error)}</div>}
                 </Td>
-                <Td className="whitespace-nowrap text-xs">
+                <Td className="max-w-[14rem] text-xs">
                   {j.enabled ? <Badge tone="green">On</Badge> : <Badge tone="amber">Paused</Badge>}
-                  <div className="mt-1 text-slate-500">{every(j.interval_seconds)}</div>
+                  <div className="mt-1 text-slate-500">{j.trigger}</div>
                 </Td>
                 <Td className="whitespace-nowrap text-xs">
                   {j.last_run_at ? <>
@@ -233,7 +248,7 @@ export default function AutomationCenter() {
                   </>}
                 </Td>
               </tr>
-            ))}
+            ))}</Fragment>)}
           </TBody>
         </Table>
       </Card>

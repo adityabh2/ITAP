@@ -15,12 +15,14 @@ import { PendingRegistrationsCard } from "@/features/employees/PendingRegistrati
 import { pct } from "@/features/performance-centre/centre";
 import { useSetupStatus } from "@/features/setup/api";
 import { isEmptyOrganisation, needsSetup } from "@/features/setup/model";
+import type { Overview as Automation } from "@/features/assessment-automation/model";
 import { useAuth } from "@/contexts/AuthContext";
 import { get, qs } from "@/services/api-client";
 import { cn, fmtDateTime } from "@/utils";
 import { PeriodBars, SkillBands, StatusSplit, type Series } from "./charts";
 import { EmployeeTable } from "./EmployeeTable";
 import { DepartmentGapsCard, PeopleAttentionCard, REVIEW_LABELS, SkillGapsCard, type Overview } from "./parts";
+import { OnboardingPanel, useOnboarding } from "./OnboardingPanel";
 import { SetupChecklist } from "./SetupChecklist";
 import { change, completionOf, homeQuery, openOf, type BasicKpis, type Filters, type Summary } from "./summary";
 
@@ -63,6 +65,7 @@ export default function Dashboard() {
   const o = home.data?.overview ?? undefined;
   const s = home.data?.summary ?? undefined;
   const team = o?.scope === "team";
+  const onboards = !team && (can("onboarding.manage") || can("onboarding.approve"));
   const setup = useSetupStatus(!team);
   const empty = !team && isEmptyOrganisation(setup.data);
 
@@ -85,6 +88,7 @@ export default function Dashboard() {
 
       {can("registrations.approve") && <PendingRegistrationsCard />}
       {!team && needsSetup(setup.data) && setup.data && <SetupChecklist status={setup.data} />}
+      {onboards && <OnboardingPanel />}
       {!empty && <>
         <FilterBar filters={defs} onChange={(key, v) => setF({ [key]: v })}
           onClear={() => setF({ department_id: undefined, designation_id: undefined, user_id: undefined, skill_id: undefined })}
@@ -114,13 +118,13 @@ function Figures({ s, o, loading, filters, canBuild }: { s?: Summary; o?: Overvi
   return <>
     <div className="grid grid-cols-2 gap-3 md:grid-cols-3 2xl:grid-cols-6">
       <KpiTile loading={loading} tone="indigo" icon={<Users />} label="Total employees" value={k?.employees ?? 0} href="/admin/people/employees" />
-      <KpiTile loading={loading} tone="indigo" icon={<UserCheck />} label="Active employees" value={k?.active_employees ?? 0}
+      <KpiTile loading={loading} tone="indigo" icon={<UserCheck />} label="Active employees" value={k?.active_employees ?? 0} href="/admin/people/employees?account=active"
         hint={k && k.employees > k.active_employees ? `${k.employees - k.active_employees} not active yet` : k ? "everyone is active" : undefined} />
-      <KpiTile loading={loading} tone="indigo" icon={<ClipboardList />} label="Assessments conducted" value={k?.conducted ?? 0} href="/admin/exams/assessments"
-        hint={k ? `${k.upcoming} still to come` : undefined} />
-      <KpiTile loading={loading} tone="indigo" icon={<CheckCircle2 />} label="Completion rate" value={pct(k?.completion_rate)}
+      <KpiTile loading={loading} tone="indigo" icon={<ClipboardList />} label="Assessments pending" value={s ? s.activity.scheduled + s.activity.available + s.activity.in_progress : 0} href="/admin/exams/assessments"
+        hint={k ? `${k.conducted} held, ${k.upcoming} still to come` : undefined} />
+      <KpiTile loading={loading} tone="indigo" icon={<CheckCircle2 />} label="Completion rate" value={pct(k?.completion_rate)} href={people({})}
         hint={!s ? undefined : oneSkill ? "not counted per skill" : `${s.activity.completed} completed, ${s.activity.missed} missed`} />
-      <KpiTile loading={loading} tone="indigo" icon={<Target />} label="Average score" value={pct(k?.average)}
+      <KpiTile loading={loading} tone="indigo" icon={<Target />} label="Average score" value={pct(k?.average)} href={people({})}
         delta={change(k?.average, s?.previous.average)} deltaLabel={vs} hint={k ? `${k.evaluated} results` : undefined} />
       <KpiTile loading={loading} tone={k?.attention ? "amber" : "indigo"} icon={<AlertTriangle />} label="Need attention" value={k?.attention ?? 0}
         href={people({ status: "attention" })} hint="below 50% or 2 missed" />
@@ -182,17 +186,32 @@ function Figures({ s, o, loading, filters, canBuild }: { s?: Summary; o?: Overvi
 
 /** Everything waiting for a decision, in one list. Independent of the filters. */
 function ToDo({ o, loading }: { o?: Overview; loading: boolean }) {
+  const { can } = useAuth();
+  const onb = useOnboarding(can("onboarding.manage") || can("onboarding.approve")).data;
+  const auto = useQuery({ queryKey: ["assessment-automation", "overview"], queryFn: () => get<Automation>("/assessment-automation/overview"), enabled: can("assessments.manage"), refetchInterval: 60_000 }).data;
   if (loading) return <SkeletonCard lines={6} />;
+  const st = onb?.counts.stages ?? {};
+  const mine = [
+    { key: "invite_failed", title: "Invitations that were not delivered", count: st.invite_failed ?? 0, link: "/admin/onboarding?group=failed", urgent: true },
+    { key: "account_failed", title: "Accounts that could not be created", count: st.account_failed ?? 0, link: "/admin/onboarding?group=failed", urgent: true },
+    { key: "short", title: "Prepared examinations that are not ready", count: (auto?.short ?? 0) + (auto?.failed ?? 0), link: "/admin/exams/automation?view=prepared", urgent: true },
+    { key: "approval", title: "New employees waiting for approval", count: onb?.counts.approval ?? 0, link: "/admin/onboarding?group=approval", urgent: false },
+    { key: "runs", title: "Prepared examinations waiting for approval", count: auto?.needs_approval ?? 0, link: "/admin/exams/automation?view=prepared", urgent: false },
+    { key: "unread", title: "Resumes that could not be read", count: st.failed ?? 0, link: "/admin/onboarding?group=failed", urgent: false },
+    { key: "missing", title: "New employees with missing details", count: onb?.incomplete ?? 0, link: "/admin/onboarding?missing=true", urgent: false },
+    { key: "unmatched", title: "Resume skills not in the catalogue", count: onb?.unmatched_skills ?? 0, link: "/admin/onboarding?group=review", urgent: false },
+  ].filter((x) => x.count > 0);
   const items = [
+    ...mine,
     ...(o?.attention ?? []).map((a) => ({ key: a.key, title: a.title, count: a.count, link: a.link, urgent: a.severity === "high" })),
     ...Object.entries(o?.reviews ?? {}).filter(([, r]) => r.count > 0).map(([key, r]) => ({ key, title: REVIEW_LABELS[key] ?? key, count: r.count, link: r.link, urgent: false })),
-  ];
+  ].sort((a, b) => Number(b.urgent) - Number(a.urgent));
   return (
     <Card className="flex flex-col">
       <CardHeader title="Waiting for you" description="Open problems and decisions, most urgent first." />
       {!items.length ? <EmptyState icon={<CheckCircle2 />} title="Nothing is waiting" description="New reviews and problems appear here." /> : (
         <ul className="divide-y divide-slate-100">
-          {items.slice(0, 7).map((i) => (
+          {items.slice(0, 9).map((i) => (
             <li key={i.key}><Link to={i.link} className="flex items-center gap-3 px-5 py-3 text-sm transition-colors hover:bg-slate-50">
               <AlertTriangle aria-hidden className={cn("h-4 w-4 shrink-0", i.urgent ? "text-red-600" : "text-amber-600")} />
               <span className="min-w-0 flex-1 text-slate-800">{i.title}{i.urgent && <span className="ml-1.5 text-xs font-semibold text-red-700">Urgent</span>}</span>

@@ -11,6 +11,7 @@ import { isDirty } from "@/hooks/useUnsavedGuard";
 import { SkillHistoryChart, SkillIntelligenceTable, StrengthsAndWeaknesses } from "@/features/skills/components";
 import { skillsApi, type MatrixRow } from "@/features/skills/api";
 import { api, get, post, put } from "@/services/api-client";
+import { SkillSources } from "@/features/skills/SkillSources";
 import { useAuth } from "@/contexts/AuthContext";
 import { useAction, useDepartments, useDesignations, useEmployeeOptions } from "@/hooks/useApi";
 import { fmtDate, fmtDateTime, titleCase } from "@/utils";
@@ -128,6 +129,7 @@ export default function EmployeeDetail() {
       <SkillMatrix uid={uid} canRate={can("skills.rate")} isSelf={self} />
       <Memberships uid={uid} />
       {can("employees.delete") && !self && <DeleteUser uid={uid} name={e.full_name} />}
+        <div className="mt-5"><SkillSources userId={uid} /></div>
       </TabsContent>
       </Tabs>
       <EditDialog open={editOpen} onOpenChange={setEditOpen} emp={e} />

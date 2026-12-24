@@ -10,6 +10,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useAction, useProficiencyLevels, useSkills } from "@/hooks/useApi";
 import { cn, fmtDate, fmtDateTime, PROFICIENCY, titleCase } from "@/utils";
 import { num } from "@/components/shared/performance";
+import { SkillSources } from "@/features/skills/SkillSources";
 import { skillsApi, type MatrixRow } from "@/features/skills/api";
 import { SkillHistoryChart, SkillIntelligenceTable, StrengthsAndWeaknesses } from "@/features/skills/components";
 
@@ -30,6 +31,7 @@ export default function MySkills() {
         description="Your required skills, current official level and the evidence behind it. Self-ratings are recorded for discussion; the official level changes only with assessed or verified-work evidence and an authorised rating."
         actions={<Button variant="secondary" onClick={() => setRating({})}><Plus className="h-4 w-4" />Rate a skill</Button>} />
 
+      <div className="mb-4"><SkillSources own /></div>
       {matrix.isLoading ? <Loading /> : matrix.error ? <ErrorBox error={matrix.error} /> : (
         <>
           <StatGrid className="mb-4">

@@ -1,4 +1,6 @@
 """People & Onboarding. Preparing people needs onboarding.manage; approving them (which creates accounts) onboarding.approve."""
+from urllib.parse import quote
+
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, Response, UploadFile
 from sqlalchemy.orm import Session
 
@@ -22,7 +24,7 @@ async def read_files(files: list[UploadFile]) -> list[tuple[str, bytes]]:
 
 def file_response(r, data: bytes) -> Response:
     return Response(data, media_type="application/octet-stream", headers={
-        "Content-Disposition": f'attachment; filename="{r.filename}"', "X-Content-Type-Options": "nosniff", "Cache-Control": "no-store"})
+        "Content-Disposition": f"attachment; filename*=UTF-8''{quote(r.filename)}", "X-Content-Type-Options": "nosniff", "Cache-Control": "no-store"})
 
 
 @router.get("/onboarding/summary")

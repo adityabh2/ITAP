@@ -1,10 +1,26 @@
 import { Children, cloneElement, forwardRef, isValidElement, useEffect, useId, useState, type ComponentPropsWithoutRef, type ReactElement, type ReactNode } from "react";
+import { Eye, EyeOff } from "lucide-react";
 import { cn } from "@/utils";
 
 export const Input = forwardRef<HTMLInputElement, ComponentPropsWithoutRef<"input">>(({ className, ...p }, ref) => (
   <input ref={ref} className={cn("input", className)} {...p} />
 ));
 Input.displayName = "Input";
+
+/** A password box with a button that shows what was typed. */
+export const PasswordInput = forwardRef<HTMLInputElement, Omit<ComponentPropsWithoutRef<"input">, "type">>(({ className, ...p }, ref) => {
+  const [show, setShow] = useState(false);
+  return (
+    <div className="relative">
+      <Input ref={ref} type={show ? "text" : "password"} className={cn("pr-10", className)} {...p} />
+      <button type="button" onClick={() => setShow((v) => !v)} aria-label={show ? "Hide password" : "Show password"} aria-pressed={show}
+        className="absolute inset-y-0 right-0 grid w-10 place-items-center rounded-r-control text-slate-400 transition-colors hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500">
+        {show ? <EyeOff aria-hidden className="h-4 w-4" /> : <Eye aria-hidden className="h-4 w-4" />}
+      </button>
+    </div>
+  );
+});
+PasswordInput.displayName = "PasswordInput";
 
 export const Textarea = forwardRef<HTMLTextAreaElement, ComponentPropsWithoutRef<"textarea">>(({ className, ...p }, ref) => (
   <textarea ref={ref} className={cn("input min-h-[80px]", className)} {...p} />
@@ -26,7 +42,7 @@ const CONTROLS = new Set<unknown>(["input", "select", "textarea"]);
 export function Field({ label, error, hint, children, className }: { label: string; error?: string; hint?: string; children: ReactNode; className?: string }) {
   const auto = useId();
   const only = Children.count(children) === 1 && isValidElement(children) ? (children as ReactElement<any>) : null;
-  const isControl = !!only && CONTROLS.has(only.type) || (!!only && [Input, Select, Textarea].includes(only.type as any));
+  const isControl = !!only && CONTROLS.has(only.type) || (!!only && [Input, PasswordInput, Select, Textarea].includes(only.type as any));
   const id: string = (isControl && only!.props.id) || `f${auto}`;
   const noteId = `${id}-note`;
   const note = error ? <p id={noteId} className="mt-1 text-xs text-red-600" role="alert">{error}</p>
