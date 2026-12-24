@@ -15,6 +15,8 @@ PERMISSIONS: dict[str, str] = {
     "employees.manage": "Create, edit and deactivate employees",
     "employees.delete": "Delete people permanently (their results and history stay, anonymised)",
     "registrations.approve": "Approve self-registrations",
+    "onboarding.manage": "Upload employees' resumes, review what was read from them and send people for approval",
+    "onboarding.approve": "Approve new employees, which creates their account and sends their sign-in details",
     "roles.manage": "Assign roles and configure permissions",
     "skills.manage": "Manage the skill and competency framework",
     "skills.rate": "Record manager skill ratings for employees in scope",
@@ -47,9 +49,12 @@ ROLE_DEFS: dict[str, tuple[str, list[str]]] = {
     "super_admin": ("Super Administrator", list(PERMISSIONS)),
     "org_admin": ("Administrator", [
         "org.manage", "settings.manage", "departments.manage", "designations.manage", "employees.view",
-        "employees.manage", "employees.delete", "registrations.approve", "roles.manage", "skills.manage",
+        "employees.manage", "employees.delete", "registrations.approve", "onboarding.manage", "onboarding.approve", "roles.manage", "skills.manage",
         "reports.view", "email.manage", "audit.view", "performance.cycles", "assessments.results", "integrity.view",
         "integrity.manage", "recruitment.manage", "recruitment.review",
+    ]),
+    "hr_manager": ("HR Manager", [
+        "employees.view", "employees.manage", "registrations.approve", "onboarding.manage", "onboarding.approve",
     ]),
     # Recruitment only: no access to the employee directory, performance reviews or skill ratings.
     "recruiter": ("Recruiter", ["recruitment.manage", "recruitment.review"]),
@@ -85,6 +90,7 @@ ROLE_DEFS: dict[str, tuple[str, list[str]]] = {
 ROLE_SUMMARIES: dict[str, str] = {
     "super_admin": "Full control of TALVO, including granting Super Administrator. Keep to one or two people.",
     "org_admin": "Runs the organisation: profile, departments, designations, people, roles, skills and settings.",
+    "hr_manager": "Brings people in: resumes, skill review, approvals, accounts and invitations, and the employee directory.",
     "assessment_manager": "Builds the question bank and learning modules, and creates, publishes and schedules "
                           "assessments.",
     "department_head": "Leads a department: sees its people, assigns and verifies work, reviews and approves "
@@ -99,7 +105,7 @@ ROLE_SUMMARIES: dict[str, str] = {
 }
 
 # Roles whose data scope is the whole organization. Others are limited to their departments/reports.
-ORG_WIDE_ROLES = {"super_admin", "org_admin", "assessment_manager", "performance_reviewer"}
+ORG_WIDE_ROLES = {"super_admin", "org_admin", "hr_manager", "assessment_manager", "performance_reviewer"}
 # Roles whose data scope is the set of review cases assigned to the user (not departments or reports).
 ASSIGNMENT_SCOPED_ROLES = {"exam_reviewer"}
 

@@ -11,3 +11,4 @@ from .system import *  # noqa: F401,F403
 from .learning import *  # noqa: F401,F403
 from .expertise import *  # noqa: F401,F403
 from .recruitment import *  # noqa: F401,F403
+from .onboarding import *  # noqa: F401,F403

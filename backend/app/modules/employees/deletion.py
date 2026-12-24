@@ -64,6 +64,8 @@ def delete_employee(db: Session, cu: CurrentUser, user_id: int, confirm_name: st
         if not others:
             raise HTTPException(400, "This is the only Super Administrator. Give someone else that role first")
 
+    from ..onboarding.service import forget_person
+    forget_person(db, u.id)
     now = clock.now()
     old_email_hash = hashlib.sha256(u.email.lower().encode()).hexdigest()
     u.status = "deleted"

@@ -1,8 +1,8 @@
 """A person's topic profile for personal exam papers.
 
-Three sources, merged: the skills their department requires, the skills their designation requires (and any personal
+Four sources, merged: the skills their department requires, the skills their designation requires (and any personal
 requirement an administrator set), and the expertise topics the person or their department has (matched to a skill
-by name, ignoring case). Personal topics add to the organisation's requirements; they never remove one. Only active
+by name, ignoring case), and the resume skills HR approved. Personal topics add to the organisation's requirements; they never remove one. Only active
 skills count, because only those have questions. Read for many people in a fixed number of statements."""
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -61,6 +61,10 @@ def topic_skills(db: Session, user_ids, place: dict | None = None) -> dict[int, 
                                    .where(UserTopic.user_id.in_(c))):
             if key in by_name:
                 own.setdefault(uid, set()).add(by_name[key])
+    from ..onboarding.service import approved_skills  # local: onboarding uses the employee services
+    for c in _chunks(ids):
+        for uid, sids in approved_skills(db, c).items():
+            own.setdefault(uid, set()).update(sids & active.keys())
     out = {}
     for uid in ids:
         dep, des = place.get(uid, (None, None))

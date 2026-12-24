@@ -17,6 +17,7 @@ from ..modules.examinations.service import expire_due_attempts
 from ..modules.learning_modules.outcomes import monthly_snapshots
 from ..modules.learning_modules.processing import process_queue as process_materials
 from ..modules.notifications import service as notifications
+from ..modules.onboarding import resumes, service as onboarding
 from ..modules.performance.service import refresh_open_reviews
 from ..modules.proctoring.service import purge_expired_evidence, sweep_device_grace
 from ..modules.question_generation.service import process_generation_requests
@@ -56,6 +57,16 @@ def send_emails(db: Session) -> int:
 def generate_module_questions(db: Session) -> int:
     """Generate draft questions for approved modules that requested them."""
     return process_generation_requests(db)
+
+
+def read_resumes(db: Session) -> int:
+    """Read uploaded resumes: details and skills, ready for a person to review."""
+    return resumes.process_queue(db)
+
+
+def create_accounts(db: Session) -> int:
+    """Create the accounts of approved new employees and queue the e-mail with their sign-in details."""
+    return onboarding.make_accounts(db)
 
 
 def build_campaigns(db: Session) -> int:
@@ -134,6 +145,8 @@ FAST_JOBS = [
     ("send_emails", send_emails),
     ("generate_module_questions", generate_module_questions),
     ("process_materials", process_materials),
+    ("read_resumes", read_resumes),
+    ("create_accounts", create_accounts),
     ("build_campaigns", build_campaigns),
 ]
 SLOW_JOBS = [

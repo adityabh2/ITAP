@@ -161,7 +161,8 @@ def get_application(db: Session, cu: CurrentUser, app_id: int) -> dict:
     reviews = [{"id": r.id, "reviewer": names.get(r.reviewer_id), "recommendation": r.recommendation, "comment": r.comment,
                 "at": r.created_at.isoformat() if r.created_at else None} for r in written]
     result = result_out(prog.get("result"), skill_names(db))
-    return {**_app_row(app, cand, job), "scorecard": scorecard(db, app, job, result), "interviews": interviews(db, app.id), "history": history, "reviews": reviews, "has_assessment": bool(app.instance_id),
+    from .resumes import for_application  # local: resumes adds candidates through this module
+    return {**_app_row(app, cand, job), "resume": for_application(db, app), "scorecard": scorecard(db, app, job, result), "interviews": interviews(db, app.id), "history": history, "reviews": reviews, "has_assessment": bool(app.instance_id),
             "instance_id": app.instance_id, "assessment_status": prog.get("status"), "attempt_id": prog.get("attempt_id"),
             "access_status": access_status(db, [app.id]).get(app.id), "result": result}
 

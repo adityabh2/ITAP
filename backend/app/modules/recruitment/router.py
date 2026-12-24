@@ -1,11 +1,13 @@
 """Recruitment workspace: job openings, candidates, applications and the pipeline. Services commit."""
 from datetime import date
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, File, Query, UploadFile
 from sqlalchemy.orm import Session
 
 from ...api.dependencies import CurrentUser, get_current_user, get_db, require
-from . import applications, assessment, credentials, jobs, results, scorecards
+from ..onboarding import resumes as files
+from ..onboarding.router import file_response, read_files
+from . import applications, assessment, credentials, jobs, resumes, results, scorecards
 from .schemas import CandidatesIn, CheckIn, InterviewIn, JobIn, RecruitmentAssessmentIn, RemindIn, ReviewIn, ScorecardIn, StageIn
 
 router = APIRouter(prefix="/recruitment", tags=["recruitment"])
@@ -62,6 +64,53 @@ def add_candidates(job_id: int, body: CandidatesIn, cu: CurrentUser = Depends(re
 def check_candidates(job_id: int, body: CheckIn, cu: CurrentUser = Depends(require(*MANAGE)), db: Session = Depends(get_db)):
     """What adding these rows would do, compared with everyone already known. Saves nothing."""
     return applications.check_candidates(db, cu, job_id, body)
+
+
+@router.post("/jobs/{job_id}/resumes")
+async def upload_resumes(job_id: int, resume_files: list[UploadFile] = File(..., alias="files"), cu: CurrentUser = Depends(require(*MANAGE)),
+                         db: Session = Depends(get_db)):
+    """Candidates' resumes for one job. Answers per file: uploaded, duplicate or refused, with the reason."""
+    return resumes.upload(db, cu, job_id, await read_files(resume_files))
+
+
+@router.get("/jobs/{job_id}/resumes")
+def job_resumes(job_id: int, cu: CurrentUser = Depends(require(*VIEW)), db: Session = Depends(get_db)):
+    """The job's resumes with their match and how it was worked out."""
+    return resumes.listed(db, cu, job_id)
+
+
+@router.get("/resumes/{rid}")
+def get_resume(rid: int, cu: CurrentUser = Depends(require(*VIEW)), db: Session = Depends(get_db)):
+    return resumes.one(db, cu, rid)
+
+
+@router.get("/resumes/{rid}/file")
+def resume_file(rid: int, cu: CurrentUser = Depends(require(*VIEW)), db: Session = Depends(get_db)):
+    """The original file. Each download is recorded in the audit log."""
+    f = resumes.get(db, cu, rid)
+    return file_response(f, files.original(db, cu, f))
+
+
+@router.put("/resumes/{rid}/details")
+def resume_details(rid: int, body: resumes.DetailsIn, cu: CurrentUser = Depends(require(*MANAGE)), db: Session = Depends(get_db)):
+    return resumes.details(db, cu, rid, body)
+
+
+@router.post("/resumes/{rid}/read-again")
+def read_resume_again(rid: int, cu: CurrentUser = Depends(require(*MANAGE)), db: Session = Depends(get_db)):
+    return resumes.read_again(db, cu, rid)
+
+
+@router.put("/resumes/{rid}/skills/{sid}")
+def review_resume_skill(rid: int, sid: int, body: files.SkillReviewIn, cu: CurrentUser = Depends(require(*MANAGE)), db: Session = Depends(get_db)):
+    files.review_skill(db, cu, resumes.get(db, cu, rid), sid, body)
+    db.commit()
+    return resumes.one(db, cu, rid)
+
+
+@router.delete("/resumes/{rid}")
+def delete_resume(rid: int, cu: CurrentUser = Depends(require(*MANAGE)), db: Session = Depends(get_db)):
+    return resumes.delete(db, cu, rid)
 
 
 @router.get("/candidates")

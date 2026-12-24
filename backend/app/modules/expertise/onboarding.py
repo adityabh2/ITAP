@@ -46,7 +46,8 @@ def missing(db: Session, user_id: int, permissions) -> list[str]:
         out.append("department")
     if not (prof and prof.designation_id) and db.scalar(select(Designation.id).where(Designation.is_active.is_(True)).limit(1)):
         out.append("designation")
-    if not db.scalar(select(UserTopic.id).where(UserTopic.user_id == user_id).limit(1)):
+    from ..onboarding.service import approved_skills  # HR already approved skills from the resume: nothing to ask twice
+    if not db.scalar(select(UserTopic.id).where(UserTopic.user_id == user_id).limit(1)) and not approved_skills(db, [user_id]):
         out.append("topics")
     return out
 
