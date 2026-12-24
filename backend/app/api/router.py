@@ -6,6 +6,7 @@ router), so the order below simply follows the product's navigation.
 """
 from fastapi import APIRouter
 
+from ..modules.assessment_rules.router import router as assessment_rules
 from ..modules.assessments.router import router as assessments
 from ..modules.auth.router import router as auth
 from ..modules.campaigns.router import router as campaigns
@@ -36,7 +37,8 @@ from ..modules.work.router import router as work
 
 api_router = APIRouter(prefix="/api")
 
-for r in (auth, organization, departments, expertise, recruitment, candidate_router, campaigns, onboarding, employees, skills, work, goals, questions, question_generation,
+for r in (auth, organization, departments, expertise, recruitment, candidate_router, campaigns, onboarding, assessment_rules,
+          employees, skills, work, goals, questions, question_generation,
           learning_modules, module_exams, assessments, question_allocation, examinations, proctoring, evaluation, performance,
           development, notifications, system, reports, integrity):
     api_router.include_router(r)

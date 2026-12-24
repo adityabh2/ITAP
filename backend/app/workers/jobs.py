@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from ..core import clock
 from ..models import EmployeeGoal, MonthlyPerformanceReview, PerformanceReviewCycle, User, WorkItem
+from ..modules.assessment_rules import notices as exam_notices, service as assessment_rules
 from ..modules.campaigns import service as campaigns
 from ..modules.evaluation.service import evaluate_pending
 from ..modules.module_exams.service import supply_job
@@ -67,6 +68,16 @@ def read_resumes(db: Session) -> int:
 def create_accounts(db: Session) -> int:
     """Create the accounts of approved new employees and queue the e-mail with their sign-in details."""
     return onboarding.make_accounts(db)
+
+
+def prepare_assessments(db: Session) -> int:
+    """Prepare the examinations the active rules ask for, and publish the approved ones."""
+    return assessment_rules.prepare_due(db)
+
+
+def send_exam_notices(db: Session) -> int:
+    """Tell people when an examination opens and, if chosen, before it closes."""
+    return exam_notices.run(db)
 
 
 def build_campaigns(db: Session) -> int:
@@ -151,6 +162,8 @@ FAST_JOBS = [
 ]
 SLOW_JOBS = [
     ("run_schedules", run_schedules),
+    ("prepare_assessments", prepare_assessments),
+    ("exam_notices", send_exam_notices),
     ("learning_snapshots", monthly_snapshots),
     ("module_exam_supply", module_exam_supply),
     ("task_and_review_reminders", task_and_review_reminders),

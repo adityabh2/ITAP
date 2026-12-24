@@ -21,6 +21,7 @@ attempt must be released as soon as possible; endpoint functions here therefore 
 import hashlib
 import hmac
 import secrets
+import logging
 from datetime import timedelta
 
 from fastapi import HTTPException
@@ -89,6 +90,8 @@ DEFAULT_SETTINGS = {
     "reminders_minutes": [1440, 60, 15],
     "default_reviewer_id": None,  # review cases raised for this assessment are auto-assigned to this reviewer
 }
+
+log = logging.getLogger("itap.exams")
 
 
 def merged_settings(s: dict | None) -> dict:
@@ -325,6 +328,12 @@ def submit_attempt(db: Session, attempt_id: int, reason: str, actor_id: int | No
     except Exception:  # noqa: BLE001 - attempt stays 'submitted' (Evaluation Pending); worker retries
         db.rollback()
     _recompute_integrity(db, attempt.id)
+    try:
+        from ..assessment_rules import notices  # local: it imports the scheduler, which imports this module
+        notices.submitted(db, attempt)
+    except Exception:  # noqa: BLE001 - the submission stands whether or not its confirmation could be queued
+        log.exception("confirmation of attempt %s could not be queued", attempt_id)
+        db.rollback()
     db.refresh(attempt)
     return attempt
 

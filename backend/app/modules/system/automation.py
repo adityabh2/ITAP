@@ -23,7 +23,8 @@ from sqlalchemy.orm import Session
 from ...core import clock
 from ...core.config import settings
 from ...core.security import CurrentUser
-from ...models import AssessmentInstance, EmailNotificationJob, JobRun, SystemState, User, WorkModule
+from ...models import (AssessmentInstance, AssessmentRun, EmailNotificationJob, JobRun, OnboardingRecord, Resume, SystemState, User,
+                       WorkModule)
 from ...services.audit import audit
 from ...utils import iso, rows
 from ...utils.pagination import PageParams, envelope, fetch
@@ -34,7 +35,17 @@ JOBS_KEY = "worker.jobs"
 HEARTBEAT_KEY = "worker.heartbeat"
 SLOW_EVERY_SECONDS = 60
 RETRYABLE = {"send_emails": "Failed e-mails", "generate_module_questions": "Pending question generation requests",
-             "run_schedules": "Unique-paper allocation shortages"}
+             "run_schedules": "Unique-paper allocation shortages", "read_resumes": "Resumes that could not be read",
+             "create_accounts": "Accounts that could not be created", "prepare_assessments": "Examinations that could not be published"}
+WHEN = {
+    "read_resumes": "A resume is uploaded", "create_accounts": "A person is approved", "send_emails": "A message is waiting",
+    "prepare_assessments": "A rule is due, or an examination is approved", "exam_notices": "An examination opens or is about to close",
+    "publish_instances": "The publication time arrives", "close_instances": "The closing time passes", "run_schedules": "A repeating schedule needs its next session",
+    "expire_attempts": "Someone's time is up", "evaluate_submitted": "An attempt is waiting for its result", "build_campaigns": "An examination is made for many people",
+    "generate_module_questions": "A module asks for questions", "process_materials": "Learning material is uploaded", "module_exam_supply": "A module examination is coming up",
+    "sweep_device_grace": "A camera or microphone stops during a proctored examination", "learning_snapshots": "Once a month",
+    "task_and_review_reminders": "Once a day", "purge_evidence": "Evidence passes its retention date", "refresh_reviews": "A monthly review is open",
+}
 LABELS = {
     "expire_attempts": "Expire attempts", "sweep_device_grace": "Apply device grace periods",
     "evaluate_submitted": "Evaluate submissions",
@@ -42,7 +53,17 @@ LABELS = {
     "generate_module_questions": "Generate module questions", "run_schedules": "Generate scheduled sessions",
     "module_exam_supply": "Module exam question supply",
     "task_and_review_reminders": "Task and review reminders", "purge_evidence": "Purge expired evidence",
+    "read_resumes": "Read resumes", "create_accounts": "Create approved accounts", "process_materials": "Read learning material",
+    "prepare_assessments": "Prepare assessments", "exam_notices": "Send examination notices", "learning_snapshots": "Monthly learning snapshots",
     "refresh_reviews": "Refresh monthly reviews", "build_campaigns": "Build large examinations",
+}
+
+
+# Jobs whose failed items are simply put back in the queue: (model, which ones failed, what puts one back).
+SIMPLE = {
+    "read_resumes": (Resume, (Resume.status == "failed",), {"status": "queued", "error": None, "tries": 0, "started_at": None}),
+    "create_accounts": (OnboardingRecord, (OnboardingRecord.status == "approved", OnboardingRecord.error.is_not(None)), {"error": None}),
+    "prepare_assessments": (AssessmentRun, (AssessmentRun.status == "failed", AssessmentRun.decided_at.is_not(None)), {"tries": 0}),
 }
 
 
@@ -101,7 +122,7 @@ def list_jobs(db: Session) -> dict:
         doc = (fn.__doc__ or "").strip().splitlines()
         out.append({
             "name": name, "label": LABELS.get(name, name.replace("_", " ").capitalize()),
-            "description": doc[0] if doc else "", "group": group, "enabled": name not in disabled,
+            "description": doc[0] if doc else "", "trigger": WHEN.get(name, "On a timer"), "group": group, "enabled": name not in disabled,
             "interval_seconds": interval, "last_run_at": iso(last_run), "last_status": last_status,
             "last_processed": last_processed, "last_error": last_db.error if last_db and last_db.status == "failed"
             and last_status == "failed" else None,
@@ -135,6 +156,8 @@ def _retry_pending(db: Session, name: str) -> int | None:
     if name == "generate_module_questions":
         return db.scalar(select(func.count()).select_from(WorkModule).where(
             WorkModule.generation_requested > 0, WorkModule.status == "active")) or 0
+    if name in SIMPLE:
+        return db.scalar(select(func.count()).select_from(SIMPLE[name][0]).where(*SIMPLE[name][1])) or 0
     if name == "run_schedules":
         from .service import allocation_shortages
         return len(allocation_shortages(db))
@@ -246,6 +269,21 @@ def retry(db: Session, cu: CurrentUser, name: str, ids: list[int] | None = None)
         db.commit()
         request_run(db, cu, name)
         return {"job": name, "retried": n, "queued_run": True}
+    if name in SIMPLE:
+        model, failed, values = SIMPLE[name]
+        q = select(model).where(*failed)
+        items = list(db.scalars(q.where(model.id.in_(ids)) if ids else q))
+        for x in items:
+            for k, v in values.items():
+                setattr(x, k, v)
+            if name == "read_resumes" and x.record_id:
+                rec = db.get(OnboardingRecord, x.record_id)
+                if rec.status == "failed":
+                    rec.status, rec.error = "uploaded", None
+        audit(db, cu.id, "automation.retry", "job", None, new={"job": name, "items": [x.id for x in items]})
+        db.commit()
+        request_run(db, cu, name)
+        return {"job": name, "retried": len(items), "queued_run": True}
     # run_schedules: re-allocate unique-paper shortages now
     from ..question_allocation.service import auto_allocate, missing_papers
     from .service import allocation_shortages

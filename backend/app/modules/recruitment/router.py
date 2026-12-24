@@ -79,38 +79,38 @@ def job_resumes(job_id: int, cu: CurrentUser = Depends(require(*VIEW)), db: Sess
     return resumes.listed(db, cu, job_id)
 
 
-@router.get("/resumes/{rid}")
-def get_resume(rid: int, cu: CurrentUser = Depends(require(*VIEW)), db: Session = Depends(get_db)):
-    return resumes.one(db, cu, rid)
+@router.get("/resumes/{resume_id}")
+def get_resume(resume_id: int, cu: CurrentUser = Depends(require(*VIEW)), db: Session = Depends(get_db)):
+    return resumes.one(db, cu, resume_id)
 
 
-@router.get("/resumes/{rid}/file")
-def resume_file(rid: int, cu: CurrentUser = Depends(require(*VIEW)), db: Session = Depends(get_db)):
+@router.get("/resumes/{resume_id}/file")
+def resume_file(resume_id: int, cu: CurrentUser = Depends(require(*VIEW)), db: Session = Depends(get_db)):
     """The original file. Each download is recorded in the audit log."""
-    f = resumes.get(db, cu, rid)
+    f = resumes.get(db, cu, resume_id)
     return file_response(f, files.original(db, cu, f))
 
 
-@router.put("/resumes/{rid}/details")
-def resume_details(rid: int, body: resumes.DetailsIn, cu: CurrentUser = Depends(require(*MANAGE)), db: Session = Depends(get_db)):
-    return resumes.details(db, cu, rid, body)
+@router.put("/resumes/{resume_id}/details")
+def resume_details(resume_id: int, body: resumes.DetailsIn, cu: CurrentUser = Depends(require(*MANAGE)), db: Session = Depends(get_db)):
+    return resumes.details(db, cu, resume_id, body)
 
 
-@router.post("/resumes/{rid}/read-again")
-def read_resume_again(rid: int, cu: CurrentUser = Depends(require(*MANAGE)), db: Session = Depends(get_db)):
-    return resumes.read_again(db, cu, rid)
+@router.post("/resumes/{resume_id}/read-again")
+def read_resume_again(resume_id: int, cu: CurrentUser = Depends(require(*MANAGE)), db: Session = Depends(get_db)):
+    return resumes.read_again(db, cu, resume_id)
 
 
-@router.put("/resumes/{rid}/skills/{sid}")
-def review_resume_skill(rid: int, sid: int, body: files.SkillReviewIn, cu: CurrentUser = Depends(require(*MANAGE)), db: Session = Depends(get_db)):
-    files.review_skill(db, cu, resumes.get(db, cu, rid), sid, body)
+@router.put("/resumes/{resume_id}/skills/{sid}")
+def review_resume_skill(resume_id: int, sid: int, body: files.SkillReviewIn, cu: CurrentUser = Depends(require(*MANAGE)), db: Session = Depends(get_db)):
+    files.review_skill(db, cu, resumes.get(db, cu, resume_id), sid, body)
     db.commit()
-    return resumes.one(db, cu, rid)
+    return resumes.one(db, cu, resume_id)
 
 
-@router.delete("/resumes/{rid}")
-def delete_resume(rid: int, cu: CurrentUser = Depends(require(*MANAGE)), db: Session = Depends(get_db)):
-    return resumes.delete(db, cu, rid)
+@router.delete("/resumes/{resume_id}")
+def delete_resume(resume_id: int, cu: CurrentUser = Depends(require(*MANAGE)), db: Session = Depends(get_db)):
+    return resumes.delete(db, cu, resume_id)
 
 
 @router.get("/candidates")

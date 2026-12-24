@@ -11,7 +11,7 @@ from sqlalchemy.exc import IntegrityError
 from app.core import clock
 from app.core.crypto import encrypt_str
 from app.main import app
-from app.models import (ProctoringEvent, Assessment, Attempt, Campaign, Department, EmailNotificationJob, EmployeeGoal,
+from app.models import (AssessmentRule, AssessmentRun, ProctoringEvent, Assessment, Attempt, Campaign, Department, EmailNotificationJob, EmployeeGoal,
                         JobRun, MonthlyPerformanceReview, PerformanceReviewCycle, ProctoringRecording,
                         ProctoringSnapshot, Question, ReviewQueueItem, Role, Skill, WorkItem, WorkModule)
 from app.modules.departments import service as departments_service
@@ -97,7 +97,19 @@ def test_get_endpoints_never_leak_secrets(f, admin, db):
     campaign = Campaign(kind="recruitment", name="Sample", params={}, status="done", total=1, job_id=job["id"], secrets_enc=encrypt_str("[]"))
     db.add(campaign)
     db.commit()
+    # A new employee with a resume, a candidate's resume, and a prepared examination.
+    text = b"Asha Verma\nEmail: asha@example.org\nSkills: Linux\n"
+    record = f.api("POST", "/onboarding/resumes", admin, 200, files={"files": ("asha.txt", text)}).json()["files"][0]["record_id"]
+    resume = f.api("POST", f"/recruitment/jobs/{job['id']}/resumes", admin, 200, files={"files": ("ben.txt", text)}).json()["files"][0]["resume_id"]
+    rule = AssessmentRule(organization_id=admin.organization_id, name="Sample", trigger="weekly", targets={"all_employees": True}, active_from=clock.now(),
+                          config={"template": "technical", "skill_ids": [], "mode": "normal", "weekday": 0, "time": "10:00", "prepare_days": 1})
+    db.add(rule)
+    db.flush()
+    run = AssessmentRun(rule_id=rule.id, period_key="week-1", status="needs_approval", opens_at=clock.now(), closes_at=clock.now())
+    db.add(run)
+    db.commit()
     ids = {
+        "record_id": record, "resume_id": resume, "run_id": run.id,
         "job_id": job["id"], "app_id": application["id"],
         "desig_id": f.api("POST", "/designations", admin, 201, json={"name": "Hardening analyst"}).json()["id"],
         "user_id": made["user_id"], "dept_id": _first(db, Department), "skill_id": _first(db, Skill),

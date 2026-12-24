@@ -223,7 +223,7 @@ def _instance_jobs(db: Session, instance_id: int, kinds: tuple[str, ...]) -> lis
 
 def withdraw_emails(db: Session, instance_id: int, reason: str = "Session cancelled") -> int:
     """A cancelled session: unsent announcement, reminder and reschedule e-mails are cancelled (never sent)."""
-    jobs = _instance_jobs(db, instance_id, ("assign", "remind", "resched"))
+    jobs = _instance_jobs(db, instance_id, ("assign", "remind", "resched", "open", "closing"))
     for job in jobs:
         job.status, job.last_error = "cancelled", reason
     return len(jobs)
@@ -308,6 +308,8 @@ def assign_instance(db: Session, instance: AssessmentInstance, extra_user_ids: s
     created = 0
     from ..modules.question_allocation import profile  # local: question_allocation imports this module's users
     fresh = sorted(targets - existing)
+    if fresh and existing and not module_exam:
+        fresh = _without_newcomers(db, instance, fresh, extra_user_ids or set())
     place = profile.placements(db, fresh)
     topics = profile.topic_skills(db, fresh, place) if fresh else {}
     for uid in fresh:
@@ -327,6 +329,17 @@ def assign_instance(db: Session, instance: AssessmentInstance, extra_user_ids: s
         from ..modules.question_allocation.service import auto_allocate
         auto_allocate(db, instance)  # on shortage: managers are notified, generation carries on
     return created
+
+
+def _without_newcomers(db: Session, instance: AssessmentInstance, fresh: list[int], asked_for: set[int]) -> list[int]:
+    """When the organisation says so, people whose account is newer than a prepared session are not added to it. Somebody a
+    manager adds by name always is."""
+    from ..modules.assessment_rules.service import notices  # local: that module imports this one
+    if notices(db)["joiners_into_open"]:
+        return fresh
+    made = clock.aware(instance.created_at)
+    late = {u for u, at in db.execute(select(User.id, User.created_at).where(User.id.in_(fresh))) if clock.aware(at) > made}
+    return [u for u in fresh if u not in late or u in asked_for]
 
 
 def _drop_unenrolled(db: Session, instance: AssessmentInstance, targets: set[int]) -> None:

@@ -90,84 +90,84 @@ def approve(body: IdsIn, cu: CurrentUser = Depends(require(APPROVE)), db: Sessio
     return service.approve(db, cu, body.ids)
 
 
-@router.get("/onboarding/records/{rid}")
-def record(rid: int, cu: CurrentUser = Depends(require(PREPARE, APPROVE)), db: Session = Depends(get_db)):
-    return service.one(db, cu, rid)
+@router.get("/onboarding/records/{record_id}")
+def record(record_id: int, cu: CurrentUser = Depends(require(PREPARE, APPROVE)), db: Session = Depends(get_db)):
+    return service.one(db, cu, record_id)
 
 
-@router.put("/onboarding/records/{rid}")
-def edit(rid: int, body: RecordIn, cu: CurrentUser = Depends(require(PREPARE)), db: Session = Depends(get_db)):
-    return service.edit(db, cu, rid, body)
+@router.put("/onboarding/records/{record_id}")
+def edit(record_id: int, body: RecordIn, cu: CurrentUser = Depends(require(PREPARE)), db: Session = Depends(get_db)):
+    return service.edit(db, cu, record_id, body)
 
 
-@router.delete("/onboarding/records/{rid}")
-def delete(rid: int, cu: CurrentUser = Depends(require(PREPARE)), db: Session = Depends(get_db)):
-    return service.delete(db, cu, rid)
+@router.delete("/onboarding/records/{record_id}")
+def delete(record_id: int, cu: CurrentUser = Depends(require(PREPARE)), db: Session = Depends(get_db)):
+    return service.delete(db, cu, record_id)
 
 
-@router.post("/onboarding/records/{rid}/read-again")
-def read_again(rid: int, cu: CurrentUser = Depends(require(PREPARE)), db: Session = Depends(get_db)):
-    return service.retry_reading(db, cu, rid)
+@router.post("/onboarding/records/{record_id}/read-again")
+def read_again(record_id: int, cu: CurrentUser = Depends(require(PREPARE)), db: Session = Depends(get_db)):
+    return service.retry_reading(db, cu, record_id)
 
 
-@router.post("/onboarding/records/{rid}/link-existing")
-def link_existing(rid: int, cu: CurrentUser = Depends(require(PREPARE)), db: Session = Depends(get_db)):
-    return service.link_existing(db, cu, rid)
+@router.post("/onboarding/records/{record_id}/link-existing")
+def link_existing(record_id: int, cu: CurrentUser = Depends(require(PREPARE)), db: Session = Depends(get_db)):
+    return service.link_existing(db, cu, record_id)
 
 
-@router.post("/onboarding/records/{rid}/send-back")
-def send_back(rid: int, body: ReasonIn, cu: CurrentUser = Depends(require(APPROVE)), db: Session = Depends(get_db)):
-    return service.send_back(db, cu, rid, body.reason)
+@router.post("/onboarding/records/{record_id}/send-back")
+def send_back(record_id: int, body: ReasonIn, cu: CurrentUser = Depends(require(APPROVE)), db: Session = Depends(get_db)):
+    return service.send_back(db, cu, record_id, body.reason)
 
 
-@router.post("/onboarding/records/{rid}/reject")
-def reject(rid: int, body: ReasonIn, cu: CurrentUser = Depends(require(APPROVE)), db: Session = Depends(get_db)):
-    return service.send_back(db, cu, rid, body.reason, reject=True)
+@router.post("/onboarding/records/{record_id}/reject")
+def reject(record_id: int, body: ReasonIn, cu: CurrentUser = Depends(require(APPROVE)), db: Session = Depends(get_db)):
+    return service.send_back(db, cu, record_id, body.reason, reject=True)
 
 
-@router.post("/onboarding/records/{rid}/create-account")
-def create_account(rid: int, cu: CurrentUser = Depends(require(APPROVE)), db: Session = Depends(get_db)):
-    return service.retry_account(db, cu, rid)
+@router.post("/onboarding/records/{record_id}/create-account")
+def create_account(record_id: int, cu: CurrentUser = Depends(require(APPROVE)), db: Session = Depends(get_db)):
+    return service.retry_account(db, cu, record_id)
 
 
-@router.post("/onboarding/records/{rid}/resend")
-def resend(rid: int, request: Request, cu: CurrentUser = Depends(require(APPROVE)), db: Session = Depends(get_db)):
-    return service.resend(db, cu, rid, client_ip(request))
+@router.post("/onboarding/records/{record_id}/resend")
+def resend(record_id: int, request: Request, cu: CurrentUser = Depends(require(APPROVE)), db: Session = Depends(get_db)):
+    return service.resend(db, cu, record_id, client_ip(request))
 
 
-def _resume(db: Session, cu: CurrentUser, rid: int):
-    r = service.resume_of(db, service.get(db, cu, rid))
+def _resume(db: Session, cu: CurrentUser, record_id: int):
+    r = service.resume_of(db, service.get(db, cu, record_id))
     if r is None:
         raise HTTPException(404, "This record has no resume")
     return r
 
 
-@router.get("/onboarding/records/{rid}/resume")
-def download(rid: int, cu: CurrentUser = Depends(require(PREPARE, APPROVE)), db: Session = Depends(get_db)):
+@router.get("/onboarding/records/{record_id}/resume")
+def download(record_id: int, cu: CurrentUser = Depends(require(PREPARE, APPROVE)), db: Session = Depends(get_db)):
     """The original file. Each download is recorded in the audit log."""
-    r = _resume(db, cu, rid)
+    r = _resume(db, cu, record_id)
     return file_response(r, resumes.original(db, cu, r))
 
 
-@router.post("/onboarding/records/{rid}/skills")
-def add_skill(rid: int, body: resumes.SkillAddIn, cu: CurrentUser = Depends(require(PREPARE)), db: Session = Depends(get_db)):
-    resumes.add_skill(db, cu, _resume(db, cu, rid), body)
+@router.post("/onboarding/records/{record_id}/skills")
+def add_skill(record_id: int, body: resumes.SkillAddIn, cu: CurrentUser = Depends(require(PREPARE)), db: Session = Depends(get_db)):
+    resumes.add_skill(db, cu, _resume(db, cu, record_id), body)
     db.commit()
-    return service.one(db, cu, rid)
+    return service.one(db, cu, record_id)
 
 
-@router.post("/onboarding/records/{rid}/skills/approve-clear")
-def approve_clear(rid: int, cu: CurrentUser = Depends(require(PREPARE)), db: Session = Depends(get_db)):
-    resumes.approve_clear(db, cu, _resume(db, cu, rid))
+@router.post("/onboarding/records/{record_id}/skills/approve-clear")
+def approve_clear(record_id: int, cu: CurrentUser = Depends(require(PREPARE)), db: Session = Depends(get_db)):
+    resumes.approve_clear(db, cu, _resume(db, cu, record_id))
     db.commit()
-    return service.one(db, cu, rid)
+    return service.one(db, cu, record_id)
 
 
-@router.put("/onboarding/records/{rid}/skills/{sid}")
-def review_skill(rid: int, sid: int, body: resumes.SkillReviewIn, cu: CurrentUser = Depends(require(PREPARE)), db: Session = Depends(get_db)):
-    resumes.review_skill(db, cu, _resume(db, cu, rid), sid, body)
+@router.put("/onboarding/records/{record_id}/skills/{sid}")
+def review_skill(record_id: int, sid: int, body: resumes.SkillReviewIn, cu: CurrentUser = Depends(require(PREPARE)), db: Session = Depends(get_db)):
+    resumes.review_skill(db, cu, _resume(db, cu, record_id), sid, body)
     db.commit()
-    return service.one(db, cu, rid)
+    return service.one(db, cu, record_id)
 
 
 @router.get("/my/skill-sources")
