@@ -1,10 +1,10 @@
 /** The Create Exam flow: five steps on the standard examination template. */
 export const STEPS = [
-  { title: "Information", hint: "Name, type and what it covers" },
-  { title: "Audience", hint: "Departments, designations or people" },
-  { title: "Questions & settings", hint: "Mix, coverage and types" },
-  { title: "Schedule", hint: "When it opens, and reminders" },
-  { title: "Review & publish", hint: "Check everything, then release" },
+  { title: "Examination Details" },
+  { title: "Select Audience" },
+  { title: "Questions and Settings" },
+  { title: "Schedule" },
+  { title: "Review and Publish" },
 ] as const;
 export const LAST_STEP = STEPS.length - 1;
 

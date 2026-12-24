@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bulkBody, emptySelection, headerState, selectAllMatching, selectedCount, syncFilter, togglePage, toggleOne } from "./selection";
+import { bulkBody, emptySelection, headerState, isSelected, selectAllMatching, selectedCount, syncFilter, togglePage, toggleOne } from "./selection";
 
 const page = [1, 2, 3];
 
@@ -29,10 +29,18 @@ describe("question selection", () => {
     // Picked ids travel with the filter they were picked under, so the server can skip rows that left the list.
     expect(bulkBody(s, { difficulty: "hard", q: "" }, 312)).toEqual({ ids: [7, 9], filter: { difficulty: "hard" } });
   });
-  it("unticking one row while all matching are selected falls back to this page minus that row", () => {
-    const s = toggleOne(selectAllMatching(emptySelection("f1")), 2, page);
-    expect(s.all).toBe(false);
-    expect([...s.ids].sort()).toEqual([1, 3]);
+  it("unticking rows while all matching are selected leaves out only those rows", () => {
+    let s = toggleOne(selectAllMatching(emptySelection("f1")), 2);
+    expect(isSelected(s, 2)).toBe(false);
+    expect(isSelected(s, 99)).toBe(true);
+    expect(selectedCount(s, 312)).toBe(311);
+    expect(headerState(s, page)).toBe("some");
+    expect(bulkBody(s, {}, 312)).toEqual({ filter: {}, expected_total: 312, exclude_ids: [2] });
+    s = togglePage(s, page, false);
+    expect(selectedCount(s, 312)).toBe(309);
+    s = togglePage(s, page, true);
+    expect(headerState(s, page)).toBe("all");
+    expect(bulkBody(s, {}, 312)).toEqual({ filter: {}, expected_total: 312 });
   });
   it("clears the selection when the filters change, never keeping rows outside them", () => {
     const s = selectAllMatching(toggleOne(emptySelection("f1"), 1));

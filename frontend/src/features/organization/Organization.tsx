@@ -52,7 +52,7 @@ function ProfileCard({ org, editable }: { org: any; editable: boolean }) {
           <Input value={name} onChange={(e) => setName(e.target.value)} disabled={!editable} />
         </Field>
         <Field label="Time zone" hint="IANA name, e.g. Asia/Kolkata or Europe/London" error={err && name.trim() ? err : undefined}>
-          <Input list="tz-list" value={tz} onChange={(e) => setTz(e.target.value)} disabled={!editable} />
+          <Input aria-label="Time zone" list="tz-list" value={tz} onChange={(e) => setTz(e.target.value)} disabled={!editable} />
           <datalist id="tz-list">{zones.map((z) => <option key={z} value={z} />)}</datalist>
         </Field>
         {editable && <div className="flex justify-end"><Button onClick={submit} loading={save.isPending}>Save profile</Button></div>}

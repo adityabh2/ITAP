@@ -65,6 +65,7 @@ class QuestionOut(ApiModel):
     tags: list | None
     status: str
     module_id: int | None
+    module_name: str | None = None
     source: str | None
     options: list[OptionOut]
     usage_count: int

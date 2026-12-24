@@ -114,6 +114,8 @@ html.dark {
 }
 
 @layer base {
+  /* A wide table inside a grid scrolls in its own box instead of stretching the page. */
+  :where(.grid) > * { min-width: 0; }
   html { font-feature-settings: "cv11", "ss01"; }
   body {
     @apply text-slate-900 antialiased;

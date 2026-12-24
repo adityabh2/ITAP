@@ -8,7 +8,7 @@ import { Button, ConfirmButton, Dialog, Field, SearchSelect } from "@/components
 import { ApiError, api, get, post } from "@/services/api-client";
 
 export type BulkResult = { done: number; skipped: { id: number; reason: string }[]; total: number };
-type Body = { ids: number[]; filter: Record<string, string> } | { filter: Record<string, string>; expected_total: number };
+type Body = { ids: number[]; filter: Record<string, string> } | { filter: Record<string, string>; expected_total: number; exclude_ids?: number[] };
 
 /** The server acts on at most this many questions per call. */
 export const MAX_BULK = 5000;
@@ -65,13 +65,13 @@ export function BulkBar({ count, all, total, pageFull, body, onSelectAll, onClea
     }
   }
 
-  const what = all ? `all ${total.toLocaleString("en-IN")} matching questions` : `${count} question${count === 1 ? "" : "s"}`;
+  const what = all ? `${count === total ? "all " : ""}${count.toLocaleString("en-IN")} matching questions` : `${count} question${count === 1 ? "" : "s"}`;
   const disabled = busy !== null;
   return (
     <div role="region" aria-label="Bulk actions" className="sticky top-14 z-10 flex flex-wrap items-center gap-2 border-b px-4 py-2.5 animate-fade"
       style={{ background: "var(--brand-soft)", borderColor: "var(--line)" }}>
       <span className="text-sm font-semibold text-slate-900" aria-live="polite">
-        {all ? `All ${total.toLocaleString("en-IN")} matching questions selected` : `${count} selected`}
+        {all ? count === total ? `All ${total.toLocaleString("en-IN")} matching questions selected` : `${count.toLocaleString("en-IN")} of ${total.toLocaleString("en-IN")} matching questions selected` : `${count} selected`}
       </span>
       {!all && pageFull && total > count && total > MAX_BULK && (
         <span className="text-sm text-slate-600">{total.toLocaleString("en-IN")} match — narrow the filters to act on all of them (at most {MAX_BULK.toLocaleString("en-IN")} at a time).</span>

@@ -111,10 +111,10 @@ def question_history(qid: int, cu: CurrentUser = Depends(require("questions.mana
 def bulk_action(body: dict = Body(...), cu: CurrentUser = Depends(require("questions.manage")),
                 db: Session = Depends(get_db)):
     """Approve, reject, archive ("delete"), activate, deactivate or assign a module for many questions.
-    Body: {action, ids? | filter? + expected_total?, module_id?}. Returns {done, skipped:[{id, reason}], total}."""
+    Body: {action, ids? | filter? + expected_total? + exclude_ids?, module_id?}. Returns {done, skipped:[{id, reason}], total}."""
     from . import bulk
     return bulk.bulk_action(db, cu, str(body.get("action") or ""), body.get("ids"), body.get("filter"),
-                            body.get("expected_total"), body.get("module_id"))
+                            body.get("expected_total"), body.get("module_id"), body.get("exclude_ids"))
 
 
 @router.post("/questions/export")
@@ -122,7 +122,8 @@ def export_questions(body: dict = Body(...), cu: CurrentUser = Depends(require("
                      db: Session = Depends(get_db)):
     """CSV of the selected questions (ids, or filter + expected_total), answer keys included."""
     from . import bulk
-    text = bulk.export_csv(db, cu, body.get("ids"), body.get("filter"), body.get("expected_total"))
+    text = bulk.export_csv(db, cu, body.get("ids"), body.get("filter"), body.get("expected_total"),
+                           body.get("exclude_ids"))
     return Response(text, media_type="text/csv; charset=utf-8",
                     headers={"Content-Disposition": 'attachment; filename="questions.csv"'})
 

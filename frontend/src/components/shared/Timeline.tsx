@@ -37,8 +37,3 @@ export function Timeline({ items, className, label }: { items: TimelineItem[]; c
     </ol>
   );
 }
-
-/** A small bordered fact, such as "12 people" or "updated 10:42". */
-export function MetaChip({ icon, children, className }: { icon?: ReactNode; children: ReactNode; className?: string }) {
-  return <span className={cn("meta-chip", className)}>{icon}{children}</span>;
-}

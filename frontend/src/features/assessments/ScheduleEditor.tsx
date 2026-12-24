@@ -176,7 +176,7 @@ export function ScheduleDialog({ open, onOpenChange, schedule, defaultTz, busy, 
             <Input type="number" min={1} value={f.window_minutes} onChange={(e) => set("window_minutes", e.target.value)} />
           </Field>
           <Field label="Time zone" hint="Times below are wall-clock times in this zone.">
-            <Input list="tz-list" value={f.timezone} onChange={(e) => set("timezone", e.target.value)} />
+            <Input aria-label="Time zone" list="tz-list" value={f.timezone} onChange={(e) => set("timezone", e.target.value)} />
             <datalist id="tz-list">{tzs.map((t) => <option key={t} value={t} />)}</datalist>
           </Field>
         </div>

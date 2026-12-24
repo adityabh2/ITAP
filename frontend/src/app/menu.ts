@@ -56,7 +56,7 @@ export const ADMIN_MENU: MenuGroup[] = [
     key: "assessments", label: "Assessments", icon: ClipboardList, items: [
       {
         label: "Internal Campaigns", path: "/admin/exams/assessments", icon: ClipboardList, owns: ["/admin/assessments", "/admin/instances", "/admin/assess"],
-        description: "Create, schedule and follow examinations for employees.", action: { label: "Create campaign", to: "/admin/assess/create", perms: ["assessments.manage"] },
+        description: "Create, schedule and follow examinations for employees.", action: { label: "Create Assessment", to: "/admin/assess/create", perms: ["assessments.manage"] },
       },
       { label: "Examination Calendar", path: "/admin/exams/calendar", icon: CalendarDays, description: "Every scheduled examination, by month or as a list." },
       { label: "Question Bank", path: "/admin/bank/questions", tab: "Questions", icon: BookOpenCheck, with: ["/admin/bank/generator"], description: "Write, import, review and approve questions." },

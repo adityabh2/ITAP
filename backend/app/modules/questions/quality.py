@@ -25,7 +25,7 @@ from ...models import AttemptQuestion, Question, QuestionFlag, QuestionOption, R
 from ...services.audit import audit
 from ...utils import get_or_404, iso
 from ...utils.pagination import PageParams, envelope, fetch
-from .service import _norm, q_out, question_duplicates, question_stats
+from .service import _norm, q_out, question_duplicates, question_stats, refill_modules
 
 FAILURE_THRESHOLD = 70.0  # % of servings not answered fully correctly
 MIN_ATTEMPTS = 5
@@ -226,4 +226,6 @@ def quality_action(db: Session, cu: CurrentUser, qid: int, action: str, note: st
     audit(db, cu.id, f"question.quality_{action}", "question", q.id, {"status": old},
           {"status": q.status, "note": note, "flags_resolved": resolved})
     db.commit()
+    if old == "active" and q.status != "active" and q.module_id:
+        refill_modules(db, {q.module_id}, cu.id)
     return {**q_out(db, q), "flags_resolved": resolved}

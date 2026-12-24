@@ -57,12 +57,12 @@ export function Change({ v }: { v: number | null }) {
   return <span className={cn("tabular-nums font-medium", v > 0 ? "text-emerald-700" : v < 0 ? "text-red-700" : "text-slate-600")}>{v > 0 ? "+" : ""}{Number(v.toFixed(1))}</span>;
 }
 
-export function SortTh({ k, sort, onSort, children, className }: { k: string; sort: string; onSort: (v: string) => void; children: ReactNode; className?: string }) {
+export function SortTh({ k, sort, onSort, children, className, first }: { first?: "asc"; k: string; sort: string; onSort: (v: string) => void; children: ReactNode; className?: string }) {
   const dir = sort === k ? "ascending" : sort === `-${k}` ? "descending" : "none";
   const Icon = dir === "ascending" ? ArrowUp : dir === "descending" ? ArrowDown : ArrowUpDown;
   return (
     <th scope="col" aria-sort={dir} className={cn("th", className)}>
-      <button type="button" onClick={() => onSort(toggleSort(sort, k, k !== "name"))}
+      <button type="button" onClick={() => onSort(toggleSort(sort, k, k !== "name" && first !== "asc"))}
         className="inline-flex items-center gap-1 rounded-sm hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500">
         {children}<Icon aria-hidden className={cn("h-3 w-3", dir === "none" ? "opacity-40" : "text-accent-600")} />
       </button>

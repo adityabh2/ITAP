@@ -1,20 +1,21 @@
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, Flag, Gauge, FolderTree, HelpCircle, History, Pencil, Plus, SearchX, Trash2, Upload } from "lucide-react";
+import { AlertTriangle, Flag, Gauge, FolderTree, HelpCircle, History, Pencil, Plus, SearchX, SlidersHorizontal, Trash2, Upload } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import {
   Badge, Button, Card, CardHeader, Checkbox, ConfirmButton, DataPagination, Dialog, DialogClose, EmptyState, ErrorBox, Field, Input, Loading, MoreOptions, PageHeader,
-  ProgressBar, SearchField, Select, StatCard, StatGrid, StatusBadge, TBody, Td, Textarea, Th, THead, Table, Tabs, TabsContent, TabsList, TabsTrigger,
+  ProgressBar, SearchField, SearchSelect, Select, StatCard, StatGrid, StatusBadge, TBody, Td, Textarea, Th, THead, Table, Tabs, TabsContent, TabsList, TabsTrigger,
 } from "@/components/ui";
 import { ApiError, api, get, post, put, qs } from "@/services/api-client";
 import { useAction, useQuestionCategories, useSkills } from "@/hooks/useApi";
 import { useAuth } from "@/contexts/AuthContext";
 import { isDirty } from "@/hooks/useUnsavedGuard";
-import { fmtDate, fmtDateTime, pct } from "@/utils";
+import { fmtDateTime, pct } from "@/utils";
 import { DIFFICULTIES, DIFF_TONE, QTYPES, QUESTION_STATUSES, qtypeLabel, questionStatusLabel } from "@/components/shared/assessment";
 import { useListParams, useSearchParam } from "@/hooks/useListParams";
 import { QualityView } from "@/features/questions/QualityView";
+import { SortTh } from "@/features/performance-centre/PerformanceCentre";
 import { BulkBar, BulkSummary, type BulkResult } from "./BulkBar";
 import { bulkBody, emptySelection, headerState, isSelected, selectAllMatching, selectedCount, syncFilter, togglePage, toggleOne, type Selection } from "./selection";
 
@@ -130,7 +131,7 @@ function QuestionDialog({ open, onOpenChange, question }: { open: boolean; onOpe
   return (
     <Dialog open={open} onOpenChange={onOpenChange} wide title={question ? `Edit question #${question.id} (v${question.version})` : "New question"}
       dirty={!done && isDirty(base, f)}
-      description={used ? undefined : "Questions are validated by the server before saving."}
+      description={used ? undefined : "Choose the type, write the question and mark the correct answer."}
       footer={<>
         <DialogClose asChild><Button variant="secondary">Cancel</Button></DialogClose>
         <Button loading={busy} onClick={() => save(false)}>{used ? "Save as new version" : "Save"}</Button>
@@ -262,7 +263,7 @@ function HistoryDialog({ id, onClose }: { id: number | null; onClose: () => void
 
 // ======================================================================== bank tab
 
-const BANK_KEYS = ["q", "qtype", "category_id", "skill_id", "difficulty", "status", "tag", "sort"] as const;
+const BANK_KEYS = ["q", "qtype", "category_id", "skill_id", "module_id", "difficulty", "status", "tag", "sort"] as const;
 
 function BankTab({ onEdit, canManage }: { onEdit: (q: any | null) => void; canManage: boolean }) {
   const cats = useQuestionCategories();
@@ -281,6 +282,11 @@ function BankTab({ onEdit, canManage }: { onEdit: (q: any | null) => void; canMa
   });
   const catName = useMemo(() => new Map((cats.data ?? []).map((c) => [c.id, c.name])), [cats.data]);
   const skillName = useMemo(() => new Map((skills.data ?? []).map((s) => [s.id, s.name])), [skills.data]);
+  const mods = useQuery({ queryKey: ["opt-modules"], queryFn: () => get<any>("/modules?page_size=200"), staleTime: 60_000 });
+  const moduleRows: any[] = Array.isArray(mods.data) ? mods.data : mods.data?.items ?? [];
+  const [more, setMore] = useState(!!(filters.qtype || filters.category_id || filters.tag));
+  const sort = lp.get("sort", "-id");
+  const setSort = (v: string) => lp.set({ sort: v === "-id" ? "" : v });
   const act = useAction(({ id, action }: { id: number; action: string }) => post(`/questions/${id}/${action}`),
     { success: "Question updated", invalidate: [["questions"]] });
   // Selection survives paging; any filter or search change clears it (nothing outside the filters stays selected).
@@ -299,36 +305,41 @@ function BankTab({ onEdit, canManage }: { onEdit: (q: any | null) => void; canMa
 
   return (
     <Card>
-      <div className="grid grid-cols-2 gap-2 border-b border-slate-100 p-3 md:grid-cols-4 lg:grid-cols-7">
-        <Input className="col-span-2" aria-label="Search questions" placeholder="Search title or scenario…" value={term} onChange={(e) => setTerm(e.target.value)} />
-        <Select value={filters.qtype} onChange={(e) => setFilter("qtype", e.target.value)} aria-label="Type">
-          <option value="">All types</option>
-          {QTYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
-        </Select>
-        <Select value={filters.category_id} onChange={(e) => setFilter("category_id", e.target.value)} aria-label="Category">
-          <option value="">All categories</option>
-          {(cats.data ?? []).map((c) => <option key={c.id} value={c.id}>{c.parent_id ? `— ${c.name}` : c.name}</option>)}
-        </Select>
-        <Select value={filters.skill_id} onChange={(e) => setFilter("skill_id", e.target.value)} aria-label="Skill">
-          <option value="">All skills</option>
-          {(skills.data ?? []).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-        </Select>
-        <Select value={filters.difficulty} onChange={(e) => setFilter("difficulty", e.target.value)} aria-label="Difficulty">
+      <div className="flex flex-wrap items-center gap-2 border-b border-slate-100 p-3">
+        <Input className="w-full sm:w-64 sm:flex-1" aria-label="Search questions" placeholder="Search questions" value={term} onChange={(e) => setTerm(e.target.value)} />
+        <SearchSelect className="w-full sm:w-44" aria-label="Skill" placeholder="All skills" options={(skills.data ?? []).map((s) => ({ value: s.id, label: s.name }))}
+          value={numOrNull(filters.skill_id)} onChange={(v) => setFilter("skill_id", v ? String(v) : "")} />
+        <SearchSelect className="w-full sm:w-44" aria-label="Module" placeholder="All modules" options={moduleRows.map((m) => ({ value: m.id, label: m.name }))}
+          value={numOrNull(filters.module_id)} onChange={(v) => setFilter("module_id", v ? String(v) : "")} />
+        <Select className="w-[calc(50%-4px)] sm:w-40" value={filters.difficulty} onChange={(e) => setFilter("difficulty", e.target.value)} aria-label="Difficulty">
           <option value="">Any difficulty</option>
-          {DIFFICULTIES.map((d) => <option key={d} value={d}>{d}</option>)}
+          {DIFFICULTIES.map((d) => <option key={d} value={d}>{d[0].toUpperCase() + d.slice(1)}</option>)}
         </Select>
-        <Select value={filters.status} onChange={(e) => setFilter("status", e.target.value)} aria-label="Status">
+        <Select className="w-[calc(50%-4px)] sm:w-40" value={filters.status} onChange={(e) => setFilter("status", e.target.value)} aria-label="Status">
           {QUESTION_STATUSES.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
           <option value="all">All statuses</option>
         </Select>
-        <Input aria-label="Filter by tag" placeholder="Tag" value={filters.tag} onChange={(e) => setFilter("tag", e.target.value)} />
+        <Button variant="secondary" aria-expanded={more} onClick={() => setMore(!more)}><SlidersHorizontal className="h-4 w-4" /> More filters</Button>
       </div>
+      {more && (
+        <div className="grid gap-2 border-b border-slate-100 bg-slate-50/60 p-3 sm:grid-cols-3">
+          <Select value={filters.qtype} onChange={(e) => setFilter("qtype", e.target.value)} aria-label="Type">
+            <option value="">All types</option>
+            {QTYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
+          </Select>
+          <Select value={filters.category_id} onChange={(e) => setFilter("category_id", e.target.value)} aria-label="Category">
+            <option value="">All categories</option>
+            {(cats.data ?? []).map((c) => <option key={c.id} value={c.id}>{c.parent_id ? `— ${c.name}` : c.name}</option>)}
+          </Select>
+          <Input aria-label="Filter by tag" placeholder="Tag" value={filters.tag} onChange={(e) => setFilter("tag", e.target.value)} />
+        </div>
+      )}
       <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 text-xs text-slate-500">
-        <span>{list.data ? `${total.toLocaleString("en-IN")} question${total === 1 ? "" : "s"}` : ""}</span>
-        <label className="inline-flex items-center gap-2">Sort
-          <Select className="h-8 w-auto py-0 text-xs" value={lp.get("sort", "-id")} onChange={(e) => lp.set({ sort: e.target.value === "-id" ? "" : e.target.value })} aria-label="Sort questions">
-            <option value="-id">Newest first</option><option value="id">Oldest first</option><option value="title">Question A–Z</option>
-            <option value="-updated">Recently changed</option>
+        <span aria-live="polite">{list.data ? `${total.toLocaleString("en-IN")} question${total === 1 ? "" : "s"}` : ""}</span>
+        <label className="inline-flex items-center gap-2">Sort by
+          <Select className="h-8 w-auto py-0 text-xs" value={["-id", "id", "-updated"].includes(sort) ? sort : ""} onChange={(e) => e.target.value && setSort(e.target.value)} aria-label="Sort questions">
+            <option value="-id">Newest first</option><option value="id">Oldest first</option><option value="-updated">Recently changed</option>
+            <option value="" disabled>Column</option>
           </Select>
         </label>
       </div>
@@ -353,7 +364,12 @@ function BankTab({ onEdit, canManage }: { onEdit: (q: any | null) => void; canMa
                     disabled={stale} onChange={(e) => setSel(togglePage(sel, pageIds, e.target.checked))} />
                 </Th>
               )}
-              <Th>Question</Th><Th>Category / skill</Th><Th>Marks</Th><Th>Used</Th><Th>Status</Th><Th>Created</Th><Th className="text-right">Actions</Th>
+              <SortTh k="title" sort={sort} onSort={setSort} first="asc">Question</SortTh>
+              <SortTh k="skill" sort={sort} onSort={setSort} first="asc">Skill</SortTh>
+              <SortTh k="module" sort={sort} onSort={setSort} first="asc">Module</SortTh>
+              <SortTh k="difficulty" sort={sort} onSort={setSort} first="asc">Difficulty</SortTh>
+              <SortTh k="status" sort={sort} onSort={setSort} first="asc">Status</SortTh>
+              <Th className="text-right">Times used</Th><Th className="text-right"><span className="sr-only">Actions</span></Th>
             </THead>
             <TBody>
               {list.data.items.map((q) => (
@@ -361,37 +377,26 @@ function BankTab({ onEdit, canManage }: { onEdit: (q: any | null) => void; canMa
                   {canManage && (
                     <Td className="w-10">
                       <input type="checkbox" aria-label={`Select question ${q.id}`} className="h-4 w-4 rounded accent-accent-500"
-                        checked={isSelected(sel, q.id)} disabled={stale} onChange={() => setSel(toggleOne(sel, q.id, pageIds))} />
+                        checked={isSelected(sel, q.id)} disabled={stale} onChange={() => setSel(toggleOne(sel, q.id))} />
                     </Td>
                   )}
-                  <Td className="max-w-md">
+                  <Td className="min-w-[260px] max-w-md">
                     <div className="line-clamp-2 font-medium text-slate-800">{q.title}</div>
-                    <div className="mt-1 flex flex-wrap items-center gap-1 text-[11px] text-slate-500">
-                      <span className="rounded bg-slate-100 px-1.5 py-0.5 font-medium text-slate-600">{qtypeLabel(q.qtype)}</span>
-                      <Badge tone={DIFF_TONE[q.difficulty]}>{q.difficulty}</Badge>
-                      <span>#{q.id} · v{q.version}</span>
-                      {q.tags?.map((t: string) => <Badge key={t}>{t}</Badge>)}
+                    <div className="mt-1 text-xs text-slate-500">
+                      {[`#${q.id}`, qtypeLabel(q.qtype), `${q.marks} mark${q.marks === 1 ? "" : "s"}`, q.version > 1 ? `version ${q.version}` : "", catName.get(q.category_id) ?? "", ...(q.tags ?? [])].filter(Boolean).join(" · ")}
                     </div>
                   </Td>
-                  <Td className="text-xs">
-                    <div>{catName.get(q.category_id) ?? "—"}{q.subcategory_id ? ` / ${catName.get(q.subcategory_id) ?? ""}` : ""}</div>
-                    <div className="text-slate-500">{skillName.get(q.skill_id) ?? ""}</div>
-                  </Td>
-                  <Td className="tabular-nums">{q.marks}{q.negative_marks ? <span className="text-xs text-red-600"> −{q.negative_marks}</span> : null}</Td>
-                  <Td className="tabular-nums">{q.usage_count}</Td>
-                  <Td>{q.status === "draft" ? <Badge tone="amber">Pending review</Badge> : <StatusBadge status={q.status} label={questionStatusLabel(q.status)} />}</Td>
-                  <Td className="whitespace-nowrap text-xs text-slate-500">{q.created_at ? fmtDate(q.created_at) : "—"}</Td>
+                  <Td>{skillName.get(q.skill_id) ?? <span className="text-slate-400">None</span>}</Td>
+                  <Td>{q.module_name ?? <span className="text-slate-400">None</span>}</Td>
+                  <Td><Badge tone={DIFF_TONE[q.difficulty]}>{q.difficulty[0].toUpperCase() + q.difficulty.slice(1)}</Badge></Td>
+                  <Td>{q.status === "draft" ? <Badge tone="amber">Waiting for approval</Badge> : <StatusBadge status={q.status} label={questionStatusLabel(q.status)} />}</Td>
+                  <Td className="text-right tabular-nums">{q.usage_count}</Td>
                   <Td className="whitespace-nowrap text-right">
-                    <Button size="sm" variant="ghost" onClick={() => setHistoryId(q.id)}><History className="h-3.5 w-3.5" /> History</Button>
                     {canManage && q.status === "active" && <Button size="sm" variant="ghost" onClick={() => onEdit(q)}><Pencil className="h-3.5 w-3.5" /> Edit</Button>}
-                    {canManage && q.status === "active" && (
-                      <ConfirmButton variant="ghost" title="Archive question" confirmLabel="Archive"
-                        message="Archived questions are no longer picked for new attempts. Past attempts are unaffected and you can restore it later."
-                        onConfirm={() => act.mutateAsync({ id: q.id, action: "archive" })}>Archive</ConfirmButton>
-                    )}
                     {canManage && (q.status === "archived" || q.status === "blocked") && (
                       <Button size="sm" variant="ghost" onClick={() => act.mutate({ id: q.id, action: "restore" })}>Restore</Button>
                     )}
+                    <Button size="sm" variant="ghost" onClick={() => setHistoryId(q.id)}><History className="h-3.5 w-3.5" /> History</Button>
                   </Td>
                 </tr>
               ))}
@@ -420,10 +425,10 @@ function CategoriesTab({ canManage }: { canManage: boolean }) {
 
   return (
     <Card>
-      <CardHeader title="Question categories" description="Top-level categories can have subcategories. Blueprint rules select by category."
+      <CardHeader title="Question categories" description="Group questions by topic. A category can have subcategories."
         actions={canManage && <Button size="sm" onClick={() => { setErr(""); setEdit({ name: "", parent_id: "" }); }}><Plus className="h-3.5 w-3.5" /> New category</Button>} />
       {cats.isLoading ? <Loading /> : cats.error ? <div className="p-4"><ErrorBox error={cats.error} /></div> : !top.length ? (
-        <EmptyState icon={<FolderTree />} title="No categories yet" description="Create categories to organise the question bank and build blueprints." />
+        <EmptyState icon={<FolderTree />} title="No categories yet" description="Add a category to group your questions." />
       ) : (
         <Table>
           <THead><Th>Name</Th><Th>Subcategories</Th><Th className="text-right">Actions</Th></THead>
@@ -527,15 +532,15 @@ function ImportTab() {
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
       <Card className="lg:col-span-2">
-        <CardHeader title="Import questions" description="Upload CSV or XLSX. A dry run validates every row first; the commit is all-or-nothing." />
+        <CardHeader title="Import questions" description="Upload a CSV or Excel file. Every row is checked first. If one row has an error, nothing is imported." />
         <div className="space-y-4 p-5">
           <div className="flex flex-wrap items-center gap-3">
             <input type="file" aria-label="Question import file (CSV or XLSX)" accept=".csv,.xlsx" className="text-sm" onChange={(e) => { setFile(e.target.files?.[0] ?? null); setResult(null); setError(null); }} />
-            <Button variant="secondary" loading={busy && !result} disabled={!file} onClick={() => run(true)}><Upload className="h-4 w-4" /> Validate (dry run)</Button>
+            <Button variant="secondary" loading={busy && !result} disabled={!file} onClick={() => run(true)}><Upload className="h-4 w-4" /> Check the file</Button>
             <ConfirmButton size="md" variant="primary" disabled={!file || !result?.dry_run || invalid > 0 || rows.length === 0}
               title="Import questions" confirmLabel="Import"
               message={`Import ${rows.length} question(s)? If any row fails on the server, nothing is imported.`}
-              onConfirm={() => run(false)}>Commit import</ConfirmButton>
+              onConfirm={() => run(false)}>Import</ConfirmButton>
           </div>
           <ErrorBox error={error} />
           {result && (
@@ -543,7 +548,7 @@ function ImportTab() {
               <div className="flex gap-3 text-sm">
                 <Badge tone="green">{rows.length - invalid} valid</Badge>
                 <Badge tone={invalid ? "red" : "slate"}>{invalid} with errors</Badge>
-                {result.dry_run ? <span className="text-xs text-slate-500">Dry run — nothing saved yet.</span>
+                {result.dry_run ? <span className="text-xs text-slate-500">Nothing is saved yet.</span>
                   : result.failed ? <span className="text-xs text-red-600">Nothing was imported.</span>
                   : <span className="text-xs text-emerald-700">Imported.</span>}
               </div>
@@ -668,15 +673,15 @@ export default function Questions() {
 
   return (
     <div>
-      <PageHeader title="Question bank" description="Versioned questions, categories, bulk import and quality analytics."
+      <PageHeader title="Question Bank" description="Write, import and approve the questions used in assessments."
         actions={canManage && <Button onClick={() => openEdit(null)}><Plus className="h-4 w-4" /> New question</Button>} />
       <Tabs value={tab} onValueChange={setTab}>
         <TabsList>
-          <TabsTrigger value="bank">Question bank</TabsTrigger>
+          <TabsTrigger value="bank">Questions</TabsTrigger>
           <TabsTrigger value="categories">Categories</TabsTrigger>
           {canManage && <TabsTrigger value="import">Import</TabsTrigger>}
           {canManage && <TabsTrigger value="quality">Quality</TabsTrigger>}
-          <TabsTrigger value="analytics">Analytics</TabsTrigger>
+          <TabsTrigger value="analytics">Results by question</TabsTrigger>
         </TabsList>
         <TabsContent value="bank"><BankTab onEdit={openEdit} canManage={canManage} /></TabsContent>
         <TabsContent value="categories"><CategoriesTab canManage={canManage} /></TabsContent>

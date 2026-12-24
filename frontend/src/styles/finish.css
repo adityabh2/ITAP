@@ -69,21 +69,9 @@ tbody tr:hover { background-color: color-mix(in srgb, var(--brand) 5%, transpare
 a.timeline-body:hover { background: var(--hov); border-color: var(--line); }
 .timeline-item:hover .timeline-node { transform: scale(1.1); background: color-mix(in srgb, var(--tl) 22%, var(--card-solid)); }
 
-/* Small bordered facts shown in a row under a title. */
-.meta-chip { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border-radius: 999px; font-size: 12px; font-weight: 500;
-  color: var(--ink); background: var(--card-solid); border: 1px solid var(--line); white-space: nowrap; }
-.meta-chip svg { width: 13px; height: 13px; color: var(--mut); }
-
 @layer components { .card { position: relative; } }
 
-/* Workbench: the plain working surface at the top of the Examinations page (not a dashboard banner). */
-.workbench { position: relative; overflow: hidden; border-radius: 18px; border: 1px solid var(--line); background: var(--card-solid); }
-.stepper { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 4px; }
-.stepper li { display: inline-flex; align-items: center; gap: 8px; font-size: 12.5px; font-weight: 500; color: var(--mut); }
-.stepper li > b { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; font-size: 11px; font-weight: 600;
-  color: var(--brand); background: var(--brand-soft); border: 1px solid color-mix(in srgb, var(--brand) 22%, transparent); }
-html.dark .stepper li > b { color: #a9c1ff; background: rgba(91, 140, 255, 0.14); }
-.stepper li:not(:last-child)::after { content: ""; width: 22px; height: 1px; margin: 0 6px; background: var(--control-line); }
+/* Blocks of a page rise in one after the other. */
 .rise-in > * { animation: rise-in 0.5s var(--ease-standard) backwards; }
 .rise-in > *:nth-child(2) { animation-delay: 0.06s; } .rise-in > *:nth-child(3) { animation-delay: 0.12s; }
 .rise-in > *:nth-child(n + 4) { animation-delay: 0.18s; }
