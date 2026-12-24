@@ -21,7 +21,7 @@ function Delta({ v }: { v?: number | null }) {
 export default function DepartmentComparison() {
   const [start, setStart] = useState(todayIso(-90));
   const [end, setEnd] = useState(todayIso());
-  const [selected, setSelected] = useState<number | null>(null);
+  const [selected, setSelected] = useState<number | null | undefined>(undefined);  // null is a real choice: people without a department
   const params = { start: start ? localInputToIso(`${start}T00:00`) : "", end: end ? localInputToIso(`${end}T23:59`) : "" };
   const q = useQuery({ queryKey: ["department-comparison", params], queryFn: () => get<any>(`/dashboard/departments/comparison${qs(params)}`) });
   const d = q.data;

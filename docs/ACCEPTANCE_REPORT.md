@@ -1,10 +1,103 @@
-# TALVO: Acceptance Report for the Final Master Brief (23 Dec 2026)
+# TALVO: Acceptance Report
+
+## Product restructuring (24 Dec 2026)
+
+The work is on the branch `talvo-restructure`. It is not on the live server.
+
+### 1. What changed
+
+| Area | Change |
+|---|---|
+| Navigation | Eight administrator sections, six employee pages, five recruiter pages. Candidates keep their own restricted page. Old addresses still work. |
+| Dashboard | Six figures, charts that do not repeat them, one to-do list and an employee table. Employees only; every filter reaches every figure. |
+| Employee home | What to do now, examinations, released results, score by month, skills, notifications, activity. |
+| First sign-in | Password, then the skills a role needs come first in one short page, with a level for each skill. |
+| Employees | Active, Pending activation and Inactive with counts from the server. |
+| Skills | Skill Catalogue, Department Skills and Designation Skills are separate pages over the existing tables. |
+| Question Bank | Module and usage columns, sorting, exact bulk selection, module pools refilled after bulk actions. |
+| Internal campaigns | Opens on the campaign list. Five steps; scoring, behaviour and security are "More Options" on step 3. |
+| Recruitment | Shorter dashboard, job page, candidate list and pipeline. Candidate actions are in the candidate's own window. |
+| Wording and look | Simple business terms, one page header, fewer cards, no decorative gradients in the working pages. |
+
+Defects fixed: `DEFECT_REGISTER.md`, N-001 to N-012.
+
+### 2. Checked by automated tests
+
+| Check | Result |
+|---|---|
+| Backend suite (SQLite) | 752 passed, 0 failed, 6 skipped because they need PostgreSQL |
+| PostgreSQL 17 | those 6 passed; 45 more tests on the changed areas (question bank, integrity, activity, dashboard, employee lists) passed there too |
+| Frontend | 263 tests passed, type check 0 errors, production build succeeded |
+| Backend lint | clean |
+| Migration 0029 on PostgreSQL 17 | up, down to 0028 and up again; no difference between tables and models |
+
+These cover, among others: papers without a shared question, concurrent allocation, late answers refused, submitting twice, access by
+role, candidate isolation, credentials replaced, imports checked before saving, and bulk actions on the question bank.
+
+### 3. Checked by hand in a browser (test database, invented people)
+
+- **Campaign for two departments:** DevOps and Networking chosen together, 16 people counted once. With too few questions the page
+  named the missing number for each skill and did not offer a silent repeat. After questions were added it was published:
+  16 papers, 32 questions, 32 different ones.
+- **Employee:** opened that examination, answered, submitted, saw the result, and it appeared on My Home with a notification.
+- **First sign-in:** the skills page offered the role's skills first, saved, and led to My Home.
+- **Candidate:** saw only their own assessment; administrator pages and six administrator and employee addresses refused them. Answered
+  three questions, left the page, came back to the same three answers with the clock still running, and submitted. The recruiter's
+  dashboard counted the result.
+- **Page widths:** 51 administrator pages at 375, 768, 1024, 1440 and 1920 px (255 views). No page is wider than the screen, every field
+  and button has a name, and each page has one main heading. One page (an employee's record at 1024 px) was 5 px too wide; it was
+  corrected and measured again. 13 employee pages were checked at 375 px.
+
+The person's session was opened by a local test helper. The sign-in forms were not typed into; automated tests cover them.
+
+### 4. Not tested
+
+- Camera, microphone, screen sharing and recording with real hardware. Automated tests simulate them.
+- Real e-mail delivery: no mail server is set up here.
+- AI question generation against the real service.
+- 1,000 people taking an examination at once. The last load test (PR #2) had 500 people, 100 at a time: all finished, but saving an
+  answer took a median of 1.0 s against a target of 0.5 s.
+- A full accessibility audit with a screen reader. Labels, headings and page width were checked by script only.
+- Repeatable browser tests kept in the project (Playwright): they need a new package, so they wait for the owner's decision.
+
+### 5. Needs something from outside
+
+A mail server, an AI key if AI drafts are wanted, and one person with a real camera and microphone.
+
+### 6. Known limits
+
+- One organisation for each installation (R-011).
+- The Performance Centre adds up in the application; not measured with tens of thousands of assignments (D-079).
+- `npm audit` reports faults in react-router 6 and zod 3. The fixes are major upgrades and should be a separate change (T-014).
+- Several people behind one internet address can lock each other out of sign-in for a while (D-015, kept on purpose).
+
+### 7. Database and API
+
+Migration **0029** adds `user_topics.level` (empty for everyone; no row is changed). Going back to 0028 removes only that column.
+
+| Address | Change |
+|---|---|
+| `GET /employees` | new filter `account=active, pending or inactive`; the answer includes `counts` |
+| `GET /departments/{id}/skills`, `GET /designations/{id}/skills` | new: the skills each requires |
+| `GET /dashboard/home` | new: `sections`, `designation_id`, `skill_id`, and a `summary` part |
+| `GET /questions` | sorts by `module`, `skill`, `status`, `difficulty`; rows include `module_name` |
+| bulk question actions | `exclude_ids` with "all matching" |
+| `PUT /me/expertise`, onboarding | optional `levels` |
+| `GET /security/overview` | the attempt figures follow `assessment_id` and `user_id`; dates are days in the organisation's time zone |
+
+### 8. Before going live
+
+Take a database backup, run the migration, and try one Proctored examination with a real camera.
+
+---
+
+# Earlier: Final Master Brief (23 Dec 2026)
 
 Status words: **Tested** = built, and an automated test, a measurement or a walk through the browser passed.
 **Partly tested** = built; the missing check is named. **Blocked** = needs something only the owner can supply.
 **Not implemented** = not built.
 
-The work is on the branch `talvo-master-brief`. It is not on the live server.
+This work was merged in pull request #2 and is on the live server.
 
 ## 1. What was found and fixed
 

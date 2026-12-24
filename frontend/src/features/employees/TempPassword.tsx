@@ -63,8 +63,8 @@ export function TempPasswordRows({ uid, name, hasTemp, disabled }: { uid: number
           {shown && <TempPasswordReveal password={shown} />}
         </div>
       )}
-      <div className="flex items-center justify-between gap-3">
-        <span className="text-xs text-slate-500">Give a temporary password. They must choose their own at next sign-in.</span>
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+        <span className="min-w-[140px] flex-1 text-xs text-slate-500">Give a temporary password. They must choose their own at next sign-in.</span>
         <Button size="sm" variant="secondary" disabled={disabled} onClick={() => setOpen(true)}>Set temporary password</Button>
       </div>
       {open && (
