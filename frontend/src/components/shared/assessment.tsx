@@ -164,7 +164,7 @@ export function MultiPicker<T extends { id: number }>({ items, value, onChange, 
         <Search aria-hidden className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-slate-400" />
         <Input className="pl-8" placeholder={placeholder} aria-label={placeholder.replace(/…$/, "")} value={q} onChange={(e) => setQ(e.target.value)} />
       </div>
-      <div className="mt-1 max-h-40 overflow-y-auto rounded-md border border-slate-200" aria-busy={pending || undefined}>
+      <div className="mt-1 max-h-56 overflow-y-auto rounded-md border border-slate-200" aria-busy={pending || undefined}>
         {pending ? (
           <div className="flex items-center gap-2 px-3 py-2 text-xs text-slate-500" role="status"><Spinner className="h-3.5 w-3.5" /> Loading…</div>
         ) : failed ? (
@@ -173,9 +173,9 @@ export function MultiPicker<T extends { id: number }>({ items, value, onChange, 
           <div className="px-3 py-2 text-xs text-slate-400">{(items ?? []).length === 0 ? emptyText : "No matches"}</div>
         ) : filtered.map((i) => (
           <button type="button" key={i.id} onClick={() => { onChange([...value, i.id]); setQ(""); }}
-            className="flex w-full items-center justify-between px-3 py-1.5 text-left text-sm hover:bg-slate-50">
-            <span>{getLabel(i)}</span>
-            {getSub && <span className="text-xs text-slate-400">{getSub(i)}</span>}
+            className="block w-full px-3 py-1.5 text-left text-sm hover:bg-slate-50">
+            <span className="block truncate">{getLabel(i)}</span>
+            {getSub && <span className="block truncate text-xs text-slate-500">{getSub(i)}</span>}
           </button>
         ))}
       </div>

@@ -57,7 +57,7 @@ export function AudienceBreakdown({ q, personal, onExclude, unticked = [], onInc
       {p.rows.length > 0 && (
         <div className="overflow-hidden rounded-xl border border-slate-200">
           <table className="w-full text-sm">
-            <thead><tr className="bg-slate-50 text-left text-xs text-slate-500"><th className="px-3 py-2 font-medium">Department</th><th className="px-3 py-2 font-medium">Designation</th><th className="px-3 py-2 text-right font-medium">Candidates</th></tr></thead>
+            <thead><tr className="bg-slate-50 text-left text-xs text-slate-500"><th className="px-3 py-2 font-medium">Department</th><th className="px-3 py-2 font-medium">Designation</th><th className="px-3 py-2 text-right font-medium">People</th></tr></thead>
             <tbody className="divide-y divide-slate-100">
               {p.rows.map((r, i) => (
                 <tr key={i}><td className="px-3 py-1.5 text-slate-800">{r.department ?? <span className="text-slate-400">Not set</span>}</td>

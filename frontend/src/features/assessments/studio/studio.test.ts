@@ -15,6 +15,8 @@ const tpl = {
 describe("exam studio config helpers", () => {
   it("splits questions by the difficulty mix like the server", () => {
     expect(mixCounts(tpl)).toEqual({ easy: 4, medium: 4, hard: 2 });
+    expect(mixCounts({ questions: 5, mix_shares: { easy: 0.3, medium: 0.5, hard: 0.2 } })).toEqual({ easy: 1, medium: 3, hard: 1 });
+    expect(mixCounts({ questions: 3, mix_shares: { easy: 0.3, medium: 0.5, hard: 0.2 } })).toEqual({ easy: 1, medium: 1, hard: 1 });
   });
   it("labels the overall difficulty", () => {
     expect(difficultyOf({ easy: 0.5, medium: 0.4, hard: 0.1 })).toBe("Easy");

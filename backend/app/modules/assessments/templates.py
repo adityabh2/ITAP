@@ -407,7 +407,7 @@ def _public(t: ExamTemplate, cu: CurrentUser | None = None) -> dict:
                              "result_policy", "show_correct_answers", "qtypes", "negative_marking", "shuffle_questions",
                              "shuffle_options", "navigation", "multi_select", "instructions", "unique_papers",
                              "window_hours", "skill_ids", "security", "level", "allow_repeats", "best_for")},
-        "mix": {d: round(c["mix"].get(d, 0) * c["questions"]) for d in DIFFICULTIES}, "mix_shares": c["mix"],
+        "mix": split_mix(c["mix"], c["questions"]), "mix_shares": c["mix"],
         "difficulty": _difficulty_label(c["mix"]),
     }
 
@@ -609,6 +609,18 @@ def pool_questions(db: Session, skill_ids: list[int], qtypes: list[str] | None, 
     return [{"id": q.id, "title": q.title, "qtype": q.qtype, "difficulty": q.difficulty, "marks": q.marks,
              "skill_id": q.skill_id, "skill": names.get(q.skill_id), "source": q.source}
             for q in db.scalars(stmt.order_by(Question.id.desc()).limit(limit))]
+
+
+def split_mix(mix: dict, total: int) -> dict[str, int]:
+    """`total` questions over the difficulty shares; what rounding leaves goes to the largest remainders (the larger band when equal), so it always adds up."""
+    share = {d: float(mix.get(d, 0) or 0) for d in DIFFICULTIES}
+    whole = sum(share.values()) or 1.0
+    exact = {d: share[d] / whole * total for d in DIFFICULTIES}
+    counts = {d: int(exact[d] + 1e-9) for d in DIFFICULTIES}
+    order = sorted(DIFFICULTIES, key=lambda d: (-round(exact[d] - counts[d], 6), -share[d]))
+    for d in order[:total - sum(counts.values())]:
+        counts[d] += 1
+    return counts
 
 
 def build_blueprint(db: Session, cfg: dict, skill_ids: list[int], total: int) -> tuple[list[dict], list[str]]:

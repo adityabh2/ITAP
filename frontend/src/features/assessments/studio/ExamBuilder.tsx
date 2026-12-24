@@ -458,7 +458,7 @@ function Builder({ templates, initial, offerResume, prefillModule = null }: {
 
       <Stepper step={d.step} setStep={go} done={done} />
 
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[1fr_300px]">
+      <div className={cn("grid grid-cols-1 gap-5", d.step !== LAST_STEP && "lg:grid-cols-[1fr_300px]")}>
         <div key={d.step} className="min-w-0 space-y-5 animate-slide-in">
           {d.step === 0 && (
             <>
@@ -558,10 +558,6 @@ function Builder({ templates, initial, offerResume, prefillModule = null }: {
                   ? `${excluded} chosen ${excluded === 1 ? "person can" : "people can"} see the answer keys (administrators / question managers) and will not be given this exam.`
                   : "Administrators and question managers can see the answer keys, so they are never given an exam."}</p>
               </Panel>
-              <div>
-                <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-400">More settings <span className="font-normal normal-case">— optional; the template's defaults are already applied</span></div>
-                <AdvancedSettings cfg={d.cfg} set={setCfg} />
-              </div>
             </>
           )}
 
@@ -703,6 +699,10 @@ function Builder({ templates, initial, offerResume, prefillModule = null }: {
                 )}
                 <GeneratedReview items={generated} setItems={setGenerated} onChanged={afterReview} canApprove={canApprove} />
               </Panel>
+              <div>
+                <div className="mb-2 text-xs font-semibold text-slate-900">More Options <span className="font-normal text-slate-500">— optional; the template's defaults are already applied</span></div>
+                <AdvancedSettings cfg={d.cfg} set={setCfg} />
+              </div>
             </>
           )}
 
@@ -784,8 +784,8 @@ function Builder({ templates, initial, offerResume, prefillModule = null }: {
 
           {d.step === LAST_STEP && (
             <>
-              <Panel title={d.publish_mode === "draft" ? "Review" : "Publish Examination Campaign"} icon={<ListChecks />}>
-                {d.publish_mode !== "draft" && <p className="mb-3 text-sm text-slate-600">This creates one examination for everyone chosen. Each person is counted once.</p>}
+              <Panel title="Review" icon={<ListChecks />}>
+                {d.publish_mode !== "draft" && <p className="mb-3 text-sm text-slate-600">This creates one campaign for everyone chosen. Each person is counted once.</p>}
                 <dl className="grid grid-cols-1 gap-x-6 sm:grid-cols-2">
                   {summary.map(([k, v]) => (
                     <div key={k} className="flex gap-3 border-b border-slate-100 py-2">
@@ -836,8 +836,8 @@ function Builder({ templates, initial, offerResume, prefillModule = null }: {
           </div>
         </div>
 
-        {/* Live summary */}
-        <aside className="lg:sticky lg:top-20 lg:self-start">
+        {/* Live summary; the review step shows the same facts in full */}
+        <aside className={cn("lg:sticky lg:top-20 lg:self-start", d.step === LAST_STEP && "hidden")}>
           <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-card">
             <div className="bg-navy-900 px-4 py-3 text-white">
               <div className="text-[11px] font-semibold uppercase tracking-wide text-indigo-200">Summary</div>

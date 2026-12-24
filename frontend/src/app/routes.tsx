@@ -55,8 +55,9 @@ function RequireAuth({ children }: { children: ReactNode }) {
   }
   if (loc.pathname === "/candidate") return <Navigate to="/" replace />;
   if (me.user.must_change_password) return <FirstPassword />;
-  // Then an employee says which department and designation they have and what they work with.
-  if (me.onboarding_required) return <Onboarding />;
+  // Then an employee says which department and designation they have and what they work with. An examination has a
+  // closing time, so this never stands in front of one.
+  if (me.onboarding_required && !loc.pathname.startsWith("/exam/")) return <Onboarding />;
   return <>{children}</>;
 }
 

@@ -99,6 +99,7 @@ def test_get_endpoints_never_leak_secrets(f, admin, db):
     db.commit()
     ids = {
         "job_id": job["id"], "app_id": application["id"],
+        "desig_id": f.api("POST", "/designations", admin, 201, json={"name": "Hardening analyst"}).json()["id"],
         "user_id": made["user_id"], "dept_id": _first(db, Department), "skill_id": _first(db, Skill),
         "wid": _first(db, WorkItem), "gid": _first(db, EmployeeGoal), "qid": _first(db, Question),
         "mid": _first(db, WorkModule), "aid": _first(db, Assessment), "iid": made["instance_id"],

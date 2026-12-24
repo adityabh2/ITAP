@@ -14,7 +14,7 @@ from sqlalchemy import select
 from ...models import Question, Skill, User
 from ..question_allocation import profile
 from ..question_allocation.service import capacity_for_settings, catalog, history_on, served_history
-from .templates import DIFFICULTIES, build_blueprint
+from .templates import DIFFICULTIES, build_blueprint, split_mix
 
 MAX_PEOPLE_CHECKED = 200  # shared papers are checked per person; beyond this the first 200 stand for the group
 
@@ -35,15 +35,13 @@ def _relaxed(blueprint: list[dict]) -> list[dict]:
 
 def personal_blueprint(cfg: dict, total: int) -> list[dict]:
     """`total` questions per person from that person's own topics, split by the template's difficulty mix so every
-    paper has the same shape. The largest band takes what rounding leaves."""
+    paper has the same shape. Rounding is by largest remainder."""
     qtypes = cfg.get("qtypes") or []
     extra = {"qtypes": qtypes} if qtypes else {}
     mix = {d: float((cfg.get("mix") or {}).get(d, 0) or 0) for d in DIFFICULTIES}
     if not any(mix.values()):
         return [{"scope": "own_topics", "count": total, **extra}]
-    counts = {d: int(mix[d] * total) for d in DIFFICULTIES}
-    counts[max(DIFFICULTIES, key=lambda d: mix[d])] += total - sum(counts.values())
-    return [{"scope": "own_topics", "difficulty": d, "count": n, **extra} for d, n in counts.items() if n > 0]
+    return [{"scope": "own_topics", "difficulty": d, "count": n, **extra} for d, n in split_mix(mix, total).items() if n > 0]
 
 
 def _check_personal(db: Session, cfg: dict, total: int, people: list[int], unique: bool, allow_repeats: bool) -> dict:
