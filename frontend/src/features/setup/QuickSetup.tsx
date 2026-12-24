@@ -32,7 +32,7 @@ export default function QuickSetup() {
   return (
     <div className="mx-auto max-w-5xl space-y-5">
       <div>
-        <h1 className="font-display text-2xl font-bold text-slate-900">Quick setup</h1>
+        <h2 className="text-lg font-semibold text-slate-900">Quick setup</h2>
         <p className="mt-1 text-sm text-slate-500">Name your organisation, add departments and add people. Everything is saved as you go.</p>
       </div>
       <OrgSection />

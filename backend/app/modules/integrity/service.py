@@ -6,6 +6,7 @@ confirmed | escalated). Every read is scoped (scope.build); out-of-scope ids ans
 `unauthorized_access` server events. Endpoint functions commit their own work.
 """
 from datetime import date, datetime, time, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 import jwt
 from fastapi import HTTPException
@@ -40,15 +41,21 @@ MAX_SCAN = 20000  # rows aggregated in Python for dashboards / reports
 
 # --------------------------------------------------------------------------- small helpers
 
-def _parse_dt(value: str | None, end: bool = False) -> datetime | None:
-    """Accepts an ISO date (whole day; `end` = inclusive end of that day) or an ISO datetime."""
+def _zone(db: Session) -> ZoneInfo:
+    from ..module_exams.service import org_tz
+    return ZoneInfo(org_tz(db))
+
+
+def _parse_dt(db: Session, value: str | None, end: bool = False) -> datetime | None:
+    """Accepts an ISO date (a whole day in the organisation's time zone; `end` = inclusive end of that day) or an ISO
+    datetime."""
     if not value:
         return None
     v = value.strip()
     try:
         if len(v) == 10:
             d = date.fromisoformat(v)
-            dt = datetime.combine(d + timedelta(days=1) if end else d, time.min, tzinfo=timezone.utc)
+            dt = datetime.combine(d + timedelta(days=1) if end else d, time.min, tzinfo=_zone(db)).astimezone(timezone.utc)
             return dt - timedelta(microseconds=1) if end else dt
         dt = datetime.fromisoformat(v.replace("Z", "+00:00"))
         return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
@@ -56,9 +63,9 @@ def _parse_dt(value: str | None, end: bool = False) -> datetime | None:
         raise HTTPException(422, f"Invalid date: {value}")
 
 
-def _range(start: str | None, end: str | None) -> tuple[datetime, datetime]:
-    e = _parse_dt(end, end=True) or clock.now()
-    s = _parse_dt(start) or (e - timedelta(days=DEFAULT_RANGE_DAYS))
+def _range(db: Session, start: str | None, end: str | None) -> tuple[datetime, datetime]:
+    e = _parse_dt(db, end, end=True) or clock.now()
+    s = _parse_dt(db, start) or (e - timedelta(days=DEFAULT_RANGE_DAYS))
     if s > e:
         raise HTTPException(422, "start must be before end")
     return s, e
@@ -199,8 +206,8 @@ def _owners(db: Session, events: list[ProctoringEvent]) -> dict[int, int | None]
     return {x.id: by_att.get(x.attempt_id, x.user_id) for x in events}
 
 
-def _days(start: datetime, end: datetime) -> list[date]:
-    d0, d1 = start.date(), end.date()
+def _days(start: datetime, end: datetime, tz: ZoneInfo) -> list[date]:
+    d0, d1 = start.astimezone(tz).date(), end.astimezone(tz).date()
     if (d1 - d0).days > 366:
         d0 = d1 - timedelta(days=366)
     return [d0 + timedelta(days=i) for i in range((d1 - d0).days + 1)]
@@ -239,7 +246,8 @@ def overview(db: Session, cu: CurrentUser, start: str | None, end: str | None, d
              event_type: str | None = None, severity: str | None = None, assessment_id: int | None = None,
              user_id: int | None = None) -> dict:
     sc = build(db, cu)
-    s, e = _range(start, end)
+    s, e = _range(db, start, end)
+    tz = _zone(db)
     now = clock.now()
     events = _scoped_incidents(db, sc, s, e, department_id, assessment_id)
     if types := _csv(event_type):
@@ -253,26 +261,27 @@ def overview(db: Session, cu: CurrentUser, start: str | None, end: str | None, d
     stages = dict.fromkeys(STAGES, 0)
     for x in events:
         stages[stage_of(x, x.attempt_id in queued)] += 1
-    active = list(db.scalars(_scoped_attempts(sc, department_id).where(Attempt.status == "in_progress",
-                                                                        Attempt.deadline_at > now)))
-    in_range = list(db.scalars(_scoped_attempts(sc, department_id).where(Attempt.started_at >= s,
-                                                                          Attempt.started_at <= e)))
+    attempts = _scoped_attempts(sc, department_id, assessment_id)
+    if user_id:
+        attempts = attempts.where(Attempt.user_id == user_id)
+    active = list(db.scalars(attempts.where(Attempt.status == "in_progress", Attempt.deadline_at > now)))
+    in_range = list(db.scalars(attempts.where(Attempt.started_at >= s, Attempt.started_at <= e)))
     ids_in_range = {a.id for a in in_range} | {a.id for a in active}
     all_atts = {a.id: a for a in in_range + active}
     breakdown = {k: 0 for k in ("clean", "monitoring", "warning", "needs_review", "resolved")}
     for a in all_atts.values():
         breakdown[a.integrity_status or "clean"] = breakdown.get(a.integrity_status or "clean", 0) + 1
-    auto = [a for a in db.scalars(_scoped_attempts(sc, department_id).where(
+    auto = [a for a in db.scalars(attempts.where(
         Attempt.submit_reason == "violation", Attempt.submitted_at >= s, Attempt.submitted_at <= e))]
     open_ev = [x for x in events if (x.review_status or "pending") in engine.OPEN_STATUSES]
-    days = {d: {"date": d.isoformat(), "incidents": 0, "high": 0, "auto_submissions": 0} for d in _days(s, e)}
+    days = {d: {"date": d.isoformat(), "incidents": 0, "high": 0, "auto_submissions": 0} for d in _days(s, e, tz)}
     for x in events:
-        d = days.get(clock.aware(x.at).date())
+        d = days.get(clock.aware(x.at).astimezone(tz).date())
         if d:
             d["incidents"] += 1
             d["high"] += x.severity == "high"
     for a in auto:
-        d = days.get(clock.aware(a.submitted_at).date())
+        d = days.get(clock.aware(a.submitted_at).astimezone(tz).date())
         if d:
             d["auto_submissions"] += 1
     return {
@@ -454,9 +463,9 @@ def list_incidents(db: Session, cu: CurrentUser, page: int | None, page_size: in
             except ValueError:
                 raise HTTPException(422, "assigned_to must be a user id, 'me' or 'none'")
     if start:
-        query = query.where(ProctoringEvent.at >= _parse_dt(start))
+        query = query.where(ProctoringEvent.at >= _parse_dt(db, start))
     if end:
-        query = query.where(ProctoringEvent.at <= _parse_dt(end, end=True))
+        query = query.where(ProctoringEvent.at <= _parse_dt(db, end, end=True))
     if q and q.strip():
         term = f"%{q.strip().lower()}%"
         query = query.where(or_(func.lower(ProctoringEvent.event_type).like(term),
@@ -657,7 +666,8 @@ def review_cases(db: Session, cu: CurrentUser, status: str | None, page: int | N
 def reports(db: Session, cu: CurrentUser, start: str | None, end: str | None, department_id: int | None,
             assessment_id: int | None) -> dict:
     sc = build(db, cu)
-    s, e = _range(start, end)
+    s, e = _range(db, start, end)
+    tz = _zone(db)
     events = _scoped_incidents(db, sc, s, e, department_id, assessment_id)
     attempts = list(db.scalars(_scoped_attempts(sc, department_id, assessment_id).where(
         Attempt.started_at >= s, Attempt.started_at <= e).limit(MAX_SCAN)))
@@ -675,14 +685,14 @@ def reports(db: Session, cu: CurrentUser, start: str | None, end: str | None, de
         "false_positive": sum(1 for x in events if x.review_status == "false_positive"),
         "confirmed": sum(1 for x in events if x.review_status == "confirmed"),
     }
-    days = {d: {"date": d.isoformat(), "incidents": 0, "warnings": 0, "auto_submissions": 0} for d in _days(s, e)}
+    days = {d: {"date": d.isoformat(), "incidents": 0, "warnings": 0, "auto_submissions": 0} for d in _days(s, e, tz)}
     for x in events:
-        d = days.get(clock.aware(x.at).date())
+        d = days.get(clock.aware(x.at).astimezone(tz).date())
         if d:
             d["incidents"] += 1
             d["warnings"] += x.action_taken in ("warn", "final_warn")
     for a in auto:
-        d = days.get(clock.aware(a.submitted_at or a.started_at).date())
+        d = days.get(clock.aware(a.submitted_at or a.started_at).astimezone(tz).date())
         if d:
             d["auto_submissions"] += 1
     ev_atts = {a.id: a for a in db.scalars(select(Attempt).where(
@@ -738,7 +748,7 @@ def reports(db: Session, cu: CurrentUser, start: str | None, end: str | None, de
 
 # --------------------------------------------------------------------------- evidence
 
-def _evidence_query(model, sc: Scope, attempt_id, user_id, assessment_id, department_id, start, end, include_deleted):
+def _evidence_query(db: Session, model, sc: Scope, attempt_id, user_id, assessment_id, department_id, start, end, include_deleted):
     q = select(model).join(Attempt, Attempt.id == model.attempt_id)
     clause = sc.attempt_clause()
     if clause is not None:
@@ -754,9 +764,9 @@ def _evidence_query(model, sc: Scope, attempt_id, user_id, assessment_id, depart
     if department_id:
         q = q.where(Attempt.user_id.in_(_dept_users(department_id)))
     if start:
-        q = q.where(model.at >= _parse_dt(start))
+        q = q.where(model.at >= _parse_dt(db, start))
     if end:
-        q = q.where(model.at <= _parse_dt(end, end=True))
+        q = q.where(model.at <= _parse_dt(db, end, end=True))
     if not include_deleted:
         q = q.where(model.deleted_at.is_(None))
     return q.order_by(model.at.desc(), model.id.desc())
@@ -774,7 +784,7 @@ def list_evidence(db: Session, cu: CurrentUser, page: int | None, page_size: int
     kinds = [k for k in kinds if not kind or k[0] == kind]
     merged, total = [], 0
     for name, model in kinds:
-        q = _evidence_query(model, *args)
+        q = _evidence_query(db, model, *args)
         total += db.scalar(select(func.count()).select_from(q.order_by(None).subquery())) or 0
         merged += [(name, x) for x in db.scalars(q.limit(p.offset + p.page_size))]
     merged.sort(key=lambda t: (clock.aware(t[1].at), t[1].id), reverse=True)
@@ -891,9 +901,9 @@ def audit_list(db: Session, page: int | None, page_size: int | None, action: str
     if entity_type:
         query = query.where(AuditLog.entity_type == entity_type)
     if start:
-        query = query.where(AuditLog.at >= _parse_dt(start))
+        query = query.where(AuditLog.at >= _parse_dt(db, start))
     if end:
-        query = query.where(AuditLog.at <= _parse_dt(end, end=True))
+        query = query.where(AuditLog.at <= _parse_dt(db, end, end=True))
     if category:
         if category not in AUDIT_CATEGORIES:
             raise HTTPException(422, f"category must be one of {', '.join(AUDIT_CATEGORIES)}")

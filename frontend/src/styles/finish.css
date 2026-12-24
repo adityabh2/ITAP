@@ -72,6 +72,7 @@ a.timeline-body:hover { background: var(--hov); border-color: var(--line); }
 /* A small bordered fact, such as a skill with its score. */
 .meta-chip { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border-radius: 999px; font-size: 12px; font-weight: 500;
   color: var(--ink); background: var(--card-solid); border: 1px solid var(--line); white-space: nowrap; }
+.meta-chip > svg { width: 14px; height: 14px; color: var(--mut); }
 
 @layer components { .card { position: relative; } }
 

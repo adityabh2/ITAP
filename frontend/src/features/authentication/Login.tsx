@@ -8,6 +8,7 @@ import { Button, ErrorBox, Field, Input } from "@/components/ui";
 import { useAuth } from "@/contexts/AuthContext";
 import { forgetCandidate } from "@/features/recruitment/candidateFlag";
 import AuthShell from "@/features/authentication/AuthShell";
+import { returnPath } from "./returnPath";
 
 const schema = z.object({
   email: z.string().min(3, "Enter your e-mail").includes("@", { message: "Enter a valid e-mail" }),
@@ -22,7 +23,7 @@ export default function Login() {
   const [show, setShow] = useState(false);
   const { register, handleSubmit, formState } = useForm<z.infer<typeof schema>>({ resolver: zodResolver(schema) });
   useEffect(forgetCandidate, []);
-  if (me) return <Navigate to={loc.state?.from ?? "/"} replace />;
+  if (me) return <Navigate to={returnPath(loc.state?.from)} replace />;
 
   return (
     <AuthShell title="Welcome back" subtitle="Sign in with your work e-mail and password."
@@ -31,7 +32,7 @@ export default function Login() {
         setError(null);
         try {
           await login(v.email, v.password);
-          nav(loc.state?.from ?? "/", { replace: true });
+          nav(returnPath(loc.state?.from), { replace: true });
         } catch (e) {
           setError(e);
         }

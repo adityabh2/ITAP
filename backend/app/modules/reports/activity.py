@@ -25,6 +25,7 @@ ASSESSMENT_KINDS = ("assessment_scheduled", "attempt_started", "attempt_submitte
                     "result_published", "score_updated")
 KINDS = MODULE_KINDS + ASSESSMENT_KINDS + ("feedback", "incident_note")
 MAX_PAGE_SIZE = 100
+OWN_RESULTS = 2000  # one person's results read for their own activity
 
 
 class Ctx:
@@ -189,7 +190,11 @@ def _results(c: Ctx):
         .join(Assessment, Assessment.id == AssessmentInstance.assessment_id)
     q = _assessment_filter(c, q)
     q = q.where(Attempt.user_id == c.cu.id) if c.employee else c.people(q, Attempt.user_id)
-    for res, att, inst, a in c.db.execute(c.window(q, EvaluationResult.evaluated_at, EvaluationResult.id).limit(c.limit * 2 + 20)):
+    # An employee sees a result when it is released, which can be long after it was evaluated: the newest releases are
+    # only known once all of that person's results are looked at. The caller sorts and pages them.
+    q = q.order_by(EvaluationResult.id.desc()).limit(OWN_RESULTS) if c.employee else \
+        c.window(q, EvaluationResult.evaluated_at, EvaluationResult.id).limit(c.limit * 2 + 20)
+    for res, att, inst, a in c.db.execute(q):
         if c.employee and not result_visible(att, inst):
             continue
         at = _release_time(att, inst, res) if c.employee else res.evaluated_at

@@ -90,13 +90,8 @@ def records(db: Session, user_ids: list[int], module_id: int | None = None,
     if not user_ids:
         return out
     now = clock.now()
-    exams = {i: (name, [int(x) for x in ((settings or {}).get("module_ids") or []) if str(x).isdigit()])
-             for i, name, settings in db.execute(select(Assessment.id, Assessment.name, Assessment.settings))}
-    if module_id is not None:
-        exams = {k: v for k, v in exams.items() if module_id in v[1]}
-    if assessment_id is not None:
-        exams = {k: v for k, v in exams.items() if k == assessment_id}
     rows, attempts = [], {}
+    only = [] if assessment_id is None else [AssessmentInstance.assessment_id == assessment_id]
     for chunk in _chunks(user_ids):
         rows += list(db.execute(
             select(AssessmentAssignment.id, AssessmentAssignment.user_id, AssessmentAssignment.status,
@@ -104,7 +99,7 @@ def records(db: Session, user_ids: list[int], module_id: int | None = None,
                    AssessmentInstance.opens_at, AssessmentInstance.closes_at)
             .join(AssessmentInstance, AssessmentInstance.id == AssessmentAssignment.instance_id)
             .where(AssessmentAssignment.user_id.in_(chunk), AssessmentAssignment.status != "cancelled",
-                   AssessmentInstance.status != "cancelled")))
+                   AssessmentInstance.status != "cancelled", *only)))
         for r in db.execute(
                 select(Attempt.id, Attempt.assignment_id, Attempt.attempt_number, Attempt.status, Attempt.started_at,
                        Attempt.submitted_at, EvaluationResult.score, EvaluationResult.max_score,
@@ -115,6 +110,13 @@ def records(db: Session, user_ids: list[int], module_id: int | None = None,
             # Prefer an evaluated attempt, then the latest one.
             if best is None or (r[10] is not None, r[2]) > (best[10] is not None, best[2]):
                 attempts[r[1]] = r
+    # Only the assessments these people were given, never the whole catalogue.
+    exams = {}
+    for chunk in _chunks(sorted({r[5] for r in rows})):
+        for i, name, settings in db.execute(select(Assessment.id, Assessment.name, Assessment.settings).where(Assessment.id.in_(chunk))):
+            modules = [int(x) for x in ((settings or {}).get("module_ids") or []) if str(x).isdigit()]
+            if module_id is None or module_id in modules:
+                exams[i] = (name, modules)
     for asg_id, uid, asg_status, assigned_at, inst_id, aid, opens_at, closes_at in rows:
         if aid not in exams:
             continue

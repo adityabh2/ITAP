@@ -39,7 +39,6 @@ html:not(.dark) .side nav [aria-current="page"] { color: var(--brand); font-weig
 html:not(.dark) .side nav button.side-link { color: var(--ink); }
 html:not(.dark) .side nav [aria-current="page"] svg, html:not(.dark) .side nav a:hover svg, html:not(.dark) .side .text-accent-300 { color: var(--brand); }
 html:not(.dark) .side .bg-navy-700 { background: var(--brand-soft); color: var(--brand); }
-@keyframes live-pulse { 0% { box-shadow: 0 0 0 0 rgba(76, 224, 160, 0.6); } 100% { box-shadow: 0 0 0 8px rgba(76, 224, 160, 0); } }
 
 /* Compact KPI tile. */
 .kpi { position: relative; display: block; height: 100%; padding: 12px 14px; border-radius: 14px; overflow: hidden;

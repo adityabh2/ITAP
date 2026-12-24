@@ -122,6 +122,29 @@ def test_overview_live_and_incidents_are_scoped(f, admin, world):
     f.api("GET", "/security/incidents?severity=extreme", admin, 422)
 
 
+def test_overview_attempt_figures_follow_every_filter(f, admin, world):
+    w = world
+    one = f.api("GET", f"/security/overview?user_id={w['ea'].id}", admin, 200).json()
+    assert one["kpis"]["active_attempts"] == 1 and one["kpis"]["open_incidents"] == 1
+    assert sum(one["status_breakdown"].values()) == 1
+    other = f.assessment(admin, w["qids"], [w["ea"].id], name="Nobody sat this")
+    none = f.api("GET", f"/security/overview?assessment_id={other['id']}", admin, 200).json()
+    assert none["kpis"]["active_attempts"] == 0 and sum(none["status_breakdown"].values()) == 0
+
+
+def test_dates_are_days_in_the_organisation_time_zone(f, admin, world, db):
+    """01:30 on 9 December in India is still 8 December in UTC; it must count on the 9th."""
+    from datetime import date
+    ev = db.get(ProctoringEvent, world["inc"][world["ea"].id])
+    ev.at = ist(2026, 12, 9, 1, 30)
+    db.commit()
+    day = str(date(2026, 12, 9))
+    out = f.api("GET", f"/security/overview?start={day}&end={day}", admin, 200).json()
+    assert [(d["date"], d["incidents"]) for d in out["trend"]] == [(day, 1)]
+    assert f.api("GET", f"/security/incidents?start={day}&end={day}", admin, 200).json()["total"] == 1
+    assert f.api("GET", "/security/incidents?start=2026-12-08&end=2026-12-08", admin, 200).json()["total"] == 0
+
+
 def test_guessed_ids_answer_404_and_are_recorded(f, admin, world, db):
     w = world
     other_att, other_inc = w["att"][w["eb"].id], w["inc"][w["eb"].id]

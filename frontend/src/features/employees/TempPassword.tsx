@@ -56,7 +56,7 @@ export function TempPasswordRows({ uid, name, hasTemp, disabled }: { uid: number
     <>
       {(hasTemp || shown) && (
         <div className="space-y-2">
-          <div className="flex items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <span className="text-xs text-slate-500">{name} has not replaced their temporary password yet.</span>
             {!shown && <Button size="sm" variant="secondary" loading={view.isPending} onClick={() => view.mutate(undefined)}><Eye className="h-4 w-4" /> Show</Button>}
           </div>

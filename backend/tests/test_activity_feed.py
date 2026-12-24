@@ -2,8 +2,10 @@
 (plan 2026-12-07 dashboards, Task 3)."""
 from datetime import datetime, timezone
 
+from app.core import clock
 from app.models import LearningMaterial
 
+from .conftest import ist
 from .test_integrity_api import world  # noqa: F401  (fixture)
 from .test_learning import _module, org  # noqa: F401  (fixture)
 from .test_modules_workflow import _assign, _sit_two, _two_skill_exam
@@ -68,3 +70,18 @@ def test_org_activity_for_reviewer_uses_assignment_scope(f, admin, world):  # no
     """Final review #1: an Assessment Reviewer has no directory access; with nothing assigned the feed is empty."""
     items = _feed(f, world["rev"], "/dashboard/activity")["items"]
     assert {i["user_id"] for i in items if i["user_id"]} == set()
+
+
+def test_a_result_is_listed_on_the_day_it_was_released(f, admin, db):
+    """Evaluated on the 7th, released when the examination closes on the 8th: it belongs to the 8th."""
+    clock.set_now(ist(2026, 12, 7, 9, 0))
+    emp = f.user("late@test.local", "Late Release")
+    q = f.question(admin, "Release q", ["A", "B"], [0])
+    a = f.assessment(admin, [q["id"]], [emp.id], result_policy="after_close")
+    inst = f.schedule_once(admin, a["id"], "2026-12-07T10:00", 24 * 60)
+    clock.set_now(ist(2026, 12, 7, 10, 1))
+    st = f.api("POST", f"/exams/{inst['id']}/start", emp, 200).json()
+    f.api("POST", f"/attempts/{st['attempt']['id']}/submit", emp, 200, headers={"X-Exam-Session": st["session_token"]})
+    clock.set_now(ist(2026, 12, 8, 12, 0))
+    assert [i["kind"] for i in _feed(f, emp, qs="&start=2026-12-08&kind=result_published")["items"]] == ["result_published"]
+    assert _feed(f, emp, qs="&start=2026-12-07&end=2026-12-07&kind=result_published")["items"] == []
