@@ -215,7 +215,16 @@ def _fix(cfg: dict) -> dict:
 
 
 def ensure_system(db: Session) -> None:
-    """Create any missing system template rows and fold in the legacy system_settings edits (once)."""
+    """Create any missing system template rows and fold in the legacy system_settings edits (once). When another
+    request is doing the same at this moment, its rows win and the check runs once more."""
+    try:
+        _ensure_system(db)
+    except IntegrityError:
+        db.rollback()
+        _ensure_system(db)
+
+
+def _ensure_system(db: Session) -> None:
     have = set(db.scalars(select(ExamTemplate.key).where(ExamTemplate.scope == "system")))
     legacy_row = db.scalar(select(SystemSetting).where(SystemSetting.key == LEGACY_KEY))
     legacy = dict(legacy_row.value or {}) if legacy_row else {}
@@ -224,32 +233,29 @@ def ensure_system(db: Session) -> None:
     _upgrade_normal_default(db)
     if have >= set(SYSTEM_BY_KEY) and not legacy_row:
         return
-    try:
-        for t in SYSTEM:
-            if t["key"] in have:
-                continue
-            old = next((v for k, v in legacy.items() if LEGACY_ALIASES.get(k) == t["key"]), None) or {}
-            cfg = {**t["config"], **{k: v for k, v in old.items() if k in t["config"] and k != "security"}}
-            cfg["security"] = {**t["config"]["security"], **(old.get("security") or {})}
-            cfg["unique_papers"] = old.get("unique_papers", allocation.unique_by_default(db))
-            row = ExamTemplate(key=t["key"], scope="system", name=old.get("name") or t["name"], category=t["category"],
-                               icon=t["icon"], description=old.get("description") or t["description"],
-                               config=_fix(cfg), version=1)
-            db.add(row)
-            db.flush()
-            _version(db, row, None, "Shipped with TALVO" + (" (with earlier edits)" if old else ""))
-        for _k, c in (legacy.get("_custom") or {}).items():
-            row = ExamTemplate(key=_new_key(db), scope="organization", name=c.get("name", "Template")[:120],
-                               category="general", icon=c.get("icon", "clipboard"), description=c.get("description", ""),
-                               config=_fix(c), version=1)
-            db.add(row)
-            db.flush()
-            _version(db, row, None, "Moved from the earlier template store")
-        if legacy_row:
-            db.delete(legacy_row)
-        db.commit()
-    except IntegrityError:  # another request seeded them at the same time
-        db.rollback()
+    for t in SYSTEM:
+        if t["key"] in have:
+            continue
+        old = next((v for k, v in legacy.items() if LEGACY_ALIASES.get(k) == t["key"]), None) or {}
+        cfg = {**t["config"], **{k: v for k, v in old.items() if k in t["config"] and k != "security"}}
+        cfg["security"] = {**t["config"]["security"], **(old.get("security") or {})}
+        cfg["unique_papers"] = old.get("unique_papers", allocation.unique_by_default(db))
+        row = ExamTemplate(key=t["key"], scope="system", name=old.get("name") or t["name"], category=t["category"],
+                           icon=t["icon"], description=old.get("description") or t["description"],
+                           config=_fix(cfg), version=1)
+        db.add(row)
+        db.flush()
+        _version(db, row, None, "Shipped with TALVO" + (" (with earlier edits)" if old else ""))
+    for _k, c in (legacy.get("_custom") or {}).items():
+        row = ExamTemplate(key=_new_key(db), scope="organization", name=c.get("name", "Template")[:120],
+                           category="general", icon=c.get("icon", "clipboard"), description=c.get("description", ""),
+                           config=_fix(c), version=1)
+        db.add(row)
+        db.flush()
+        _version(db, row, None, "Moved from the earlier template store")
+    if legacy_row:
+        db.delete(legacy_row)
+    db.commit()
 
 
 # Shipped values later changed; a system row still holding them exactly is moved to the new ones (customised kept).

@@ -26,7 +26,8 @@ from sqlalchemy.orm import Session
 from ...core import clock
 from ...core.permissions import manager_scope_applies
 from ...core.security import CurrentUser
-from ...models import (Assessment, AssessmentAssignment, AssessmentInstance, Attempt, EvaluationResult, WorkModule)
+from ...models import (Assessment, AssessmentAssignment, AssessmentInstance, Attempt, EmployeeSkillProfile, EvaluationResult,
+                       WorkModule)
 from ...utils.pagination import PageParams, envelope
 from .personal import _day, tz
 
@@ -35,7 +36,7 @@ ATTENTION_BELOW = 50.0
 ATTENTION_MISSED = 2
 TREND_POINTS = 3.0
 SORTS = ("name", "department", "total", "completed", "pending", "missed", "average", "highest", "lowest", "this_week",
-         "last_week", "month", "last_exam_at")
+         "last_week", "month", "last_exam_at", "latest")
 MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 FULL_MONTHS = ("January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
                "November", "December")
@@ -65,7 +66,7 @@ def today(db: Session) -> date:
 # ---------------------------------------------------------------- records
 
 def people_for(db: Session, cu: CurrentUser, department_id: int | None = None, q: str | None = None,
-               user_id: int | None = None, active_only: bool = True) -> dict[int, dict]:
+               user_id: int | None = None, active_only: bool = True, designation_id: int | None = None) -> dict[int, dict]:
     from .activity import view_perm
     from .service import _people
     # Scope follows the permission that let the caller in (a results-only role is not narrowed to its reports.view
@@ -73,7 +74,7 @@ def people_for(db: Session, cu: CurrentUser, department_id: int | None = None, q
     perm = view_perm(cu, PERMS)
     if not manager_scope_applies(cu, perm):
         raise HTTPException(403, "The performance centre is not available to case-assigned reviewers")
-    people = _people(db, cu, department_id, user_id=user_id, active_only=active_only, perm=perm)
+    people = _people(db, cu, department_id, designation_id, user_id=user_id, active_only=active_only, perm=perm)
     needle = (q or "").strip().lower()
     if needle:
         people = {i: p for i, p in people.items()
@@ -89,8 +90,8 @@ def records(db: Session, user_ids: list[int], module_id: int | None = None,
     if not user_ids:
         return out
     now = clock.now()
-    exams = {a.id: (a.name, [int(x) for x in ((a.settings or {}).get("module_ids") or []) if str(x).isdigit()])
-             for a in db.scalars(select(Assessment))}
+    exams = {i: (name, [int(x) for x in ((settings or {}).get("module_ids") or []) if str(x).isdigit()])
+             for i, name, settings in db.execute(select(Assessment.id, Assessment.name, Assessment.settings))}
     if module_id is not None:
         exams = {k: v for k, v in exams.items() if module_id in v[1]}
     if assessment_id is not None:
@@ -145,6 +146,31 @@ def records(db: Session, user_ids: list[int], module_id: int | None = None,
         })
     for recs in out.values():
         recs.sort(key=lambda r: (r["scheduled_at"], r["assignment_id"]))
+    return out
+
+
+def for_skill(db: Session, recs: dict[int, list[dict]], skill_id: int) -> dict[int, list[dict]]:
+    """Only the examinations that tested this skill, each scored on that skill alone."""
+    ids = [r["attempt_id"] for rs in recs.values() for r in rs if r["evaluated"]]
+    scored: dict[int, float] = {}
+    for chunk in _chunks(ids):
+        for attempt_id, per_skill in db.execute(select(EvaluationResult.attempt_id, EvaluationResult.per_skill)
+                                                .where(EvaluationResult.attempt_id.in_(chunk))):
+            got = (per_skill or {}).get(str(skill_id))
+            if isinstance(got, dict) and got.get("percentage") is not None:
+                scored[attempt_id] = round(float(got["percentage"]), 1)
+    return {uid: kept for uid, rs in recs.items()
+            if (kept := [{**r, "percentage": scored[r["attempt_id"]]} for r in rs if r["attempt_id"] in scored])}
+
+
+def _verified(db: Session, user_ids: list[int], skill_id: int | None = None) -> dict[int, list[int]]:
+    """Official skill levels (set by an authorised reviewer), never the person's own rating."""
+    out: dict[int, list[int]] = defaultdict(list)
+    for chunk in _chunks(user_ids):
+        q = select(EmployeeSkillProfile.user_id, EmployeeSkillProfile.current_level).where(
+            EmployeeSkillProfile.user_id.in_(chunk), EmployeeSkillProfile.current_level.is_not(None))
+        for uid, level in db.execute(q.where(EmployeeSkillProfile.skill_id == skill_id) if skill_id else q):
+            out[uid].append(level)
     return out
 
 
@@ -224,15 +250,18 @@ def _page(rows: list[dict], p: PageParams, **extra) -> dict:
 
 def employees(db: Session, cu: CurrentUser, p: PageParams, *, q=None, department_id=None, module_id=None,
               assessment_id=None, start=None, end=None, status=None, min_score=None, max_score=None, trend=None,
-              sort="name", order="asc") -> dict:
+              sort="name", order="asc", designation_id=None, skill_id=None, user_id=None) -> dict:
     if sort not in SORTS:
         raise HTTPException(422, f"sort must be one of: {', '.join(SORTS)}")
     s = _day(start, "start") if start else None
     e = _day(end, "end") if end else None
     if s and e and s > e:
         raise HTTPException(422, "start must be on or before end")
-    people = people_for(db, cu, department_id, q)
+    people = people_for(db, cu, department_id, q, user_id=user_id, designation_id=designation_id)
     recs = records(db, list(people), module_id, assessment_id)
+    if skill_id is not None:
+        recs = for_skill(db, recs, skill_id)
+        people = {i: p for i, p in people.items() if i in recs}
     rows = []
     for uid, person in people.items():
         mine = recs.get(uid, [])
@@ -240,6 +269,8 @@ def employees(db: Session, cu: CurrentUser, p: PageParams, *, q=None, department
         st = stats(ranged)
         done = [r["submitted_at"] for r in ranged if r["status"] == "completed" and r["submitted_at"]]
         row = {**_person(person), **st, **_current(db, mine), "last_exam_at": max(done) if done else None}
+        scored = [r for r in ranged if r["evaluated"]]
+        row["latest"] = max(scored, key=lambda r: r["submitted_at"])["percentage"] if scored else None
         row["status"] = _status(st)
         rows.append(row)
     if status:
@@ -257,8 +288,17 @@ def employees(db: Session, cu: CurrentUser, p: PageParams, *, q=None, department
                "completed": sum(r["completed"] for r in rows), "pending": sum(r["pending"] + r["in_progress"] for r in rows),
                "missed": sum(r["missed"] for r in rows),
                "attention": sum(1 for r in rows if r["status"] == "attention")}
-    return _page(rows, p, summary=summary, rules={"attention_below": ATTENTION_BELOW, "attention_missed": ATTENTION_MISSED,
-                                                  "trend_points": TREND_POINTS})
+    out = _page(rows, p, summary=summary, rules={"attention_below": ATTENTION_BELOW, "attention_missed": ATTENTION_MISSED,
+                                                 "trend_points": TREND_POINTS})
+    shown = [r["id"] for r in out["items"]]
+    levels = _verified(db, shown, skill_id)
+    flags = _flags_by_person(db, cu, shown, s, e, None if module_id is None and assessment_id is None
+                             else {r["instance_id"] for rs in recs.values() for r in rs})
+    for r in out["items"]:
+        mine = levels.get(r["id"], [])
+        r["verified_level"], r["verified_skills"] = _mean(mine), len(mine)
+        r["flags"], r["flags_open"] = flags.get(r["id"], (0, 0)) if flags is not None else (None, None)
+    return out
 
 
 # ---------------------------------------------------------------- weekly
@@ -440,9 +480,9 @@ def flag_kind(event_type: str) -> str:
     return next((kind for kind, words in FLAG_KINDS if any(w in t for w in words)), "other")
 
 
-def _flags(db: Session, cu: CurrentUser, user_ids: list[int], s: date, e: date,
-           instance_ids: set[int] | None = None) -> dict | None:
-    """Integrity incidents in the period, by kind. None when the caller may not see integrity data."""
+def _flag_rows(db: Session, cu: CurrentUser, user_ids: list[int], s: date | None, e: date | None,
+               instance_ids: set[int] | None = None) -> list[tuple[str, str | None, int]] | None:
+    """(event type, review status, person) of the integrity incidents. None when the caller may not see them."""
     if not cu.has("integrity.view"):
         return None
     from datetime import time, timezone
@@ -451,28 +491,58 @@ def _flags(db: Session, cu: CurrentUser, user_ids: list[int], s: date, e: date,
     from ..integrity import engine
     from ..integrity.scope import build
     z = tz(db)
-    lo = datetime.combine(s, time.min, z).astimezone(timezone.utc)
-    hi = datetime.combine(e + timedelta(days=1), time.min, z).astimezone(timezone.utc)
-    q = (select(ProctoringEvent.event_type, ProctoringEvent.review_status, func.coalesce(Attempt.user_id, ProctoringEvent.user_id))
-         .outerjoin(Attempt, Attempt.id == ProctoringEvent.attempt_id)
-         .where(*engine.incident_filter(), ProctoringEvent.at >= lo, ProctoringEvent.at < hi))
+    who = func.coalesce(Attempt.user_id, ProctoringEvent.user_id)
+    q = (select(ProctoringEvent.event_type, ProctoringEvent.review_status, who)
+         .outerjoin(Attempt, Attempt.id == ProctoringEvent.attempt_id).where(*engine.incident_filter()))
+    if s:
+        q = q.where(ProctoringEvent.at >= datetime.combine(s, time.min, z).astimezone(timezone.utc))
+    if e:
+        q = q.where(ProctoringEvent.at < datetime.combine(e + timedelta(days=1), time.min, z).astimezone(timezone.utc))
     if (clause := build(db, cu).event_clause()) is not None:
         q = q.where(clause)
-    out = {"total": 0, "tab_switch": 0, "camera": 0, "microphone": 0, "other": 0, "pending_review": 0}
-    allowed = set(user_ids)
     if instance_ids is not None:   # a module or examination filter is on: only flags from those sessions
         q = q.where(ProctoringEvent.instance_id.in_(instance_ids or {-1}))
-    for event_type, review, uid in db.execute(q.order_by(ProctoringEvent.at.desc()).limit(50000)):
-        if uid not in allowed:
-            continue
+    if len(user_ids) <= 900:
+        q = q.where(who.in_(user_ids or [-1]))
+    allowed = set(user_ids)
+    return [r for r in db.execute(q.order_by(ProctoringEvent.at.desc()).limit(50000)) if r[2] in allowed]
+
+
+def _flags(db: Session, cu: CurrentUser, user_ids: list[int], s: date, e: date,
+           instance_ids: set[int] | None = None) -> dict | None:
+    """Integrity incidents in the period, by kind. None when the caller may not see integrity data."""
+    rows = _flag_rows(db, cu, user_ids, s, e, instance_ids)
+    if rows is None:
+        return None
+    out = {"total": 0, "tab_switch": 0, "camera": 0, "microphone": 0, "other": 0, "pending_review": 0}
+    for event_type, review, _uid in rows:
         out["total"] += 1
         out[flag_kind(event_type)] += 1
         out["pending_review"] += review in (None, "pending")
     return out
 
 
+def _flags_by_person(db: Session, cu: CurrentUser, user_ids: list[int], s: date | None, e: date | None,
+                     instance_ids: set[int] | None = None) -> dict[int, tuple[int, int]] | None:
+    """{person: (incidents, of which waiting for review)}; None without integrity access."""
+    rows = _flag_rows(db, cu, user_ids, s, e, instance_ids)
+    if rows is None:
+        return None
+    out: dict[int, tuple[int, int]] = {}
+    for _type, review, uid in rows:
+        n, waiting = out.get(uid, (0, 0))
+        out[uid] = (n + 1, waiting + (review in (None, "pending")))
+    return out
+
+
+def _completion(recs: list[dict], start: date, end: date) -> dict:
+    """Examinations of the period by outcome, on the same day rule as the averages."""
+    inside = [r["status"] for r in recs if start <= r["day"] <= end]
+    return {"assigned": len(inside), "completed": inside.count("completed"), "missed": inside.count("missed")}
+
+
 def summary(db: Session, cu: CurrentUser, *, start=None, end=None, department_id=None, user_id=None, module_id=None,
-            assessment_id=None) -> dict:
+            assessment_id=None, designation_id=None) -> dict:
     """Dashboard figures for a period (default: the last 30 days), with the equally long period before it."""
     t = today(db)
     e = _day(end, "end") if end else t
@@ -482,7 +552,8 @@ def summary(db: Session, cu: CurrentUser, *, start=None, end=None, department_id
     days = (e - s).days + 1
     ps, pe = s - timedelta(days=days), s - timedelta(days=1)
     # Current employees only: people who left (deactivated), were rejected or were deleted are not counted.
-    everyone = {i: p for i, p in people_for(db, cu, department_id, user_id=user_id, active_only=False).items()
+    everyone = {i: p for i, p in people_for(db, cu, department_id, user_id=user_id, active_only=False,
+                                                      designation_id=designation_id).items()
                 if p["status"] not in ("inactive", "rejected", "deleted")}
     people = {i: p for i, p in everyone.items() if p["status"] == "active"}
     recs = records(db, list(people), module_id, assessment_id)
@@ -500,12 +571,14 @@ def summary(db: Session, cu: CurrentUser, *, start=None, end=None, department_id
     for i in range(11, -1, -1):
         w = monday(t) - timedelta(days=7 * i)
         avg, n = _avg(flat, w, w + timedelta(days=6))
-        weekly.append({"start": w.isoformat(), "label": f"{w.day} {MONTHS[w.month - 1]}", "average": avg, "count": n})
+        weekly.append({"start": w.isoformat(), "label": f"{w.day} {MONTHS[w.month - 1]}", "average": avg, "count": n,
+                       **_completion(flat, w, w + timedelta(days=6))})
     monthly, y, m = [], t.year, t.month
     for _ in range(12):
         a, b = _month_bounds(date(y, m, 1))
         avg, n = _avg(flat, a, b)
-        monthly.append({"start": a.isoformat(), "label": f"{MONTHS[m - 1]} {y}", "average": avg, "count": n})
+        monthly.append({"start": a.isoformat(), "label": f"{MONTHS[m - 1]} {y}", "average": avg, "count": n,
+                        **_completion(flat, a, b)})
         y, m = (y - 1, 12) if m == 1 else (y, m - 1)
     ranked, attention, by_dept = [], 0, defaultdict(lambda: {"scores": [], "assigned": 0, "completed": 0})
     for uid, person in people.items():

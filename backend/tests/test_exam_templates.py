@@ -280,3 +280,20 @@ def test_audience_count_leaves_out_answer_key_holders(f, admin, db):
     assert out == {"people": 1, "excluded_answer_key_holders": 1}
     assert f.api("GET", "/assessment-templates/audience", admin, 200).json()["people"] == 0
     f.api("GET", "/assessment-templates/audience?user_ids=1", o["emp"], 403)
+
+
+def test_two_first_visits_at_once_do_not_show_a_conflict(f, admin, db, monkeypatch):
+    """The one-time setup writes marker rows. A second request doing the same at that moment used to answer 409."""
+    from sqlalchemy.exc import IntegrityError
+    from app.modules.assessments import templates
+    real = templates._upgrade_normal_default
+    calls = []
+
+    def beaten(session):
+        calls.append(1)
+        if len(calls) == 1:   # the other request committed its marker first
+            raise IntegrityError("INSERT INTO system_settings", {}, Exception("duplicate key"))
+        return real(session)
+    monkeypatch.setattr(templates, "_upgrade_normal_default", beaten)
+    out = f.api("GET", "/assessment-templates", admin, 200).json()
+    assert {t["key"] for t in out} >= {"custom", "technical"} and len(calls) == 2
