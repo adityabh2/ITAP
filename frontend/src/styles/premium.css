@@ -7,22 +7,7 @@
 .dash .grid > * { animation: rise-in 0.55s var(--ease-standard) backwards; }
 .dash .grid > *:nth-child(2) { animation-delay: 0.08s; } .dash .grid > *:nth-child(3) { animation-delay: 0.16s; }
 .dash .grid > *:nth-child(n + 4) { animation-delay: 0.24s; }
-
-/* Hero: a slow aurora behind the greeting, a light that follows the pointer, and a ring that draws the average. */
-.hero-aurora { position: absolute; inset: -40%; z-index: -1; pointer-events: none; opacity: 0.55; filter: blur(70px);
-  background: conic-gradient(from 0deg at 50% 50%, #2447c4, #6a4df0, #12a5d6, #14b88a, #2447c4); animation: turn 26s linear infinite; }
 @keyframes turn { to { transform: rotate(360deg); } }
-.hero-light { position: absolute; inset: 0; z-index: -1; pointer-events: none; opacity: 0; transition: opacity 0.4s;
-  background: radial-gradient(420px circle at var(--mx, 70%) var(--my, 30%), rgba(255, 255, 255, 0.16), transparent 60%); }
-.hero:hover .hero-light { opacity: 1; }
-.hero-ring { position: relative; display: grid; place-items: center; width: 168px; height: 168px; }
-.hero-ring svg { position: absolute; inset: 0; transform: rotate(-90deg); filter: drop-shadow(0 0 14px rgba(124, 152, 240, 0.55)); }
-.hero-ring circle { fill: none; stroke-width: 9; stroke-linecap: round; }
-.hero-ring .track { stroke: rgba(255, 255, 255, 0.14); }
-.hero-ring .value { stroke: url(#hero-ring-g); animation: donut-in 1.4s 0.25s var(--ease-standard) backwards; }
-.hero .meta-chip { animation: pop 0.5s var(--ease-standard) backwards; }
-.hero .meta-chip:nth-child(2) { animation-delay: 0.08s; } .hero .meta-chip:nth-child(3) { animation-delay: 0.16s; }
-.hero-btn { position: relative; overflow: hidden; }
 .hero-btn::after, .btn-shine::after { content: ""; position: absolute; inset: 0; pointer-events: none; transform: translateX(-130%);
   background: linear-gradient(105deg, transparent 35%, rgba(255, 255, 255, 0.35) 50%, transparent 65%); }
 .hero-btn:hover::after, .btn-shine:hover::after { transform: translateX(130%); transition: transform 0.7s var(--ease-standard); }

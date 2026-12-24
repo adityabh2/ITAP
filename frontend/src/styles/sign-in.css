@@ -35,10 +35,3 @@ p.auth-word { display: block; }
 .auth-card::before { transform-origin: left; animation: bar-grow 0.9s 0.3s var(--ease-standard) backwards; background: linear-gradient(90deg, #3157e0, #6a4df0); }
 .auth-card .bg-accent-600 { transition: transform var(--duration-fast), filter var(--duration-fast), box-shadow var(--duration-fast); }
 .auth-card .bg-accent-600:hover { transform: translateY(-1px); filter: brightness(1.06); }
-
-/* Dashboard hero: deep navy with two soft colour fields, like the Exam Studio banner. */
-.hero { background: radial-gradient(460px 320px at 96% -10%, rgba(79, 111, 234, 0.55), transparent 70%), radial-gradient(420px 300px at 62% 130%, rgba(124, 92, 240, 0.38), transparent 70%), #0a1226;
-  box-shadow: 0 24px 48px -30px rgba(10, 18, 38, 0.9); border: 1px solid rgba(255, 255, 255, 0.06); }
-.hero::after { background: radial-gradient(rgba(124, 152, 240, 0.35), transparent 65%); }
-.hero-eyebrow { color: #a9bcf5; }
-.hero-btn-primary { color: #0f1a3c; }

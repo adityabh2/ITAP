@@ -1,51 +1,45 @@
 /**
- * Employee dashboard: kept simple. Four figures, what to do now beside the next exam, examinations by state with
- * weekly and monthly trends, marks over time beside recent activity, My Expertise, and simple notices about recorded
- * exam events. Skills, learning and development detail live on their own pages. Only results the employee may
- * already see are used.
+ * My Home: what to do now first, then how things are going. Four figures, open and upcoming examinations beside the
+ * latest results, monthly score beside skill results, notifications beside recent activity. Only results already
+ * released to the person are used, and nothing here is about anybody else.
  */
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { ArrowRight, Award, BookOpen, CalendarClock, CheckCircle2, ClipboardCheck, GraduationCap, Info, ListTodo, PlayCircle, ShieldCheck, Target, TrendingUp } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { Award, Bell, BookOpen, CalendarClock, CheckCircle2, ClipboardCheck, GraduationCap, Info, ListTodo, PlayCircle, Sparkles, Target } from "lucide-react";
 import type { ReactNode } from "react";
-import { Link, useNavigate } from "react-router-dom";
-import { ChartCard, KpiTile, MarksChart, RangeChips, useDateRange } from "@/components/dashboard";
-import { Badge, Button, Card, CardHeader, CountUp, EmptyState, ErrorBox, SkeletonText } from "@/components/ui";
-import { get } from "@/services/api-client";
-import { MetaChip } from "@/components/shared/Timeline";
-import { MyProgress } from "./MyProgress";
-import { MyExpertiseCard } from "@/features/expertise/Expertise";
-import { useAuth } from "@/contexts/AuthContext";
-import { cn, fmtDate, fmtDateTime } from "@/utils";
+import { Link } from "react-router-dom";
+import { TrendArea } from "@/components/charts";
+import { ChartCard, KpiTile, SkillBars } from "@/components/dashboard";
+import { Badge, Button, Card, CardHeader, EmptyState, ErrorBox, PageHeader, SkeletonText } from "@/components/ui";
 import { Countdown } from "@/components/shared/Countdown";
-import { flagNoticeText, personalApi, trendLabel } from "./personal";
+import { useAuth } from "@/contexts/AuthContext";
+import { get } from "@/services/api-client";
+import { cn, fmtDate, fmtDateTime } from "@/utils";
+import { flagNoticeText, personalApi } from "./personal";
 
-const RING = 2 * Math.PI * 74;  // circumference of the average ring in the header
+type Progress = { summary: { average: number | null; evaluated: number }; monthly: { start: string; label: string; average: number | null; count: number }[] };
+type Note = { id: number; title: string; body?: string | null; link?: string | null; at: string; read_at?: string | null };
 
 function greeting() {
   const h = new Date().getHours();
   return h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
 }
-
 const pct = (v: number | null | undefined) => (v == null ? "—" : `${Math.round(v * 10) / 10}%`);
+const linkCls = "text-xs font-semibold text-accent-700 hover:underline";
 
 type Todo = { key: string; sort: number; icon: ReactNode; title: string; detail: ReactNode; action: ReactNode; urgent?: boolean };
 
 export default function MyDashboard() {
   const { me } = useAuth();
-  const nav = useNavigate();
-  const range = useDateRange("all");
-  const r = { start: range.start, end: range.end };
   const summary = useQuery({ queryKey: ["my-perf-summary"], queryFn: personalApi.summary });
-  const marks = useQuery({ queryKey: ["my-perf-marks", r], queryFn: () => personalApi.marks(r) });
+  const marks = useQuery({ queryKey: ["my-perf-marks", {}], queryFn: () => personalApi.marks({}) });
   const flags = useQuery({ queryKey: ["my-flags"], queryFn: personalApi.flags });
   const assess = useQuery({ queryKey: ["my-assessments"], queryFn: () => get<any>("/my/assessments") });
   const learning = useQuery({ queryKey: ["my-learning"], queryFn: () => get<any>("/my/learning") });
   const plans = useQuery({ queryKey: ["my-development"], queryFn: () => get<any[]>("/my/development") });
-  const activity = useInfiniteQuery({
-    queryKey: ["my-activity"], initialPageParam: 1,
-    queryFn: ({ pageParam }) => personalApi.activity(pageParam as number, 8),
-    getNextPageParam: (last) => (last.has_more ? last.page + 1 : undefined),
-  });
+  const skills = useQuery({ queryKey: ["my-perf-skills", {}], queryFn: () => personalApi.skills({}) });
+  const progress = useQuery({ queryKey: ["my-progress"], queryFn: () => get<Progress>("/dashboard/me/progress") });
+  const activity = useQuery({ queryKey: ["my-activity", 5], queryFn: () => personalApi.activity(1, 5) });
+  const notes = useQuery({ queryKey: ["notifications", "home"], queryFn: () => get<{ unread: number; items: Note[] }>("/notifications?limit=5") });
 
   const s = summary.data;
   const serverNow = assess.data?.server_now;
@@ -83,82 +77,38 @@ export default function MyDashboard() {
   }
   todos.sort((a, b) => a.sort - b.sort);
   const loadingTodos = assess.isLoading || learning.isLoading || plans.isLoading;
-  const nextExam = items.find((a) => a.phase === "active") ?? items.find((a) => a.phase === "open")
-    ?? items.filter((a) => a.phase === "upcoming").sort((a, b) => Date.parse(a.opens_at) - Date.parse(b.opens_at))[0] ?? null;
-
-  const points = marks.data?.points ?? [];
-  const activityItems = activity.data?.pages.flatMap((p) => p.items) ?? [];
-  const avg: number | null = s?.average_percent ?? null;
+  const results = [...(marks.data?.points ?? [])].reverse().slice(0, 5);
+  const monthly = (progress.data?.monthly ?? []).filter((m) => m.average != null);
+  const bars = [...(skills.data ?? [])].sort((a, b) => b.attempts - a.attempts).slice(0, 7);
+  const role = [me?.designation, me?.department].filter(Boolean).join(", ");
 
   return (
-    <div className="dash space-y-6">
-      <header className="hero flex flex-wrap items-center justify-between gap-6 px-6 py-6 sm:px-8 sm:py-7">
-        <span aria-hidden className="hero-aurora" />
-        <span aria-hidden className="hero-light" />
-        <span aria-hidden className="hero-sweep" />
-        <div className="min-w-0 max-w-xl">
-          <span className="hero-pill">
-            <i aria-hidden className={cn("live-dot", !todos.length && "opacity-40 [animation:none]")} />
-            {loadingTodos ? "Checking what is waiting for you…" : todos.length ? `${todos.length} thing${todos.length === 1 ? "" : "s"} to do` : "You're all caught up"}
-          </span>
-          <p className="hero-eyebrow mt-3 text-[12px] font-semibold">My dashboard</p>
-          <h1 className="mt-0.5 leading-tight text-white">{greeting()}, {me?.user.full_name?.split(" ")[0] ?? ""}</h1>
-          <div className="mt-3 flex flex-wrap gap-1.5">
-            {(me?.department || me?.designation) && <MetaChip icon={<GraduationCap />}>{[me?.designation, me?.department].filter(Boolean).join(" · ")}</MetaChip>}
-            <MetaChip icon={<CalendarClock />}>{s?.pending_assessments ?? 0} pending {s?.pending_assessments === 1 ? "exam" : "exams"}</MetaChip>
-            <MetaChip icon={<CheckCircle2 />}>{s?.total_assessments ?? 0} completed</MetaChip>
-            {nextExam && <MetaChip icon={<PlayCircle />}>Next: {nextExam.name}</MetaChip>}
-          </div>
-          <div className="mt-4 flex flex-wrap gap-2">
-            <Link to="/my/exams" className="hero-btn hero-btn-primary"><ClipboardCheck className="h-4 w-4" /> My examinations</Link>
-            <Link to="/my/progress/results" className="hero-btn hero-btn-ghost"><Award className="h-4 w-4" /> My results</Link>
-          </div>
-        </div>
-        <div className="flex flex-col items-center">
-          <div className="hero-ring">
-            <svg viewBox="0 0 168 168" aria-hidden>
-              <defs><linearGradient id="hero-ring-g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#9db4fa" /><stop offset="1" stopColor="#5eead4" /></linearGradient></defs>
-              <circle className="track" cx="84" cy="84" r="74" />
-              {avg != null && <circle key={avg} className="value" cx="84" cy="84" r="74"
-                style={{ ["--C" as any]: RING, strokeDasharray: `${(Math.max(0, Math.min(100, avg)) / 100) * RING} ${RING}` }} />}
-            </svg>
-            <div className="figure text-[40px] leading-none text-white">
-              {avg == null ? "—" : <CountUp value={avg} decimals={Number.isInteger(avg) ? 0 : 1} suffix="%" />}
-            </div>
-          </div>
-          <p className="mt-2 text-[13px] text-white/70">{avg == null ? "No results yet" : "My average score"}</p>
-        </div>
-      </header>
-
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="font-display text-base font-semibold text-slate-900">My performance</h2>
-        <RangeChips value={range.kind} onChange={range.setKind} start={range.start} end={range.end} onDates={range.setDates}
-          kinds={["all", "month", "quarter", "custom"]} />
-      </div>
+    <div className="space-y-5">
+      <PageHeader title={`${greeting()}, ${me?.user.full_name?.split(" ")[0] ?? ""}`}
+        description={loadingTodos ? role : `${role ? `${role}. ` : ""}${todos.length ? `${todos.length} thing${todos.length === 1 ? "" : "s"} to do.` : "You are all caught up."}`} />
 
       {summary.error ? <ErrorBox error={summary.error} onRetry={() => summary.refetch()} /> : (
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <KpiTile loading={summary.isLoading} tone="teal" icon={<CheckCircle2 />} label="Completed exams" value={s?.total_assessments ?? 0} href="/my/progress/results"
-            hint={s && s.total_assessments ? `${s.passed} passed` : undefined} />
-          <KpiTile loading={summary.isLoading} tone="amber" icon={<CalendarClock />} label="Pending exams" value={s?.pending_assessments ?? 0} href="/my/exams" />
-          <KpiTile loading={summary.isLoading} tone="indigo" icon={<Target />} label="Passed" value={s?.passed ?? 0}
-            delta={marks.data?.change ?? null} deltaLabel=" pts" hint={s && s.total_assessments ? `of ${s.total_assessments} completed` : undefined} />
-          <KpiTile loading={summary.isLoading} tone="violet" icon={<Award />} label="Best result" value={pct(s?.highest_percent)} />
+          <KpiTile loading={summary.isLoading} tone="indigo" icon={<CalendarClock />} label="Pending examinations" value={s?.pending_assessments ?? 0} href="/my/exams" />
+          <KpiTile loading={summary.isLoading} tone="indigo" icon={<CheckCircle2 />} label="Completed examinations" value={s?.total_assessments ?? 0} href="/my/progress/results"
+            hint={s?.total_assessments ? `${s.passed} passed` : undefined} />
+          <KpiTile loading={summary.isLoading} tone="indigo" icon={<Target />} label="Average score" value={pct(s?.average_percent)} />
+          <KpiTile loading={summary.isLoading} tone="indigo" icon={<Award />} label="Best result" value={pct(s?.highest_percent)} />
         </div>
       )}
 
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">
         <Card className="xl:col-span-2">
-          <CardHeader icon={<ListTodo />} title="What to do now" description="Open assessments first, then overdue items and what is coming up." />
+          <CardHeader icon={<ListTodo />} title="What to do now" description="Open examinations first, then overdue learning and what is coming up." actions={<Link to="/my/exams" className={linkCls}>All examinations</Link>} />
           {loadingTodos ? <div className="p-5"><SkeletonText lines={5} /></div> : assess.error ? <div className="p-4"><ErrorBox error={assess.error} /></div> : !todos.length ? (
-            <div className="flex items-center gap-2 px-5 py-6 text-sm" style={{ color: "var(--accent-teal)" }}><CheckCircle2 className="h-4 w-4" /> Nothing waiting: no open assessments, pending learning or development activities.</div>
+            <EmptyState icon={<CheckCircle2 />} title="Nothing is waiting" description="New examinations and learning appear here as soon as they are assigned to you." />
           ) : (
             <ul className="divide-y divide-slate-100">
-              {todos.slice(0, 8).map((t) => (
-                <li key={t.key} className="flex flex-wrap items-center gap-3 px-5 py-3 transition-colors hover:bg-slate-50">
-                  <span className={cn("grid h-9 w-9 shrink-0 place-items-center rounded-lg [&_svg]:h-4 [&_svg]:w-4", t.urgent ? "bg-accent-600 text-white" : "bg-slate-100 text-slate-600")} aria-hidden>{t.icon}</span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-medium text-slate-900">{t.title}</span>
+              {todos.slice(0, 6).map((t) => (
+                <li key={t.key} className="flex flex-wrap items-center gap-3 px-5 py-3.5">
+                  <span className={cn("grid h-9 w-9 shrink-0 place-items-center rounded-control [&_svg]:h-4 [&_svg]:w-4", t.urgent ? "bg-accent-600 text-white" : "bg-slate-100 text-slate-600")} aria-hidden>{t.icon}</span>
+                  <span className="min-w-[12rem] flex-1">
+                    <span className="block text-sm font-medium text-slate-900">{t.title}</span>
                     <span className="block text-xs text-slate-500">{t.detail}</span>
                   </span>
                   {t.action}
@@ -166,60 +116,53 @@ export default function MyDashboard() {
               ))}
             </ul>
           )}
-          {todos.length > 8 && <p className="border-t border-slate-100 px-5 py-2 text-xs text-slate-500">Showing 8 of {todos.length}. <Link className="text-accent-700 hover:underline" to="/my/exams">All assessments</Link> · <Link className="text-accent-700 hover:underline" to="/my/learning">All learning</Link></p>}
+          {todos.length > 6 && <p className="border-t border-slate-100 px-5 py-2 text-xs text-slate-500">Showing 6 of {todos.length}. See also <Link className="text-accent-700 hover:underline" to="/my/learning">learning modules</Link>.</p>}
         </Card>
-
-        <NextExamCard exam={nextExam} serverNow={serverNow} loading={assess.isLoading} />
-      </div>
-
-      <MyProgress />
-
-      <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">
-        <ChartCard className="xl:col-span-2" title="My marks over time" loading={marks.isLoading} empty={!points.length}
-          subtitle={points.length ? `${points.length} result${points.length === 1 ? "" : "s"} · ${trendLabel(marks.data?.change)}` : undefined}
-          emptyText="Your marks appear here once a result is released to you."
-          csv={{ name: "my-marks", rows: points.map((p) => ({ assessment: p.assessment, date: p.at, marks: p.score, max: p.max_score, percent: p.percent, pass_mark: p.pass_percent, passed: p.passed })) }}>
-          {marks.error ? <ErrorBox error={marks.error} /> : <MarksChart points={points} average={marks.data?.average} onPointClick={(p) => nav(`/my/results/${p.attempt_id}`)} />}
-        </ChartCard>
-        <Card className="flex flex-col">
-          <CardHeader icon={<TrendingUp />} title="Recent activity" />
-          {activity.isLoading ? <div className="p-5"><SkeletonText lines={5} /></div> : activity.error ? <div className="p-4"><ErrorBox error={activity.error} /></div> : !activityItems.length ? (
-            <EmptyState title="No activity yet" description="Assignments, attempts and results show up here." />
+        <Card>
+          <CardHeader icon={<Award />} title="Latest results" actions={<Link to="/my/progress/results" className={linkCls}>All results</Link>} />
+          {marks.isLoading ? <div className="p-5"><SkeletonText lines={4} /></div> : marks.error ? <div className="p-4"><ErrorBox error={marks.error} /></div> : !results.length ? (
+            <EmptyState icon={<Award />} title="No results yet" description="Your marks appear here once a result is released to you." />
           ) : (
-            <ol className="flex-1 space-y-0.5 px-3 py-2">
-              {activityItems.map((a) => (
-                <li key={a.id}>
-                  <Link to={a.link ?? "#"} className="flex items-start gap-3 rounded-lg px-2 py-2 hover:bg-slate-50">
-                    <span aria-hidden className="mt-1.5 h-2 w-2 shrink-0 rounded-full" style={{ background: "var(--accent-indigo)" }} />
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-[13px] text-slate-800">{a.title}</span>
-                      <span className="block text-[11px] text-slate-500">{fmtDateTime(a.at)}</span>
-                    </span>
-                  </Link>
-                </li>
+            <ul className="divide-y divide-slate-100">
+              {results.map((r) => (
+                <li key={r.attempt_id}><Link to={`/my/results/${r.attempt_id}`} className="flex items-center gap-3 px-5 py-3 text-sm transition-colors hover:bg-slate-50">
+                  <span className="min-w-0 flex-1"><span className="block truncate font-medium text-slate-900">{r.assessment}</span><span className="block text-xs text-slate-500">{fmtDate(r.at)} · {r.score} of {r.max_score} marks</span></span>
+                  <span className="text-right"><b className="block tabular-nums text-slate-900">{pct(r.percent)}</b>{r.passed != null && <span className={cn("text-xs font-medium", r.passed ? "text-emerald-700" : "text-red-700")}>{r.passed ? "Passed" : "Not passed"}</span>}</span>
+                </Link></li>
               ))}
-            </ol>
-          )}
-          {activity.hasNextPage && (
-            <div className="border-t border-slate-100 p-2 text-center">
-              <Button variant="ghost" size="sm" onClick={() => activity.fetchNextPage()} disabled={activity.isFetchingNextPage}>
-                {activity.isFetchingNextPage ? "Loading…" : "Load more"}
-              </Button>
-            </div>
+            </ul>
           )}
         </Card>
       </div>
 
-      <MyExpertiseCard />
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
+        <ChartCard title="My average score by month" subtitle="Released results only" loading={progress.isLoading} empty={!monthly.length} emptyText="Appears once a result is released to you." height={220}
+          csv={{ name: "my-monthly-score", rows: (progress.data?.monthly ?? []).map((m) => ({ month: m.label, average: m.average, examinations: m.count })) }}>
+          <TrendArea data={monthly} x="label" y="average" label="My average score" unit="%" domain={[0, 100]} format={(v) => pct(v)} height={220} />
+        </ChartCard>
+        <ChartCard title="My skills in examinations" subtitle="Latest score on each skill, and the change since the first" loading={skills.isLoading} empty={!bars.length} height={220}
+          emptyText="Appears once an examination that tests your skills is released." actions={<Link to="/my/insights/skills" className={linkCls}>My Skills</Link>}>
+          <SkillBars items={bars.map((x) => ({ id: x.skill_id, name: x.skill, percent: x.latest, change: x.attempts > 1 ? x.change : null }))} />
+        </ChartCard>
+      </div>
+
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
+        <Card>
+          <CardHeader icon={<Bell />} title="Notifications" actions={<Link to="/notifications" className={linkCls}>{notes.data?.unread ? `${notes.data.unread} unread` : "All notifications"}</Link>} />
+          <Lines loading={notes.isLoading} error={notes.error} empty="No notifications yet" rows={(notes.data?.items ?? []).slice(0, 5).map((n) => ({ id: n.id, title: n.title, at: n.at, to: n.link ?? "/notifications", strong: !n.read_at }))} />
+        </Card>
+        <Card>
+          <CardHeader icon={<Sparkles />} title="Recent activity" />
+          <Lines loading={activity.isLoading} error={activity.error} empty="No activity yet" rows={(activity.data?.items ?? []).map((a) => ({ id: a.id, title: a.title, at: a.at, to: a.link ?? null }))} />
+        </Card>
+      </div>
 
       {(flags.data ?? []).length > 0 && (
         <Card>
-          <CardHeader icon={<ShieldCheck />} title="Exam notices"
-            description="Events recorded by exam monitoring during your attempts, and where their review stands. A recorded event is not a finding." />
+          <CardHeader icon={<Info />} title="Examination notices" description="What was recorded during your examinations and where its review stands. A recorded event is not a finding." />
           <ul className="divide-y divide-slate-100">
             {flags.data!.map((n) => (
               <li key={n.attempt_id} className="flex items-start gap-3 px-5 py-3 text-sm">
-                <Info aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" />
                 <span className="min-w-0 flex-1 text-slate-700">{flagNoticeText(n)}</span>
                 <span className="shrink-0 text-xs text-slate-500">{fmtDate(n.at)}</span>
               </li>
@@ -231,38 +174,18 @@ export default function MyDashboard() {
   );
 }
 
-/** The exam to act on next: in progress, open now, or the earliest upcoming one. */
-function NextExamCard({ exam, serverNow, loading }: { exam: any | null; serverNow?: string; loading: boolean }) {
-  const live = exam && (exam.phase === "active" || exam.phase === "open");
+function Lines({ rows, loading, error, empty }: { rows: { id: number | string; title: string; at: string; to: string | null; strong?: boolean }[]; loading: boolean; error: unknown; empty: string }) {
+  if (loading) return <div className="p-5"><SkeletonText lines={4} /></div>;
+  if (error) return <div className="p-4"><ErrorBox error={error} /></div>;
+  if (!rows.length) return <EmptyState title={empty} />;
   return (
-    <Card className="flex flex-col">
-      <CardHeader icon={<CalendarClock />} title="Next exam" actions={<Link to="/my/exams" className="inline-flex items-center gap-1 text-xs font-semibold text-accent-700 hover:underline">All exams <ArrowRight className="h-3 w-3" aria-hidden /></Link>} />
-      {loading ? <div className="p-5"><SkeletonText lines={4} /></div> : !exam ? (
-        <EmptyState icon={<CalendarClock />} title="Nothing scheduled" description="New exams appear here as soon as they are assigned to you." />
-      ) : (
-        <div className="flex flex-1 flex-col p-5 animate-fade-in">
-          <div className="flex items-center gap-2">
-            {live ? <Badge tone="green" className="gap-1.5"><span aria-hidden className="h-1.5 w-1.5 animate-pulse rounded-full bg-current" />{exam.phase === "active" ? "In progress" : "Open now"}</Badge>
-              : <Badge tone="blue">Upcoming</Badge>}
-            {exam.duration_minutes ? <span className="text-xs text-slate-500">{exam.duration_minutes} min</span> : null}
-          </div>
-          <h3 className="mt-3 font-display text-lg font-semibold leading-snug tracking-tight text-slate-900">{exam.name}</h3>
-          <dl className="mt-3 space-y-1.5 text-sm">
-            <div className="flex justify-between gap-3"><dt className="text-slate-500">{live ? "Closes" : "Opens"}</dt><dd className="text-right font-medium text-slate-800">{fmtDateTime(live ? exam.closes_at : exam.opens_at)}</dd></div>
-            <div className="flex justify-between gap-3"><dt className="text-slate-500">Countdown</dt>
-              <dd className="text-right font-medium tabular-nums text-slate-800">
-                {live ? <Countdown to={exam.closes_at} serverNow={serverNow} prefix="closes in" done="closing" /> : <Countdown to={exam.opens_at} serverNow={serverNow} prefix="opens in" done="opening now" />}
-              </dd>
-            </div>
-          </dl>
-          <div className="mt-auto pt-5">
-            <Button className="w-full" variant={live ? "primary" : "secondary"} asChild>
-              <Link to={`/exam/${exam.instance_id}`}>{exam.phase === "active" ? "Resume exam" : live ? "Start exam" : "View details"}</Link>
-            </Button>
-          </div>
-        </div>
-      )}
-    </Card>
+    <ul className="divide-y divide-slate-100">
+      {rows.map((r) => {
+        const body = <><span className={cn("min-w-0 flex-1", r.strong ? "font-medium text-slate-900" : "text-slate-700")}>{r.title}{r.strong && <Badge tone="blue" className="ml-2">New</Badge>}</span>
+          <span className="shrink-0 text-xs text-slate-500">{fmtDateTime(r.at)}</span></>;
+        const cls = "flex items-start gap-3 px-5 py-3 text-sm";
+        return <li key={r.id}>{r.to ? <Link to={r.to} className={cn(cls, "transition-colors hover:bg-slate-50")}>{body}</Link> : <div className={cls}>{body}</div>}</li>;
+      })}
+    </ul>
   );
 }
-

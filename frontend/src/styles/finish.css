@@ -38,10 +38,6 @@ html.dark .ring-slate-900 { --tw-ring-color: #c7d6ff; --tw-ring-offset-color: va
 .page-frame { max-width: 1360px; }
 @media (min-width: 1700px) { .page-frame { max-width: 1600px; padding-top: 28px; } }
 @media (min-width: 2300px) { .page-frame { max-width: 1840px; } }
-/* On those larger screens tiles and the banner get a little more room and larger figures. */
-@media (min-width: 1700px) {
-  .hero { padding: 34px 40px; border-radius: 24px; }
-}
 /* Finish: table rows show which line the pointer is on, scrollbars are slim and themed. */
 .card { transition: border-color var(--duration-fast), box-shadow var(--duration-base, 0.25s), transform var(--duration-base, 0.25s); }
 tbody tr { transition: background-color var(--duration-fast); }
@@ -77,8 +73,6 @@ a.timeline-body:hover { background: var(--hov); border-color: var(--line); }
 .meta-chip { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border-radius: 999px; font-size: 12px; font-weight: 500;
   color: var(--ink); background: var(--card-solid); border: 1px solid var(--line); white-space: nowrap; }
 .meta-chip svg { width: 13px; height: 13px; color: var(--mut); }
-.hero .meta-chip { color: #fff; background: rgba(255, 255, 255, 0.1); border-color: rgba(255, 255, 255, 0.2); }
-.hero .meta-chip svg { color: rgba(255, 255, 255, 0.75); }
 
 @layer components { .card { position: relative; } }
 

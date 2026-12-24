@@ -1,11 +1,17 @@
+from typing import Annotated
+
 from pydantic import BaseModel, Field
 
 MAX_TOPICS = 50
 MAX_NAME = 60
 
 
+Levels = dict[str, Annotated[int, Field(ge=1, le=3)] | None]  # {topic name: 1 basic, 2 good, 3 strong}
+
+
 class TopicsIn(BaseModel):
     topics: list[str] = Field(default_factory=list, max_length=MAX_TOPICS)
+    levels: Levels = Field(default_factory=dict, max_length=MAX_TOPICS)  # a topic not named here keeps its level
 
 
 class AssignIn(BaseModel):

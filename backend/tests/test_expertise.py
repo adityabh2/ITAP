@@ -144,3 +144,32 @@ def test_an_examination_keeps_the_topics_it_covers(f, admin):
     got = f.api("GET", f"/assessments/{made['id']}", admin, 200).json()
     assert got["settings"]["studio"]["topics"] == ["EC2", "S3", "IAM"]
     assert got["targets"]["user_ids"] == []
+
+
+def test_a_person_says_how_well_they_know_a_topic(f, admin):
+    emp = f.user("lvl@test.local")
+    out = f.api("PUT", "/me/expertise", emp, 200, json={"topics": ["Linux", "AWS"], "levels": {"linux": 3}}).json()["topics"]
+    assert {t["name"]: t["level"] for t in out} == {"AWS": None, "Linux": 3}
+    # A list saved without levels (an older page, an administrator) keeps the levels already given.
+    out = f.api("PUT", f"/employees/{emp.id}/expertise", admin, 200, json={"topics": ["Linux", "Git"]}).json()["topics"]
+    assert {t["name"]: t["level"] for t in out} == {"Git": None, "Linux": 3}
+    f.api("PUT", "/me/expertise", emp, 422, json={"topics": ["Linux"], "levels": {"Linux": 4}})
+
+
+def test_first_sign_in_suggests_the_skills_of_the_chosen_role(f, admin, db):
+    from app.models import DepartmentCompetency, DesignationCompetency, Skill
+    dept = f.api("POST", "/departments", admin, 201, json={"name": "Networking"}).json()["id"]
+    desig = f.api("POST", "/designations", admin, 201, json={"name": "Network Engineer"}).json()["id"]
+    names = {n: Skill(name=n) for n in ("Routing", "Switching", "API testing")}
+    db.add_all(names.values())
+    db.flush()
+    db.add(DepartmentCompetency(department_id=dept, skill_id=names["Routing"].id, required_level=3))
+    db.add(DesignationCompetency(designation_id=desig, skill_id=names["Switching"].id, required_level=3))
+    db.commit()
+    emp = f.user("new@test.local")
+    out = f.api("GET", f"/expertise/suggestions?department_id={dept}&designation_id={desig}", emp, 200).json()
+    assert [t["name"] for t in out["role"]] == ["Routing", "Switching"]
+    assert f.api("GET", "/expertise/suggestions", emp, 200).json()["role"] == []
+    f.api("POST", "/me/onboarding", emp, 200, json={"department_id": dept, "designation_id": desig, "topics": ["Routing"], "levels": {"Routing": 2}})
+    assert f.api("GET", "/me/expertise", emp, 200).json()["topics"][0]["level"] == 2
+    assert [t["name"] for t in f.api("GET", "/expertise/suggestions", emp, 200).json()["role"]] == ["Routing", "Switching"]

@@ -42,40 +42,8 @@ html:not(.dark) .side nav [aria-current="page"] { color: var(--brand); font-weig
 html:not(.dark) .side nav button.side-link { color: var(--ink); }
 html:not(.dark) .side nav [aria-current="page"] svg, html:not(.dark) .side nav a:hover svg, html:not(.dark) .side .text-accent-300 { color: var(--brand); }
 html:not(.dark) .side .bg-navy-700 { background: var(--brand-soft); color: var(--brand); }
-
-/* Dashboard hero: blue feature panel with a faint grid, a soft light and one sweep of shine. */
-.hero {
-  position: relative; overflow: hidden; isolation: isolate; border-radius: 20px; color: #fff;
-  background: linear-gradient(150deg, #1d3db5 0%, #3560f0 100%);
-  box-shadow: 0 24px 48px -30px rgba(29, 61, 181, 0.85);
-}
-.hero::before {
-  content: ""; position: absolute; inset: 0; z-index: -1;
-  background-image: linear-gradient(rgba(255, 255, 255, 0.07) 1px, transparent 1px), linear-gradient(90deg, rgba(255, 255, 255, 0.07) 1px, transparent 1px);
-  background-size: 36px 36px;
-  -webkit-mask-image: linear-gradient(90deg, transparent 20%, #000); mask-image: linear-gradient(90deg, transparent 20%, #000);
-}
-.hero::after {
-  content: ""; position: absolute; z-index: -1; right: -70px; top: -90px; width: 320px; height: 320px; border-radius: 50%;
-  background: radial-gradient(rgba(255, 255, 255, 0.28), transparent 65%);
-  animation: hero-glow 9s ease-in-out infinite alternate;
-}
-@keyframes hero-glow { from { transform: translate3d(0, 0, 0) scale(1); } to { transform: translate3d(-40px, 50px, 0) scale(1.2); } }
-.hero-sweep { position: absolute; inset: 0; z-index: -1; pointer-events: none;
-  background: linear-gradient(105deg, transparent 35%, rgba(255, 255, 255, 0.2) 50%, transparent 65%);
-  transform: translateX(-120%); animation: hero-sweep 2.2s 0.7s 1 forwards; }
-@keyframes hero-sweep { to { transform: translateX(120%); } }
-.hero h1 { font-size: 34px; }
-.hero-eyebrow { color: #cfd8ff; }
-.hero-pill { display: inline-flex; align-items: center; gap: 7px; padding: 3px 11px; border-radius: 999px; font-size: 11.5px; font-weight: 600;
-  background: rgba(255, 255, 255, 0.14); border: 1px solid rgba(255, 255, 255, 0.22); color: #fff; }
 .live-dot { width: 7px; height: 7px; border-radius: 50%; background: #4ce0a0; animation: live-pulse 1.8s infinite; }
 @keyframes live-pulse { 0% { box-shadow: 0 0 0 0 rgba(76, 224, 160, 0.6); } 100% { box-shadow: 0 0 0 8px rgba(76, 224, 160, 0); } }
-.hero-btn { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px; border-radius: 9px; font-size: 13px; font-weight: 600;
-  transition: transform var(--duration-fast), filter var(--duration-fast), background-color var(--duration-fast); }
-.hero-btn:hover { transform: translateY(-1px); filter: brightness(1.05); }
-.hero-btn-primary { color: #12307f; background: #fff; box-shadow: 0 8px 20px -8px rgba(0, 0, 0, 0.4); }
-.hero-btn-ghost { color: #fff; background: rgba(255, 255, 255, 0.12); border: 1px solid rgba(255, 255, 255, 0.28); }
 
 /* Compact KPI tile. */
 .kpi { position: relative; display: block; height: 100%; padding: 12px 14px; border-radius: 14px; overflow: hidden;

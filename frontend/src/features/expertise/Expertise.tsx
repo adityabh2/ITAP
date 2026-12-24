@@ -1,6 +1,6 @@
 /**
  * My Expertise: the technologies, tools and topics a person works with. One compact card with chips and one action
- * ("Add topics") that opens a search-and-pick panel. No levels, no approval. A topic is what someone says they work
+ * that opens a search-and-pick panel. The level is the person's own word and needs no approval. A topic is what someone says they work
  * with; it is never a verified skill and it assigns no examination.
  *
  *  - MyExpertiseCard         the signed-in person's own list (dashboard and profile)
@@ -12,14 +12,14 @@
  */
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { Check, Plus, Search, Sparkles, Star, Tags, Trash2, X } from "lucide-react";
+import { Check, Pencil, Plus, Search, Sparkles, Star, Tags, Trash2, X } from "lucide-react";
 import { Badge, Button, Card, CardHeader, ConfirmButton, Dialog, ErrorBox, Input, Select, SkeletonText } from "@/components/ui";
 import { del, get, patch, post, put, qs } from "@/services/api-client";
 import { useAction, useDepartments, useEmployeeOptions } from "@/hooks/useApi";
 import { cn } from "@/utils";
-import { hasTopic, sameTopics, tidyTopic, toggleTopic, topicProblem, type Topic } from "./topics";
+import { hasTopic, LEVELS, levelLabel, levelsFor, levelsOf, sameTopics, tidyTopic, toggleTopic, topicProblem, type Levels, type Topic } from "./topics";
 
-type Suggestions = { popular: Topic[]; department: Topic[]; recent: Topic[]; results: Topic[]; exact: boolean };
+type Suggestions = { role: Topic[]; popular: Topic[]; department: Topic[]; recent: Topic[]; results: Topic[]; exact: boolean };
 const KEYS = [["my-expertise"], ["employee-expertise"], ["expertise-suggestions"], ["expertise-topics"], ["employees"]];
 
 function useDebounced<T>(value: T, ms = 220): T {
@@ -28,11 +28,11 @@ function useDebounced<T>(value: T, ms = 220): T {
   return v;
 }
 
-export function TopicChip({ name, onRemove, muted }: { name: string; onRemove?: () => void; muted?: boolean }) {
+export function TopicChip({ name, onRemove, muted, level }: { name: string; onRemove?: () => void; muted?: boolean; level?: number | null }) {
   return (
     <span className={cn("inline-flex max-w-full items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors",
       muted ? "border-slate-200 bg-slate-50 text-slate-600" : "border-accent-200 bg-accent-50 text-accent-800")}>
-      <span className="truncate">{name}</span>
+      <span className="truncate">{name}</span>{levelLabel(level) && <span className="font-normal opacity-75">· {levelLabel(level)}</span>}
       {onRemove && (
         <button type="button" onClick={onRemove} aria-label={`Remove ${name}`}
           className="-mr-1 grid h-4 w-4 shrink-0 place-items-center rounded-full text-accent-600 transition-colors hover:bg-accent-200 hover:text-accent-900">
@@ -66,13 +66,37 @@ function Group({ title, topics, selected, onToggle }: { title: string; topics: T
   );
 }
 
-/** Search, suggestions and the current selection. Used by every topic dialog. */
-export function TopicChooser({ selected, onChange, userId }: { selected: string[]; onChange: (names: string[]) => void; userId?: number }) {
+/** The chosen topics, each with an optional "how well do you know it". */
+function SelectedLevels({ selected, levels, onLevels, onRemove }: { selected: string[]; levels: Levels; onLevels: (l: Levels) => void; onRemove: (n: string) => void }) {
+  return (
+    <ul className="divide-y divide-slate-100 rounded-control border border-slate-200">
+      {selected.map((n) => (
+        <li key={n.toLowerCase()} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-3 py-2">
+          <span className="min-w-[7rem] flex-1 truncate text-sm font-medium text-slate-900">{n}</span>
+          <span role="radiogroup" aria-label={`How well do you know ${n}?`} className="inline-flex rounded-control border border-slate-200 p-0.5">
+            {LEVELS.map((l) => (
+              <button key={l.value} type="button" role="radio" aria-checked={levels[n] === l.value} onClick={() => onLevels({ ...levels, [n]: levels[n] === l.value ? null : l.value })}
+                className={cn("rounded px-2.5 py-1 text-xs font-medium transition-colors", levels[n] === l.value ? "bg-accent-600 text-white" : "text-slate-600 hover:bg-slate-100")}>{l.label}</button>
+            ))}
+          </span>
+          <button type="button" onClick={() => onRemove(n)} aria-label={`Remove ${n}`} className="grid h-7 w-7 place-items-center rounded-control text-slate-500 hover:bg-slate-100 hover:text-slate-900"><X aria-hidden className="h-4 w-4" /></button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Search, suggestions and the current selection. Used by every topic dialog. With `onLevels` the person also says how
+ *  well they know each one; `role` names a department and designation chosen on the same form but not saved yet. */
+export function TopicChooser({ selected, onChange, userId, levels, onLevels, role }: {
+  selected: string[]; onChange: (names: string[]) => void; userId?: number; levels?: Levels; onLevels?: (l: Levels) => void;
+  role?: { department_id?: string; designation_id?: string };
+}) {
   const [text, setText] = useState("");
   const q = useDebounced(tidyTopic(text));
   const s = useQuery({
-    queryKey: ["expertise-suggestions", userId ?? "me", q],
-    queryFn: () => get<Suggestions>(`/expertise/suggestions${qs({ q: q || undefined, user_id: userId })}`),
+    queryKey: ["expertise-suggestions", userId ?? "me", q, role],
+    queryFn: () => get<Suggestions>(`/expertise/suggestions${qs({ q: q || undefined, user_id: userId, ...role })}`),
     placeholderData: keepPreviousData, staleTime: 30_000,
   });
   const toggle = (name: string) => { if (!topicProblem(selected, name)) onChange(toggleTopic(selected, name)); };
@@ -86,7 +110,12 @@ export function TopicChooser({ selected, onChange, userId }: { selected: string[
     setText("");
   };
   const d = s.data;
-  const nothing = d && !q && !d.popular.length && !d.department.length && !d.recent.length;
+  const needed = d?.role ?? [];
+  // Each topic is offered once: under the role first, then the department, then the rest.
+  const inRole = new Set(needed.map((t) => t.name));
+  const inDept = (d?.department ?? []).filter((t) => !inRole.has(t.name));
+  const others = (d?.popular ?? []).filter((t) => !inRole.has(t.name) && !inDept.some((x) => x.name === t.name)).slice(0, needed.length ? 8 : 12);
+  const nothing = d && !q && !needed.length && !d.popular.length && !d.department.length && !d.recent.length;
   return (
     <div className="space-y-4">
       <div className="relative">
@@ -97,7 +126,7 @@ export function TopicChooser({ selected, onChange, userId }: { selected: string[
       {problem && <p className="text-xs text-red-600" role="alert">{problem}</p>}
       <div className="min-h-[2rem]">
         <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500">Selected{selected.length ? ` (${selected.length})` : ""}</p>
-        {selected.length ? (
+        {selected.length && levels && onLevels ? <SelectedLevels selected={selected} levels={levels} onLevels={onLevels} onRemove={(n) => onChange(toggleTopic(selected, n))} /> : selected.length ? (
           <div className="flex flex-wrap gap-1.5">{selected.map((n) => <TopicChip key={n.toLowerCase()} name={n} onRemove={() => onChange(toggleTopic(selected, n))} />)}</div>
         ) : <p className="text-xs text-slate-500">Nothing selected yet. Pick from the suggestions or type your own.</p>}
       </div>
@@ -116,62 +145,64 @@ export function TopicChooser({ selected, onChange, userId }: { selected: string[
         <p className="rounded-control border border-dashed border-slate-200 px-3 py-3 text-xs text-slate-500">No suggestions yet. Type a topic above and press Enter to add it.</p>
       ) : (
         <div className="space-y-3">
-          <Group title="Popular" topics={d.popular} selected={selected} onToggle={toggle} />
-          <Group title="In this department" topics={d.department} selected={selected} onToggle={toggle} />
-          <Group title="Recently added" topics={d.recent} selected={selected} onToggle={toggle} />
+          <Group title="Required for this role" topics={needed} selected={selected} onToggle={toggle} />
+          <Group title="Common in this department" topics={inDept} selected={selected} onToggle={toggle} />
+          <Group title="Other skills" topics={others} selected={selected} onToggle={toggle} />
         </div>
       )}
     </div>
   );
 }
 
-function TopicDialog({ title, description, initial, userId, saving, onSave, onClose }: {
-  title: string; description: ReactNode; initial: string[]; userId?: number; saving: boolean; onSave: (names: string[]) => void; onClose: () => void;
+function TopicDialog({ title, description, initial, initialLevels, userId, saving, onSave, onClose }: {
+  title: string; description: ReactNode; initial: string[]; initialLevels?: Levels; userId?: number; saving: boolean;
+  onSave: (names: string[], levels: Levels) => void; onClose: () => void;
 }) {
   const [sel, setSel] = useState(initial);
-  const dirty = !sameTopics(sel, initial);
+  const [levels, setLevels] = useState<Levels>(initialLevels ?? {});
+  const dirty = !sameTopics(sel, initial) || sel.some((n) => (levels[n] ?? null) !== (initialLevels?.[n] ?? null));
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()} title={title} description={description} dirty={dirty}
       footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button>
-        <Button disabled={!dirty} loading={saving} onClick={() => onSave(sel)}>Save</Button></>}>
-      <TopicChooser selected={sel} onChange={setSel} userId={userId} />
+        <Button disabled={!dirty} loading={saving} onClick={() => onSave(sel, levels)}>Save</Button></>}>
+      <TopicChooser selected={sel} onChange={setSel} userId={userId} levels={initialLevels && levels} onLevels={initialLevels && setLevels} />
     </Dialog>
   );
 }
 
 function Chips({ topics, empty }: { topics: Topic[]; empty: ReactNode }) {
   if (!topics.length) return <>{empty}</>;
-  return <div className="flex flex-wrap gap-1.5">{topics.map((t) => <TopicChip key={t.id} name={t.name} />)}</div>;
+  return <div className="flex flex-wrap gap-1.5">{topics.map((t) => <TopicChip key={t.id} name={t.name} level={t.level} />)}</div>;
 }
 
 /** The signed-in person's own topics. */
 export function MyExpertiseCard({ className }: { className?: string }) {
   const [open, setOpen] = useState(false);
   const q = useQuery({ queryKey: ["my-expertise"], queryFn: () => get<{ topics: Topic[] }>("/me/expertise"), staleTime: 60_000 });
-  const save = useAction((names: string[]) => put("/me/expertise", { topics: names }), {
+  const save = useAction((b: { topics: string[]; levels: Levels }) => put("/me/expertise", b), {
     success: "Your expertise is updated", invalidate: KEYS, onSuccess: () => setOpen(false),
   });
   const topics = q.data?.topics ?? [];
   return (
     <Card className={className}>
       <CardHeader icon={<Sparkles />} title="My Expertise"
-        description="Add the technologies, tools, and topics you work with. TALVO uses these to help organise your assessments and track your progress."
-        actions={topics.length ? <Button size="sm" variant="secondary" onClick={() => setOpen(true)}><Plus className="h-4 w-4" /> Add Topics</Button> : undefined} />
+        description="The skills you say you work with. Your assessments use them; they are not a verified level."
+        actions={topics.length ? <Button size="sm" variant="secondary" onClick={() => setOpen(true)}><Pencil className="h-4 w-4" /> Update</Button> : undefined} />
       <div className="p-5">
         {q.isLoading ? <SkeletonText lines={2} /> : q.error ? <ErrorBox error={q.error} onRetry={() => q.refetch()} /> : (
           <Chips topics={topics} empty={(
             <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div>
                 <p className="text-sm font-semibold text-slate-900">Build your expertise profile</p>
-                <p className="mt-0.5 text-xs text-slate-500">Tell us what you work with so TALVO can help organise relevant assessments.</p>
+                <p className="mt-0.5 text-xs text-slate-500">Tell us what you work with, so your assessments fit your job.</p>
               </div>
-              <Button onClick={() => setOpen(true)}><Plus className="h-4 w-4" /> Add Topics</Button>
+              <Button onClick={() => setOpen(true)}><Plus className="h-4 w-4" /> Add skills</Button>
             </div>
           )} />
         )}
       </div>
-      {open && <TopicDialog title="My Expertise" description="Pick what you work with. You can change this any time." initial={topics.map((t) => t.name)}
-        saving={save.isPending} onSave={(n) => save.mutate(n)} onClose={() => setOpen(false)} />}
+      {open && <TopicDialog title="My Expertise" description="Pick what you work with and say how well you know it. You can change this at any time." initial={topics.map((t) => t.name)} initialLevels={levelsOf(topics)}
+        saving={save.isPending} onSave={(n, l) => save.mutate({ topics: n, levels: { ...Object.fromEntries(n.map((x) => [x, null])), ...levelsFor(n, l) } })} onClose={() => setOpen(false)} />}
     </Card>
   );
 }
@@ -186,7 +217,7 @@ export function EmployeeExpertiseCard({ uid, name, canManage }: { uid: number; n
   const topics = q.data?.topics ?? [];
   return (
     <Card>
-      <CardHeader icon={<Sparkles />} title="Expertise" description="Topics this person says they work with. Not a verified skill: examination results show assessed performance."
+      <CardHeader icon={<Sparkles />} title="Expertise" description="What this person says they work with. Not a verified level."
         actions={canManage ? <Button size="sm" variant="secondary" onClick={() => setOpen(true)}><Tags className="h-4 w-4" /> {topics.length ? "Edit topics" : "Add topics"}</Button> : undefined} />
       <div className="p-5">
         {q.isLoading ? <SkeletonText lines={2} /> : q.error ? <ErrorBox error={q.error} onRetry={() => q.refetch()} />
