@@ -1,5 +1,6 @@
 import { ChevronRight } from "lucide-react";
 import { createContext, useContext, useEffect, useRef, useState, type ComponentPropsWithoutRef, type CSSProperties, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
 import { cn } from "@/utils";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -10,7 +11,7 @@ export function Card({ className, children, hover, ...p }: ComponentPropsWithout
 }
 
 /** Set by a Hub so pages rendered inside one show a compact header instead of a second big title. */
-export const HubContext = createContext<{ inHub: boolean }>({ inHub: false });
+export const HubContext = createContext<{ inHub: boolean; slot?: HTMLElement | null }>({ inHub: false });
 
 /** Animated number: counts up when it first appears or when the value changes. */
 export function CountUp({ value, decimals = 0, suffix = "" }: { value: number; decimals?: number; suffix?: string }) {
@@ -98,23 +99,16 @@ export function PageHeader({ title, description, actions, eyebrow, breadcrumbs }
   /** Trail shown above the title (ignored inside a hub, which has its own header). */
   breadcrumbs?: Crumb[];
 }) {
-  const { inHub } = useContext(HubContext);
-  if (inHub) {
-    if (!description && !actions) return null;
-    return (
-      <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-        {description ? <p className="max-w-3xl text-sm text-slate-500">{description}</p> : <span />}
-        {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
-      </div>
-    );
-  }
+  const { inHub, slot } = useContext(HubContext);
+  // Inside the application frame the name and description come from the menu; only the buttons are the page's own.
+  if (inHub) return actions && slot ? createPortal(actions, slot) : null;
   return (
     <div className="mb-6 animate-fade-in">
       {breadcrumbs && breadcrumbs.length > 0 && <Breadcrumbs items={breadcrumbs} className="mb-2" />}
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="min-w-0">
           {eyebrow && <div className="eyebrow mb-1">{eyebrow}</div>}
-          <h1 className="font-display text-[22px] font-semibold leading-tight tracking-tight text-slate-900">{title}</h1>
+          <h1>{title}</h1>
           {description && <p className="mt-1 max-w-3xl text-sm text-slate-500">{description}</p>}
         </div>
         {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}

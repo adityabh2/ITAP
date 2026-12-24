@@ -56,6 +56,13 @@ def add_department_designation(dept_id: int, body: DeptDesignationIn, response: 
     return out
 
 
+@router.get("/departments/{dept_id}/skills")
+def department_skills(dept_id: int, cu: CurrentUser = Depends(require("skills.manage", "departments.manage", "employees.view")),
+                      db: Session = Depends(get_db)):
+    """The skills this department requires, by name."""
+    return skill_links.listed(db, "department", dept_id)
+
+
 @router.post("/departments/{dept_id}/skills")
 def add_department_skills(dept_id: int, body: skill_links.AddSkillsIn, cu: CurrentUser = Depends(require("skills.manage")),
                           db: Session = Depends(get_db)):
@@ -107,6 +114,13 @@ def create_designation(body: DesignationIn, cu: CurrentUser = Depends(require("d
 def update_designation(desig_id: int, body: DesignationIn, cu: CurrentUser = Depends(require("designations.manage")),
                        db: Session = Depends(get_db)):
     return service.update_designation(db, cu, desig_id, body)
+
+
+@router.get("/designations/{desig_id}/skills")
+def designation_skills(desig_id: int, cu: CurrentUser = Depends(require("skills.manage", "designations.manage", "employees.view")),
+                       db: Session = Depends(get_db)):
+    """The skills this designation requires, by name."""
+    return skill_links.listed(db, "designation", desig_id)
 
 
 @router.post("/designations/{desig_id}/skills")

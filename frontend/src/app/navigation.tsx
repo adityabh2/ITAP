@@ -1,7 +1,7 @@
 /**
- * Navigation model. Related screens are grouped into a few hubs; each hub is one sidebar entry
- * whose sections are tabs (/admin/people/employees, /admin/people/departments, …). Old single-page
- * URLs redirect to their hub tab, so existing links keep working.
+ * Route table: every page, its address and the permissions it asks for. Related pages share an address prefix
+ * (/admin/people/employees, /admin/people/structure, ...). Old addresses redirect to where the page lives now, so
+ * existing links keep working. Where pages appear in the menus is decided in menu.ts.
  */
 import {
   Activity, Award, BarChart3, Boxes, Bell, BookOpenCheck, Briefcase, Building2, CalendarDays, ClipboardCheck, ClipboardList, FileSearch,
@@ -56,6 +56,9 @@ export const Pages = {
   RecruitmentInvitations: p(() => import("@/features/recruitment/Invitations")),
   RecruitmentResults: p(() => import("@/features/recruitment/Results")),
   RecruitmentReports: p(() => import("@/features/recruitment/Reports")),
+  DepartmentSkills: p(() => import("@/features/skills/RequiredSkills").then((m) => ({ default: m.DepartmentSkills }))),
+  DesignationSkills: p(() => import("@/features/skills/RequiredSkills").then((m) => ({ default: m.DesignationSkills }))),
+  AssessmentDefaults: p(() => import("@/features/organization/AssessmentDefaults")),
   MyExpertise: p(() => import("@/features/expertise/MyExpertise")),
   AutomationCenter: p(() => import("@/features/automation/AutomationCenter")),
   DepartmentComparison: p(() => import("@/features/departments/DepartmentComparison")),
@@ -94,16 +97,10 @@ export type NavEntry = {
   tabs?: HubTab[];
   end?: boolean;
   keywords?: string;
-  /** Primary action shown in the hub header (e.g. "New assessment"). */
-  action?: { label: string; to: string; perms: string[] };
   /** Hidden from the admin sidebar (still routable; shown in the reviewer layout). */
   reviewerOnly?: boolean;
   /** Routable and searchable, but not shown in the sidebar. */
   hidden?: boolean;
-  /** Shown in the secondary group at the bottom of the sidebar, in both workspaces. */
-  secondary?: boolean;
-  /** Its tabs are the sidebar of their own workspace, so the page shows no tab strip. */
-  workspace?: "recruitment";
 };
 
 export const MANAGE: NavEntry[] = [
@@ -118,10 +115,10 @@ export const MANAGE: NavEntry[] = [
   {
     to: "/admin/people", label: "Employees", icon: Users, description: "Add, invite and manage employees and the organisation.",
     tabs: [
-      { key: "setup", label: "Quick setup", icon: ListChecks, perms: ["org.manage", "settings.manage"], page: Pages.Setup, legacy: "/admin/setup", keywords: "wizard onboarding getting started setup" },
+      { key: "setup", label: "Setup guide", icon: ListChecks, perms: ["org.manage", "settings.manage"], page: Pages.Setup, legacy: "/admin/setup", keywords: "wizard onboarding getting started setup" },
       { key: "employees", label: "Employees", icon: Users, perms: ["employees.view", "employees.manage"], page: Pages.Employees, legacy: "/admin/employees", keywords: "staff invite import add employee" },
-      { key: "structure", label: "Structure", icon: Network, perms: ["employees.view"], page: Pages.Structure, keywords: "org chart hierarchy" },
-      { key: "organization", label: "Organization", icon: Building2, perms: ["org.manage", "settings.manage"], page: Pages.Organization, legacy: "/admin/organization", keywords: "company timezone" },
+      { key: "structure", label: "Organisation chart", icon: Network, perms: ["employees.view"], page: Pages.Structure, keywords: "org chart hierarchy" },
+      { key: "organization", label: "Organisation", icon: Building2, perms: ["org.manage", "settings.manage"], page: Pages.Organization, legacy: "/admin/organization", keywords: "company timezone" },
     ],
   },
   {
@@ -137,13 +134,14 @@ export const MANAGE: NavEntry[] = [
     keywords: "modules materials topics learning assign",
     tabs: [
       { key: "skills", label: "Skills", icon: Target, perms: ["skills.manage", "skills.rate"], page: Pages.Skills, legacy: "/admin/growth/skills", keywords: "competencies levels skill matrix" },
-      { key: "modules", label: "Modules", icon: Boxes, perms: ["modules.manage", "questions.manage"], page: Pages.ModulesAdmin, legacy: "/admin/growth/modules", keywords: "materials topics fortnightly exam 15th 30th" },
+      { key: "department-skills", label: "Department skills", icon: Layers, perms: ["skills.manage", "departments.manage"], page: Pages.DepartmentSkills, keywords: "required skills department level" },
+      { key: "designation-skills", label: "Designation skills", icon: IdCard, perms: ["skills.manage", "designations.manage"], page: Pages.DesignationSkills, keywords: "required skills designation job title level" },
+      { key: "modules", label: "Learning modules", icon: Boxes, perms: ["modules.manage", "questions.manage"], page: Pages.ModulesAdmin, legacy: "/admin/growth/modules", keywords: "materials topics fortnightly exam 15th 30th" },
     ],
   },
   {
     to: "/admin/exams", label: "Internal Exams", icon: ClipboardList, description: "Create, schedule and follow examinations.",
     keywords: "exams examinations assessments schedule publish",
-    action: { label: "Create exam", to: "/admin/assess/create", perms: ["assessments.manage"] },
     tabs: [
       { key: "assessments", label: "Examinations", icon: ClipboardList, perms: ["assessments.manage", "assessments.results+employees.view"], page: Pages.Assessments, legacy: "/admin/assessments", keywords: "assessment exam studio templates create schedule hybrid builder" },
       { key: "calendar", label: "Calendar", icon: CalendarDays, perms: ["assessments.manage"], page: Pages.Calendar, legacy: "/admin/calendar", keywords: "schedule publish" },
@@ -155,7 +153,7 @@ export const MANAGE: NavEntry[] = [
     keywords: "questions bank approve import duplicates",
     tabs: [
       { key: "questions", label: "Questions", icon: BookOpenCheck, perms: ["questions.manage"], page: Pages.Questions, legacy: "/admin/questions", keywords: "question bank import duplicates quality" },
-      { key: "generator", label: "AI generator", icon: Sparkles, perms: ["questions.manage", "modules.manage"], page: Pages.AiGenerator, keywords: "ai generate questions drafts" },
+      { key: "generator", label: "AI drafts", icon: Sparkles, perms: ["questions.manage", "modules.manage"], page: Pages.AiGenerator, keywords: "ai generate questions drafts" },
     ],
   },
   {
@@ -165,10 +163,11 @@ export const MANAGE: NavEntry[] = [
       { key: "employees", label: "Employees", icon: Users, perms: ["reports.view", "assessments.results"], page: Pages.PerformanceCentre, keywords: "performance centre weekly monthly matrix history scores every employee" },
       { key: "review", label: "Results", icon: FileSearch, perms: ["exams.review"], page: Pages.ReviewQueue, keywords: "results review queue evaluation" },
       { key: "monthly", label: "Monthly performance", icon: TrendingUp, perms: ["performance.review", "performance.approve", "performance.cycles"], page: Pages.Performance, keywords: "monthly review rating cycle" },
-      { key: "department-intelligence", label: "Departments", icon: Layers, perms: ["reports.view"], page: Pages.DepartmentComparison, keywords: "compare departments performance skills" },
+      { key: "department-intelligence", label: "Compare departments", icon: Layers, perms: ["reports.view"], page: Pages.DepartmentComparison, keywords: "compare departments performance skills" },
       { key: "development", label: "Development", icon: GraduationCap, perms: ["development.manage"], page: Pages.Development, legacy: "/admin/development", keywords: "training plans" },
       { key: "goals", label: "Goals", icon: Target, perms: ["goals.manage"], page: Pages.Goals, legacy: "/admin/goals", keywords: "targets okr" },
-      { key: "work", label: "Work", icon: Briefcase, perms: ["work.manage", "work.verify"], page: Pages.Work, legacy: "/admin/work", keywords: "tasks verified" },
+      { key: "work", label: "Verified work", icon: Briefcase, perms: ["work.manage", "work.verify"], page: Pages.Work, legacy: "/admin/work", keywords: "tasks verified" },
+      { key: "reports", label: "Reports", icon: BarChart3, perms: ["reports.view"], page: Pages.Reports, keywords: "export csv excel pdf analytics reports" },
     ],
   },
   {
@@ -182,12 +181,12 @@ export const MANAGE: NavEntry[] = [
       { key: "reviews", label: "Reviews", icon: ClipboardCheck, perms: ["exams.review", "integrity.manage"], page: Pages.SecurityReviews, keywords: "review desk cases classify false positive" },
       { key: "evidence", label: "Evidence", icon: Image, perms: ["evidence.view"], page: Pages.SecurityEvidence, keywords: "evidence snapshots recordings retention" },
       { key: "policies", label: "Policies", icon: SlidersHorizontal, perms: ["assessments.manage", "integrity.manage"], page: Pages.SecurityPolicies, keywords: "integrity policy thresholds grace auto submit" },
-      { key: "audit", label: "Audit", icon: ScrollText, perms: ["audit.view"], page: Pages.SecurityAudit, keywords: "security audit trail evidence access" },
+      { key: "audit", label: "Audit trail", icon: ScrollText, perms: ["audit.view"], page: Pages.SecurityAudit, keywords: "security audit trail evidence access" },
       { key: "reports", label: "Reports", icon: BarChart3, perms: ["integrity.view"], page: Pages.SecurityReports, keywords: "integrity reports departments employees" },
     ],
   },
   {
-    to: "/admin/recruitment", label: "Recruitment", icon: Briefcase, workspace: "recruitment", description: "Job openings, external candidates and the hiring pipeline.",
+    to: "/admin/recruitment", label: "Recruitment", icon: Briefcase, description: "Job openings, external candidates and the hiring pipeline.",
     keywords: "recruitment hiring jobs vacancies candidates applicants pipeline shortlist interview",
     tabs: [
       { key: "overview", label: "Dashboard", icon: LayoutDashboard, perms: ["recruitment.manage", "recruitment.review"], page: Pages.RecruitmentDashboard, keywords: "recruitment dashboard pipeline" },
@@ -201,11 +200,7 @@ export const MANAGE: NavEntry[] = [
     ],
   },
   {
-    to: "/admin/reports", label: "Reports", icon: BarChart3, perms: ["reports.view"], page: Pages.Reports,
-    description: "Figures across skills, examinations and performance, with exports.", keywords: "export csv excel pdf analytics reports",
-  },
-  {
-    to: "/admin/notifications", label: "Notifications", icon: Bell, secondary: true, description: "Your notifications, and how e-mail notifications are delivered.",
+    to: "/admin/notifications", label: "Notifications", icon: Bell, description: "Your notifications, and how e-mail notifications are delivered.",
     keywords: "notifications alerts email delivery smtp templates",
     tabs: [
       { key: "inbox", label: "My notifications", icon: Bell, page: Pages.Notifications, keywords: "alerts inbox" },
@@ -213,10 +208,11 @@ export const MANAGE: NavEntry[] = [
     ],
   },
   {
-    to: "/admin/system", label: "Settings", icon: Settings, secondary: true, description: "Roles, weights, background jobs and the audit trail.",
+    to: "/admin/system", label: "Settings", icon: Settings, description: "Roles, weights, background jobs and the audit trail.",
     tabs: [
-      { key: "settings", label: "General", icon: Settings, perms: ["settings.manage", "roles.manage", "performance.cycles"], page: Pages.Settings, legacy: "/admin/settings", keywords: "roles permissions weights" },
-      { key: "automation", label: "Automation", icon: Activity, perms: ["settings.manage", "email.manage", "audit.view"], page: Pages.AutomationCenter, legacy: "/admin/automation", keywords: "jobs worker retry schedule" },
+      { key: "defaults", label: "Assessment defaults", icon: SlidersHorizontal, perms: ["settings.manage", "performance.cycles"], page: Pages.AssessmentDefaults, keywords: "rating framework weights thresholds reminders evidence retention unique papers" },
+      { key: "settings", label: "Access and permissions", icon: Settings, perms: ["roles.manage"], page: Pages.Settings, legacy: "/admin/settings", keywords: "roles permissions weights" },
+      { key: "automation", label: "Background jobs", icon: Activity, perms: ["settings.manage", "email.manage", "audit.view"], page: Pages.AutomationCenter, legacy: "/admin/automation", keywords: "jobs worker retry schedule" },
       { key: "audit", label: "Audit log", icon: ScrollText, perms: ["audit.view"], page: Pages.AuditLogs, keywords: "history" },
     ],
   },
@@ -224,13 +220,13 @@ export const MANAGE: NavEntry[] = [
 
 export const MY: NavEntry[] = [
   { to: "/my", label: "Dashboard", icon: Home, end: true, page: Pages.MyDashboard, description: "What to do now and how you are doing.", keywords: "dashboard overview home" },
-  { to: "/my/expertise", label: "My Expertise", icon: Sparkles, page: Pages.MyExpertise, description: "The tools and topics you work with.", keywords: "expertise topics technologies skills" },
-  { to: "/my/learning", label: "Modules", icon: Boxes, page: Pages.MyModules, description: "Modules assigned to you and your progress.", keywords: "modules topics materials learning" },
+  { to: "/my/expertise", label: "My expertise", icon: Sparkles, page: Pages.MyExpertise, description: "The tools and topics you work with.", keywords: "expertise topics technologies skills" },
+  { to: "/my/learning", label: "Learning modules", icon: Boxes, page: Pages.MyModules, description: "Modules assigned to you and your progress.", keywords: "modules topics materials learning" },
   { to: "/my/exams", label: "Exams", icon: ClipboardCheck, page: Pages.MyAssessments, description: "Upcoming and open examinations.", keywords: "exam start upcoming assessments" },
   {
     to: "/my/progress", label: "Results", icon: Award, description: "Your published examination results.",
     tabs: [
-      { key: "results", label: "Exam results", icon: Award, page: Pages.MyResults, keywords: "score" },
+      { key: "results", label: "Results", icon: Award, page: Pages.MyResults, keywords: "score" },
     ],
   },
   {
@@ -274,7 +270,7 @@ export const REDIRECTS: Record<string, string> = {
   "/admin/assess/allocation": "/admin/exams/allocation", "/admin/growth/modules": "/admin/learning/modules",
   "/admin/growth/skills": "/admin/learning/skills", "/admin/questions": "/admin/bank/questions",
   "/admin/assessments": "/admin/exams/assessments", "/admin/calendar": "/admin/exams/calendar",
-  "/admin/insights": "/admin/reports", "/admin/insights/reports": "/admin/reports", "/admin/results/reports": "/admin/reports",
+  "/admin/insights": "/admin/results/reports", "/admin/insights/reports": "/admin/results/reports", "/admin/reports": "/admin/results/reports",
   "/admin/people/designations": "/admin/designations",
   "/admin/insights/department-intelligence": "/admin/results/department-intelligence", "/admin/insights/audit": "/admin/system/audit",
   "/admin/audit": "/admin/system/audit",
@@ -333,36 +329,4 @@ export function homePathFor(can: Can): string {
   return first?.to ?? "/my";
 }
 
-// ---------------------------------------------------------------- the two workspaces
-
-export type Workspace = "employees" | "recruitment";
-export const WORKSPACE_LABELS: Record<Workspace, string> = { employees: "Employees", recruitment: "Recruitment" };
-export const RECRUITMENT = MANAGE.find((e) => e.workspace === "recruitment")!;
-/** The recruitment sidebar: one entry per tab of the recruitment hub, at the same addresses as before. */
-const RECRUITMENT_ITEMS: NavEntry[] = RECRUITMENT.tabs!.map((t) => ({
-  to: `${RECRUITMENT.to}/${t.key}`, label: t.label, icon: t.icon, perms: t.perms, page: t.page, description: "" }));
-
-/** Workspaces the person may use. Secondary pages alone (their own notifications) do not make one. */
-export function workspacesFor(can: Can): Workspace[] {
-  const out: Workspace[] = [];
-  if (MANAGE.some((e) => !e.workspace && !e.secondary && !e.reviewerOnly && managedVisible(e, can))) out.push("employees");
-  if (managedVisible(RECRUITMENT, can)) out.push("recruitment");
-  return out;
-}
-
-/** The workspace a page belongs to. Pages of both (own pages, notifications, settings) keep the one last used. */
-export function workspaceAt(path: string, available: Workspace[], last: Workspace | null): Workspace {
-  const only = (w: Workspace) => (available.includes(w) ? w : available[0] ?? "employees");
-  if (path === RECRUITMENT.to || path.startsWith(`${RECRUITMENT.to}/`)) return only("recruitment");
-  const shared = !path.startsWith("/admin") || MANAGE.some((e) => e.secondary && (path === e.to || path.startsWith(`${e.to}/`)));
-  return only(shared && last ? last : "employees");
-}
-
-export function workspaceNav(ws: Workspace): { main: NavEntry[]; secondary: NavEntry[] } {
-  const list = MANAGE.filter((e) => !e.reviewerOnly && !e.workspace);
-  const all = MANAGE.filter((e) => !e.reviewerOnly);
-  return { main: ws === "recruitment" ? RECRUITMENT_ITEMS : all.filter((e) => !e.secondary), secondary: list.filter((e) => e.secondary) };
-}
-
-export const workspaceHome = (ws: Workspace, can: Can) =>
-  ws === "recruitment" ? RECRUITMENT.to : MANAGE.find((e) => !e.workspace && !e.secondary && !e.reviewerOnly && managedVisible(e, can))?.to ?? "/admin";
+export const RECRUITMENT = MANAGE.find((e) => e.to === "/admin/recruitment")!;

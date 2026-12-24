@@ -4,7 +4,8 @@ import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import { useTheme } from "@/hooks/useTheme";
 import { cn } from "@/utils";
-import { entryVisible, MANAGE, MY, visibleTabs } from "@/app/navigation";
+import { layoutKindFor } from "@/app/navigation";
+import { PAGE_INFO, menuFor, pagesOf } from "@/app/menu";
 
 type Cmd = { id: string; label: string; group: string; icon: LucideIcon; hint?: string; run: () => void; keywords?: string };
 
@@ -30,22 +31,19 @@ export default function CommandPalette({ open, onOpenChange }: { open: boolean; 
   const all = useMemo<Cmd[]>(() => {
     const go = (to: string) => () => { nav(to); onOpenChange(false); };
     const out: Cmd[] = [];
-    for (const [group, list] of [["Management", MANAGE], ["My workspace", MY]] as const) {
-      for (const e of list) {
-        if (!entryVisible(e, can)) continue;
-        if (e.tabs) {
-          for (const t of visibleTabs(e, can)) {
-            out.push({ id: `${e.to}/${t.key}`, label: t.label, hint: e.label, group, icon: t.icon, run: go(`${e.to}/${t.key}`), keywords: `${e.label} ${t.keywords ?? ""}` });
-          }
-        } else {
-          out.push({ id: e.to, label: e.label, group, icon: e.icon, run: go(e.to), keywords: e.keywords });
+    for (const g of menuFor(can, layoutKindFor(can) !== "employee")) {
+      for (const item of g.items) {
+        for (const page of pagesOf(item, can)) {
+          const main = page === item.path;
+          out.push({ id: page, label: main ? item.label : PAGE_INFO[page].label, hint: main ? undefined : item.label, group: g.label || "Pages",
+            icon: main ? item.icon : PAGE_INFO[page].icon, run: go(page), keywords: `${g.label} ${PAGE_INFO[page].label} ${PAGE_INFO[page].keywords ?? ""}` });
         }
       }
     }
     if (can("assessments.manage")) {
       // One standard way to create an examination; the advanced studio stays available as its own, clearly named action.
-      out.unshift({ id: "advanced-studio", label: "Advanced exam studio", group: "Actions", icon: Plus, run: go("/admin/assess/new"), keywords: "advanced studio fixed questions adaptive own module papers" });
-      out.unshift({ id: "new-assessment", label: "Create exam", group: "Actions", icon: Plus, run: go("/admin/assess/create"), keywords: "create new assessment exam test examination campaign" });
+      out.unshift({ id: "advanced-studio", label: "Create with more options", group: "Actions", icon: Plus, run: go("/admin/assess/new"), keywords: "advanced studio fixed questions adaptive own module papers" });
+      out.unshift({ id: "new-assessment", label: "Create campaign", group: "Actions", icon: Plus, run: go("/admin/assess/create"), keywords: "create new assessment exam test examination campaign" });
     }
     out.push({ id: "theme", label: theme === "dark" ? "Switch to light theme" : "Switch to dark theme", group: "Actions", icon: theme === "dark" ? Sun : Moon, run: () => { toggle(); onOpenChange(false); }, keywords: "dark light mode" });
     out.push({ id: "logout", label: "Sign out", group: "Actions", icon: LogOut, run: () => { logout(); nav("/login"); onOpenChange(false); }, keywords: "logout exit" });

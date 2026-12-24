@@ -3,11 +3,12 @@ import { Link } from "react-router-dom";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Building2, Plus, SearchX } from "lucide-react";
 import {
-  Badge, Button, Card, ConfirmButton, DataPagination, EmptyState, ErrorBox, Field, Input, Loading, PageHeader, Select, StatusBadge, Table, TBody, Td, Th, THead,
+  Button, Card, ConfirmButton, DataPagination, EmptyState, ErrorBox, Field, Input, Loading, PageHeader, Select, StatusBadge, Table, TBody, Td, Th, THead,
 } from "@/components/ui";
 import { get, post, qs } from "@/services/api-client";
 import { useListParams, useSearchParam } from "@/hooks/useListParams";
 import { clearFilters, hasFilters, SortTh, type Page } from "@/features/organization/listing";
+import { SkillCount } from "@/features/departments/SkillCount";
 import { useAuth } from "@/contexts/AuthContext";
 import { useAction } from "@/hooks/useApi";
 import { DepartmentDialog } from "@/features/departments/DepartmentDialog";
@@ -59,7 +60,7 @@ export default function Departments() {
           <Table>
             <THead>
               <SortTh lp={lp} k="name" defaultSort="name">Name</SortTh><Th>Head</Th><Th>Manager</Th>
-              <SortTh lp={lp} k="members" defaultSort="name" defaultDesc className="text-right">Members</SortTh><Th>Categories</Th><Th>Status</Th>{manage && <Th />}
+              <SortTh lp={lp} k="members" defaultSort="name" defaultDesc className="text-right">Employees</SortTh><Th className="text-right">Required skills</Th><Th>Status</Th>{manage && <Th />}
             </THead>
             <TBody>
               {rows.map((d) => (
@@ -73,13 +74,7 @@ export default function Departments() {
                   <Td>{d.head_name ?? "—"}</Td>
                   <Td>{d.manager_name ?? "—"}</Td>
                   <Td className="text-right tabular-nums">{d.member_count}</Td>
-                  <Td>
-                    <div className="flex max-w-xs flex-wrap gap-1">
-                      {(d.work_categories ?? []).map((c: string) => <Badge key={`w-${c}`}>{c}</Badge>)}
-                      {(d.assessment_categories ?? []).map((c: string) => <Badge key={`a-${c}`} tone="teal">{c}</Badge>)}
-                      {!d.work_categories?.length && !d.assessment_categories?.length && <span className="text-slate-400">—</span>}
-                    </div>
-                  </Td>
+                  <Td className="text-right tabular-nums"><SkillCount kind="department" id={d.id} n={d.skill_count} /></Td>
                   <Td><StatusBadge status={d.is_active ? "active" : "inactive"} /></Td>
                   {manage && (
                     <Td className="whitespace-nowrap text-right">
@@ -90,7 +85,7 @@ export default function Departments() {
                             message={<>The department will be hidden from pickers. Its {d.member_count} member(s) keep their current placement and history is preserved.</>}
                             onConfirm={() => toggle.mutateAsync({ id: d.id, action: "deactivate" })}>Deactivate</ConfirmButton>
                         ) : (
-                          <ConfirmButton title={`Activate ${d.name}?`} confirmLabel="Activate" message="The department will be available again for placements and reports."
+                          <ConfirmButton variant="ghost" title={`Activate ${d.name}?`} confirmLabel="Activate" message="The department will be available again for placements and reports."
                             onConfirm={() => toggle.mutateAsync({ id: d.id, action: "activate" })}>Activate</ConfirmButton>
                         )}
                       </div>

@@ -1,16 +1,16 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, Briefcase, History, ListChecks, Plus, Users } from "lucide-react";
+import { ArrowLeft, Briefcase, History, Users } from "lucide-react";
 import {
-  Badge, Button, Card, CardHeader, EmptyState, ErrorBox, KeyValue, LevelPips, Loading, PageHeader, StatusBadge, Table, TBody, Td, Th, THead,
+  Badge, Button, Card, CardHeader, EmptyState, ErrorBox, KeyValue, Loading, PageHeader, StatusBadge, Table, TBody, Td, Th, THead,
 } from "@/components/ui";
-import { del, get, put } from "@/services/api-client";
-import { AddSkillsDialog } from "@/features/skills/AddSkills";
+import { get } from "@/services/api-client";
+import { RequiredSkillsCard } from "@/features/skills/RequiredSkills";
 import { useAuth } from "@/contexts/AuthContext";
-import { useAction, useEmployeeOptions, useSkills } from "@/hooks/useApi";
+import { useEmployeeOptions } from "@/hooks/useApi";
 import { fmtDateTime, titleCase } from "@/utils";
-import { CompetencyEditor, InlineError, JsonBlock, useLevelNames, validateCompetencies, type CompRow } from "@/components/shared/organization";
+import { JsonBlock } from "@/components/shared/organization";
 import { DepartmentDialog } from "@/features/departments/DepartmentDialog";
 import { DepartmentInsights } from "@/features/departments/DepartmentInsights";
 
@@ -80,72 +80,11 @@ export default function DepartmentDetail() {
         ) : <EmptyState icon={<Users />} title="No members" description="Assign employees to this department from their profile." />}
       </Card>
 
-      <CompetencyCard deptId={Number(id)} competencies={d.competencies ?? []} editable={can("skills.manage")} />
+      <RequiredSkillsCard kind="department" ownerId={Number(id)} skills={d.competencies ?? []} className="mt-5" />
       <HistoryCard history={d.history ?? []} />
 
       <DepartmentDialog open={editOpen} onOpenChange={setEditOpen} dept={d} />
     </div>
-  );
-}
-
-function CompetencyCard({ deptId, competencies, editable }: { deptId: number; competencies: any[]; editable: boolean }) {
-  const skills = useSkills();
-  const level = useLevelNames();
-  const [editing, setEditing] = useState(false);
-  const [rows, setRows] = useState<CompRow[]>([]);
-  const [err, setErr] = useState<string | null>(null);
-  const [adding, setAdding] = useState(false);
-  const inv = [["department", String(deptId)], ["departments"], ["skills"]];
-  const remove = useAction((skillId: number) => del(`/departments/${deptId}/skills/${skillId}`), {
-    success: "Skill no longer required here (it stays in the catalogue)", invalidate: inv });
-  useEffect(() => {
-    setRows(competencies.map((c) => ({ skill_id: c.skill_id, required_level: c.required_level, weight: c.weight })));
-  }, [competencies, editing]);
-  const save = useAction((b: any) => put(`/departments/${deptId}/competencies`, b), {
-    success: "Competencies saved", invalidate: [["department", String(deptId)], ["skills"]], onSuccess: () => setEditing(false),
-  });
-  const submit = () => {
-    const e = validateCompetencies(rows);
-    setErr(e);
-    if (!e) save.mutate(rows.map((r) => ({ skill_id: r.skill_id, required_level: r.required_level, weight: r.weight })));
-  };
-  return (
-    <Card className="mt-5">
-      <CardHeader title="Required skills" description="Skill levels expected of everyone in this department (designation requirements take precedence)."
-        actions={editable && !editing && <>
-          {competencies.length > 0 && <Button variant="secondary" size="sm" onClick={() => setEditing(true)}>Edit levels</Button>}
-          <Button size="sm" onClick={() => setAdding(true)}><Plus className="h-3.5 w-3.5" /> Add skills</Button>
-        </>} />
-      <AddSkillsDialog kind="department" ownerId={deptId} existingIds={competencies.map((c) => c.skill_id)} open={adding}
-        onClose={() => setAdding(false)} invalidate={inv} />
-      {editing ? (
-        <div className="p-5">
-          <CompetencyEditor rows={rows} onChange={setRows} skills={skills.data ?? []} />
-          {err && <InlineError error={err} />}
-          <InlineError error={save.error} />
-          <div className="mt-4 flex justify-end gap-2">
-            <Button variant="secondary" onClick={() => { setEditing(false); setErr(null); }}>Cancel</Button>
-            <Button onClick={submit} loading={save.isPending}>Save competencies</Button>
-          </div>
-        </div>
-      ) : competencies.length ? (
-        <Table>
-          <THead><Th>Skill</Th><Th>Required level</Th><Th className="text-right">Weight</Th><Th /></THead>
-          <TBody>
-            {competencies.map((c) => (
-              <tr key={c.skill_id}>
-                <Td className="font-medium text-slate-900">{c.skill}</Td>
-                <Td><div className="flex items-center gap-2"><LevelPips value={c.required_level} /><span className="text-xs text-slate-500">{c.required_level} · {level(c.required_level)}</span></div></Td>
-                <Td className="text-right tabular-nums">{c.weight}</Td>
-                <Td className="text-right">{editable && <Button size="sm" variant="ghost" loading={remove.isPending && remove.variables === c.skill_id}
-                  onClick={() => remove.mutate(c.skill_id)} aria-label={`Stop requiring ${c.skill}`}>Remove</Button>}</Td>
-              </tr>
-            ))}
-          </TBody>
-        </Table>
-      ) : <EmptyState icon={<ListChecks />} title="No skills required yet" description="Add the skills everyone in this department needs. They are used for skill gaps and for personal examination papers."
-        action={editable ? <Button onClick={() => setAdding(true)}><Plus className="h-4 w-4" /> Add skills</Button> : undefined} />}
-    </Card>
   );
 }
 

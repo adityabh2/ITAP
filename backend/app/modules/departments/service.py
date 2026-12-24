@@ -67,14 +67,27 @@ def _check_leader(db: Session, user_id: int | None, label: str) -> None:
 
 # ---------------------------------------------------------------- departments
 
+def _count(db: Session, column, ids: list[int], active_people: bool = False) -> dict[int, int]:
+    """{owner id: rows}. With `active_people` the rows are employee profiles and only active accounts count."""
+    q = select(column, func.count()).where(column.in_(ids)).group_by(column)
+    if active_people:
+        q = q.join(User, User.id == EmployeeProfile.user_id).where(User.status == "active")
+    return dict(db.execute(q).all())
+
+
+def _depts_out(db: Session, items: list[Department]) -> list[dict]:
+    ids = [d.id for d in items]
+    members = _count(db, EmployeeProfile.department_id, ids, active_people=True)
+    skills = _count(db, DepartmentCompetency.department_id, ids)
+    parents = dict(db.execute(select(Department.id, Department.name).where(Department.id.in_({d.parent_id for d in items if d.parent_id}))).all())
+    people = dict(db.execute(select(User.id, User.full_name).where(
+        User.id.in_({x for d in items for x in (d.head_user_id, d.manager_user_id) if x}))).all())
+    return [{**row(d), "parent_name": parents.get(d.parent_id), "member_count": members.get(d.id, 0), "skill_count": skills.get(d.id, 0),
+             "head_name": people.get(d.head_user_id), "manager_name": people.get(d.manager_user_id)} for d in items]
+
+
 def dept_out(db: Session, d: Department) -> dict:
-    out = row(d)
-    out["parent_name"] = db.scalar(select(Department.name).where(Department.id == d.parent_id)) if d.parent_id else None
-    out["member_count"] = db.scalar(select(func.count()).select_from(EmployeeProfile).join(User, User.id == EmployeeProfile.user_id)
-                                    .where(EmployeeProfile.department_id == d.id, User.status == "active"))
-    out["head_name"] = db.get(User, d.head_user_id).full_name if d.head_user_id else None
-    out["manager_name"] = db.get(User, d.manager_user_id).full_name if d.manager_user_id else None
-    return out
+    return _depts_out(db, [d])[0]
 
 
 ORG_LIST_CAP = 1000
@@ -102,7 +115,7 @@ def list_departments(db: Session, include_inactive: bool, q: str | None = None, 
                                           "created": Department.created_at}, "name", Department.id))
     p = PageParams(page, page_size, cap=ORG_LIST_CAP)
     items, total = fetch(db, stmt, p)
-    out = [dept_out(db, d) for d in items]
+    out = _depts_out(db, items)
     return envelope(out, total, p) if p.paged else out
 
 
@@ -219,14 +232,24 @@ def set_department_competencies(db: Session, cu: CurrentUser, dept_id: int, body
 
 # ---------------------------------------------------------------- designations
 
+def _desigs_out(db: Session, items: list[Designation]) -> list[dict]:
+    ids = [d.id for d in items]
+    people = _count(db, EmployeeProfile.designation_id, ids, active_people=True)
+    depts: dict[int, list[int]] = {}
+    for did, dept in db.execute(select(DesignationDepartment.designation_id, DesignationDepartment.department_id)
+                                .where(DesignationDepartment.designation_id.in_(ids))):
+        depts.setdefault(did, []).append(dept)
+    needs: dict[int, list[dict]] = {}
+    for c, name in db.execute(select(DesignationCompetency, Skill.name).join(Skill, Skill.id == DesignationCompetency.skill_id)
+                              .where(DesignationCompetency.designation_id.in_(ids)).order_by(func.lower(Skill.name))):
+        needs.setdefault(c.designation_id, []).append(
+            {"skill_id": c.skill_id, "skill": name, "required_level": c.required_level, "weight": c.weight})
+    return [{**row(d), "department_ids": depts.get(d.id, []), "competencies": needs.get(d.id, []), "skill_count": len(needs.get(d.id, [])),
+             "employee_count": people.get(d.id, 0)} for d in items]
+
+
 def desig_out(db: Session, d: Designation) -> dict:
-    out = row(d)
-    out["department_ids"] = list(db.scalars(select(DesignationDepartment.department_id).where(DesignationDepartment.designation_id == d.id)))
-    out["competencies"] = [{"skill_id": c.skill_id, "skill": db.get(Skill, c.skill_id).name,
-                            "required_level": c.required_level, "weight": c.weight}
-                           for c in db.scalars(select(DesignationCompetency).where(DesignationCompetency.designation_id == d.id))]
-    out["employee_count"] = db.scalar(select(func.count()).select_from(EmployeeProfile).where(EmployeeProfile.designation_id == d.id))
-    return out
+    return _desigs_out(db, [d])[0]
 
 
 def list_designations(db: Session, department_id: int | None, include_inactive: bool, q: str | None = None,
@@ -240,13 +263,13 @@ def list_designations(db: Session, department_id: int | None, include_inactive: 
     if term := like(q):
         stmt = stmt.where(or_(func.lower(Designation.name).like(term, escape="\\"),
                               func.lower(func.coalesce(Designation.code, "")).like(term, escape="\\")))
-    employees = (select(func.count()).select_from(EmployeeProfile)
-                 .where(EmployeeProfile.designation_id == Designation.id).scalar_subquery())
+    employees = (select(func.count()).select_from(EmployeeProfile).join(User, User.id == EmployeeProfile.user_id)
+                 .where(EmployeeProfile.designation_id == Designation.id, User.status == "active").scalar_subquery())
     stmt = stmt.order_by(*order_by(sort, {"name": Designation.name, "employees": employees,
                                           "created": Designation.created_at}, "name", Designation.id))
     p = PageParams(page, page_size, cap=ORG_LIST_CAP)
     items, total = fetch(db, stmt, p)
-    out = [desig_out(db, d) for d in items]
+    out = _desigs_out(db, items)
     return envelope(out, total, p) if p.paged else out
 
 

@@ -4,7 +4,7 @@ import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { MANAGE, MY, RECRUITMENT, REDIRECTS, entryVisible, homePathFor, type NavEntry } from "@/app/navigation";
 import { Loading } from "@/components/ui";
 import { useAuth } from "@/contexts/AuthContext";
-import Hub from "@/layouts/Hub";
+import Hub, { PageFrame } from "@/layouts/Hub";
 import { RoleLayout } from "@/layouts/RoleLayouts";
 import { wasCandidate } from "@/features/recruitment/candidateFlag";
 
@@ -84,6 +84,9 @@ function Legacy({ to }: { to: string }) {
 
 const rel = (path: string) => path.replace(/^\//, "");
 
+/** The two start pages greet the person instead of naming the page. */
+const OWN_HEADER = new Set(["/admin", "/my"]);
+
 function entryRoutes(entries: NavEntry[]) {
   return entries.flatMap((e) => {
     if (e.tabs) {
@@ -96,7 +99,7 @@ function entryRoutes(entries: NavEntry[]) {
       ];
     }
     const Page = e.page!;
-    return [<Route key={e.to} path={rel(e.to)} element={<Guard entry={e}><Page /></Guard>} />];
+    return [<Route key={e.to} path={rel(e.to)} element={<Guard entry={e}>{OWN_HEADER.has(e.to) ? <Page /> : <PageFrame path={e.to}><Page /></PageFrame>}</Guard>} />];
   });
 }
 

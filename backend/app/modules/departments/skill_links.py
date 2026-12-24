@@ -44,6 +44,12 @@ def _rows(db: Session, model, column: str, owner_id: int) -> list[dict]:
     return sorted(out, key=lambda r: (r["skill"] or "").casefold())
 
 
+def listed(db: Session, kind: str, owner_id: int) -> dict:
+    owner_model, model, column, label = KINDS[kind]
+    get_or_404(db, owner_model, owner_id, label)
+    return {"competencies": _rows(db, model, column, owner_id)}
+
+
 def add(db: Session, cu: CurrentUser, kind: str, owner_id: int, body: AddSkillsIn) -> dict:
     owner_model, model, column, label = KINDS[kind]
     owner = get_or_404(db, owner_model, owner_id, label)

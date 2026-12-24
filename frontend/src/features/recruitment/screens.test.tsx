@@ -65,22 +65,26 @@ function open(path: string) {
 const menu = () => within(screen.getAllByRole("navigation", { name: "Main" })[0]).getAllByRole("link").map((a) => a.textContent);
 const slow = { timeout: 15000 };
 
-describe("workspaces", () => {
-  it("a recruiter gets the recruitment menu and no switcher", async () => {
+describe("menus", () => {
+  it("a recruiter gets five entries, and their own pages folded away", async () => {
     open("/");
     await screen.findByText("Invited, not started", undefined, slow);
-    expect(menu().slice(0, 8)).toEqual(["Dashboard", "Jobs", "Candidates", "Assessments", "Invitations", "Results", "Pipeline", "Reports"]);
+    expect(menu().slice(0, 5)).toEqual(["Overview", "Jobs", "Candidates", "Assessments", "Reports"]);
+    expect(screen.getAllByRole("button", { name: "My workspace" })[0].getAttribute("aria-expanded")).toBe("false");
     expect(screen.getByText("3 given out")).toBeTruthy();
     expect(calls.some((c) => c.path === "/recruitment/assessments")).toBe(false);  // the counts come with the dashboard
-    expect(screen.queryByRole("navigation", { name: "Workspace" })).toBeNull();
   }, 30000);
-  it("someone with both switches between them", async () => {
+  it("an administrator has Recruitment as one section of the menu, open on its pages", async () => {
     perms = ["recruitment.manage", "recruitment.review", "assessments.manage", "questions.manage"];
     open("/admin/recruitment/exams");
     await screen.findByText("Screening", undefined, slow);
-    const sw = screen.getAllByRole("navigation", { name: "Workspace" })[0];
-    expect(within(sw).getByRole("link", { name: "Recruitment" }).getAttribute("aria-current")).toBe("true");
-    expect(within(sw).getByRole("link", { name: "Employees" }).getAttribute("href")).toMatch(/^\/admin\//);
+    expect(screen.getAllByRole("button", { name: "Recruitment" })[0].getAttribute("aria-expanded")).toBe("true");
+    const other = screen.getAllByRole("button", { name: "Assessments" })[0];
+    expect(other.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(other);
+    expect(menu()).toContain("Question Bank");
+    expect(screen.getByRole("heading", { level: 1, name: "Assessments" })).toBeTruthy();
+    expect(within(screen.getByRole("navigation", { name: "Assessments sections" })).getAllByRole("link").map((a) => a.textContent)).toEqual(["Assessments", "Invitations"]);
   }, 30000);
 });
 
