@@ -1,8 +1,58 @@
 # TALVO: Acceptance Report
 
-## Product automation (24 Dec 2026)
+## Final product redesign (24 Dec 2026)
 
 The work is on the local `main` branch. It is not on the live server.
+
+Status words: **Tested** = built, and automated tests or a walk through the browser passed. **Partly tested** = built; the missing
+check is named.
+
+### 1. Status by section of the brief
+
+| Section | Item | Status |
+|---|---|---|
+| 3, 4 | Internal Employees and Recruitment workspaces, own menus and dashboards, last choice remembered, shared Administration | Tested, also with a recruiter who sees Recruitment only |
+| 5, 17 | Dashboards for administrator, recruiter, employee and proctoring, with real figures only. HR uses the administrator's dashboard with its onboarding figures | Tested; the HR view by automated tests only |
+| 6 | Examination Creation: internal in 5 steps, recruitment in 7 | Tested, both published in the browser |
+| 7 | Sign-in: animated scene, e-mail or username, show password, forgot password, access request, candidate sign-in | Tested. The screenshot named in the brief was not attached, so the layout follows the written description |
+| 8 | Access requests reach People & Onboarding and the dashboard; approve, ask, reject | Tested. A code that belongs to somebody else is refused |
+| 9 | HR: onboarding, resumes, approvals | Unchanged from the last release apart from access requests |
+| 10 | Resume Management and Resume Analysis | Tested with invented text resumes |
+| 11 | Recruitment assessment from job and resume skills; publishing locked when approved questions are missing | Tested |
+| 12, 13, 14 | Six skill sources kept apart, internal campaigns, scheduling and notices | Existing tests pass. Real e-mail delivery is not tested |
+| 15 | Examination page | Tested from start to submission |
+| 16 | Proctoring: devices checked before the start; stopped, frozen or muted devices pause the page; silence of 90 seconds goes to review | Partly tested: automated and with a synthetic camera in the browser. No real camera or microphone was used |
+| 18, 19 | Look and wording, light and dark, phone and tablet | Partly tested: ten main pages have no sideways scrolling at 375 px; not every page was looked at in dark or tablet size |
+| 20, 21 | Background jobs, permissions, audit | Tested |
+
+### 2. Automated tests
+
+| Check | Result |
+|---|---|
+| Backend, SQLite | full run: 816 passed, 4 failed, 6 skipped. The 4 tests started an examination without a camera check and were corrected; their file and the changed areas then passed. The full run was not repeated |
+| Backend, PostgreSQL 17 | full run: 823 passed, 0 failed; the 5 skipped tests need an empty database and passed separately. Access approval was changed while three of the four parts were running, so its tests were run again afterwards |
+| Frontend | 282 tests passed, type check 0 errors, production build succeeded |
+| Backend lint | clean |
+| Migration 0031 on PostgreSQL 17 | up, down to 0030 and up again; no difference between tables and models |
+
+### 3. Found by the browser check and fixed
+
+Approval without a mail server claimed the details were sent (F-002). Start could wait forever for fullscreen (F-003). Both are in
+`DEFECT_REGISTER.md`.
+
+### 4. Not tested
+
+Real camera and microphone, real e-mail delivery, the real AI service, 1,000 people at once, a screen-reader audit, Playwright runs.
+
+### 5. Going live
+
+Migration 0031 adds one empty column (`attempts.heartbeat_at`) and changes no existing record. The pipeline makes no database backup:
+make one first. Existing examinations keep their mode; only new ones start as proctored.
+For candidates, a proctoring violation never submits the test by itself; it is flagged and a person decides.
+
+---
+
+# Earlier: Product automation (24 Dec 2026, live)
 
 Status words: **Tested** = built, and automated tests or a walk through the browser passed. **Partly tested** = built; the missing
 check is named. **Not built** = not there.
