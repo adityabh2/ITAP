@@ -6,7 +6,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { AuthProvider } from "@/contexts/AuthContext";
-import { AppRoutes } from "./routes";
+import AppRoutes from "./routes";
 
 let asked: string[] = [];
 let change = false;
