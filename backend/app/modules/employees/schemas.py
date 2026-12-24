@@ -75,7 +75,8 @@ class EmployeeOut(ApiModel):
     has_temp_password: bool = False
 
 
-EmployeePage = Page[EmployeeOut]
+class EmployeePage(Page[EmployeeOut]):
+    counts: dict[str, int] = {}  # all | active | pending | inactive, for the same filters
 
 
 class EmployeeOption(ApiModel):

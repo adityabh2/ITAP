@@ -162,7 +162,7 @@ export default function InstanceDetail() {
         </>} />
 
       <StatGrid className="mb-4 md:grid-cols-3 xl:grid-cols-6">
-        <StatCard icon={<Users />} label="Candidates" value={assigned} hint={counts.assigned ? `${counts.assigned} not started` : undefined} />
+        <StatCard icon={<Users />} label="People" value={assigned} hint={counts.assigned ? `${counts.assigned} not started` : undefined} />
         <StatCard icon={<CheckCircle2 />} label="Completed" value={completed} tone="good" />
         <StatCard icon={<PlayCircle />} label="In progress" value={counts.in_progress ?? 0} />
         <StatCard icon={<AlertTriangle />} label="Missed" value={counts.missed ?? 0} tone={counts.missed ? "bad" : "default"} />

@@ -150,6 +150,15 @@ fades in.
 Colours come from `CHART_TOKENS` / `SERIES` (`src/styles/tokens.ts`), never from hex values. Series colours are used
 in the fixed order c1 to c4. Every chart has a tooltip and a text label so colour is never the only signal.
 
+### Page layout (24 Dec 2026)
+- One page header with at most one primary button. The menu, not the page, carries navigation.
+- A dashboard has at most six figures. A figure appears once; if a chart shows it, no card repeats it.
+- `StatCard` uses the brand colour only; `tone` marks a figure that needs a look, never decoration.
+- Chart colours have one meaning: blue is done or good, grey is open or neutral, amber needs a look.
+- A row of counts for one object (stages of a job, account states) is one strip, not a card for each.
+- Destructive actions come last on a page.
+- `.overflow-x-auto` is `position: relative` by default, so hidden labels in a table cannot widen the page.
+
 ## 3. Do and don't
 
 Do

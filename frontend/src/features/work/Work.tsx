@@ -114,7 +114,7 @@ export default function Work() {
           </Field>
           <Field label="Month (due or assigned)">
             <div className="flex gap-2">
-              <Input type="month" value={month} onChange={(e) => lp.set({ month: e.target.value })} />
+              <Input aria-label="Month" type="month" value={month} onChange={(e) => lp.set({ month: e.target.value })} />
               {month && <Button variant="ghost" size="sm" className="h-9" onClick={() => lp.set({ month: "" })}>Clear</Button>}
             </div>
           </Field>

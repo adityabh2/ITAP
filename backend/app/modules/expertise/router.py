@@ -18,8 +18,8 @@ def my_topics(cu: CurrentUser = Depends(get_current_user), db: Session = Depends
 
 @router.put("/me/expertise")
 def set_my_topics(body: TopicsIn, cu: CurrentUser = Depends(get_current_user), db: Session = Depends(get_db)):
-    """Replaces your own list. No approval, no levels."""
-    return service.set_topics(db, cu, cu.id, body.topics)
+    """Replaces your own list. Needs no approval. Levels are your own word, never a verified skill."""
+    return service.set_topics(db, cu, cu.id, body.topics, body.levels)
 
 
 @router.get("/me/onboarding")
@@ -34,10 +34,12 @@ def complete_onboarding(body: onboarding.OnboardingIn, cu: CurrentUser = Depends
 
 
 @router.get("/expertise/suggestions")
-def suggestions(q: str | None = None, user_id: int | None = None, cu: CurrentUser = Depends(get_current_user),
+def suggestions(q: str | None = None, user_id: int | None = None, department_id: int | None = None,
+                designation_id: int | None = None, cu: CurrentUser = Depends(get_current_user),
                 db: Session = Depends(get_db)):
-    """Popular, department, recent and matching topics for the picker (for yourself, or for `user_id`)."""
-    return service.suggestions(db, cu, q, user_id)
+    """Topics for the picker (for yourself, or for `user_id`): what the role requires, popular, department, recent and
+    matching ones. `department_id` / `designation_id` are used where the profile has none yet (first sign-in)."""
+    return service.suggestions(db, cu, q, user_id, department_id, designation_id)
 
 
 @router.get("/employees/{user_id}/expertise")
@@ -50,7 +52,7 @@ def employee_topics(user_id: int, cu: CurrentUser = Depends(require("employees.v
 def set_employee_topics(user_id: int, body: TopicsIn, cu: CurrentUser = Depends(require("employees.manage")),
                         db: Session = Depends(get_db)):
     ensure_can_manage_user(db, cu, user_id, "employees.manage")
-    return service.set_topics(db, cu, user_id, body.topics)
+    return service.set_topics(db, cu, user_id, body.topics, body.levels)
 
 
 @router.post("/expertise/assign")

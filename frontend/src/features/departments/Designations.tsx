@@ -1,4 +1,3 @@
-import { AddSkillsDialog } from "@/features/skills/AddSkills";
 import { useEffect, useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Briefcase, Plus, SearchX } from "lucide-react";
@@ -9,9 +8,10 @@ import { isDirty } from "@/hooks/useUnsavedGuard";
 import { get, post, put, qs } from "@/services/api-client";
 import { useListParams, useSearchParam } from "@/hooks/useListParams";
 import { clearFilters, hasFilters, SortTh, type Page } from "@/features/organization/listing";
+import { SkillCount } from "@/features/departments/SkillCount";
 import { useAuth } from "@/contexts/AuthContext";
-import { useAction, useDepartments, useSkills } from "@/hooks/useApi";
-import { CompetencyEditor, InlineError, joinTags, splitLines, splitTags, validateCompetencies, type CompRow } from "@/components/shared/organization";
+import { useAction, useDepartments } from "@/hooks/useApi";
+import { joinTags, splitLines, splitTags } from "@/components/shared/organization";
 
 export default function Designations() {
   const { can } = useAuth();
@@ -20,7 +20,6 @@ export default function Designations() {
   const [search, setSearch] = useSearchParam(lp);
   const [editing, setEditing] = useState<any | null>(null);
   const [open, setOpen] = useState(false);
-  const [compFor, setCompFor] = useState<any | null>(null);
   const depts = useDepartments(true);
   const q = useQuery({
     queryKey: ["designations", "list", lp.query],
@@ -68,7 +67,7 @@ export default function Designations() {
           )
         ) : (
           <Table>
-            <THead><SortTh lp={lp} k="name" defaultSort="name">Name</SortTh><Th>Departments</Th><Th>Responsibilities</Th><Th className="text-right">Competencies</Th>
+            <THead><SortTh lp={lp} k="name" defaultSort="name">Name</SortTh><Th>Departments</Th><Th className="text-right">Required skills</Th>
               <SortTh lp={lp} k="employees" defaultSort="name" defaultDesc className="text-right">Employees</SortTh><Th>Status</Th><Th /></THead>
             <TBody>
               {rows.map((d) => (
@@ -82,22 +81,18 @@ export default function Designations() {
                       {d.department_ids?.length ? d.department_ids.map((id: number) => <Badge key={id}>{deptName(id)}</Badge>) : <span className="text-slate-400">—</span>}
                     </div>
                   </Td>
-                  <Td className="max-w-xs text-xs text-slate-600">
-                    {d.responsibilities?.length ? <>{d.responsibilities.slice(0, 2).join("; ")}{d.responsibilities.length > 2 && ` +${d.responsibilities.length - 2} more`}</> : "—"}
-                  </Td>
-                  <Td className="text-right tabular-nums">{d.competencies?.length ?? 0}</Td>
+                  <Td className="text-right tabular-nums"><SkillCount kind="designation" id={d.id} n={d.skill_count} /></Td>
                   <Td className="text-right tabular-nums">{d.employee_count}</Td>
                   <Td><StatusBadge status={d.is_active ? "active" : "inactive"} /></Td>
                   <Td className="whitespace-nowrap">
                     <div className="flex justify-end gap-1.5">
-                      {can("skills.manage") && <Button size="sm" variant="ghost" onClick={() => setCompFor(d)}>Competencies</Button>}
                       {manage && <Button size="sm" variant="ghost" onClick={() => { setEditing(d); setOpen(true); }}>Edit</Button>}
                       {manage && (d.is_active ? (
                         <ConfirmButton title={`Deactivate ${d.name}?`} variant="danger" confirmLabel="Deactivate"
                           message={`It will no longer be offered when placing employees. ${d.employee_count} employee(s) currently hold it and keep it.`}
                           onConfirm={() => toggle.mutateAsync({ id: d.id, action: "deactivate" })}>Deactivate</ConfirmButton>
                       ) : (
-                        <ConfirmButton title={`Activate ${d.name}?`} confirmLabel="Activate" message="It will be available again for placements."
+                        <ConfirmButton variant="ghost" title={`Activate ${d.name}?`} confirmLabel="Activate" message="It will be available again for placements."
                           onConfirm={() => toggle.mutateAsync({ id: d.id, action: "activate" })}>Activate</ConfirmButton>
                       ))}
                     </div>
@@ -110,7 +105,6 @@ export default function Designations() {
         {!!q.data && <DataPagination {...lp.pager(q.data.total)} noun="designations" />}
       </Card>
       <DesignationDialog open={open} onOpenChange={setOpen} desig={editing} departments={depts.data ?? []} />
-      <CompetencyDialog desig={compFor} onClose={() => setCompFor(null)} />
     </div>
   );
 }
@@ -172,39 +166,6 @@ function DesignationDialog({ open, onOpenChange, desig, departments }: { open: b
           <Field label="Evaluation criteria" hint="How performance in this role is judged"><Textarea rows={5} value={f.evaluation_criteria} onChange={(e) => set({ evaluation_criteria: e.target.value })} /></Field>
         </div>
       </MoreOptions>
-    </Dialog>
-  );
-}
-
-function CompetencyDialog({ desig, onClose }: { desig: any | null; onClose: () => void }) {
-  const skills = useSkills();
-  const [rows, setRows] = useState<CompRow[]>([]);
-  const [err, setErr] = useState<string | null>(null);
-  const [adding, setAdding] = useState(false);
-  useEffect(() => {
-    setErr(null);
-    setRows((desig?.competencies ?? []).map((c: any) => ({ skill_id: c.skill_id, required_level: c.required_level, weight: c.weight })));
-  }, [desig]);
-  const save = useAction((b: any) => put(`/designations/${desig?.id}/competencies`, b), {
-    success: "Competencies saved", invalidate: [["designations"], ["skills"]], onSuccess: onClose,
-  });
-  const submit = () => {
-    const e = validateCompetencies(rows);
-    setErr(e);
-    if (!e) save.mutate(rows.map((r) => ({ skill_id: r.skill_id, required_level: r.required_level, weight: r.weight })));
-  };
-  return (
-    <Dialog open={!!desig} onOpenChange={(o) => !o && onClose()} title={`Competencies · ${desig?.name ?? ""}`} wide
-      description="Designation requirements override department requirements for the same skill."
-      footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button onClick={submit} loading={save.isPending}>Save competencies</Button></>}>
-      <div className="mb-3 flex justify-end">
-        <Button size="sm" onClick={() => setAdding(true)}>+ Add skills</Button>
-      </div>
-      <AddSkillsDialog kind="designation" ownerId={desig?.id} ownerName={desig?.name} existingIds={rows.map((r) => r.skill_id).filter((x): x is number => !!x)}
-        open={adding} onClose={() => { setAdding(false); onClose(); }} invalidate={[["designations"]]} />
-      <CompetencyEditor rows={rows} onChange={setRows} skills={skills.data ?? []} />
-      {err && <InlineError error={err} />}
-      <InlineError error={save.error} />
     </Dialog>
   );
 }

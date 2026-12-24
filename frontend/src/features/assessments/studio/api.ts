@@ -129,10 +129,16 @@ export function cfgBody(c: Cfg) {
   return { ...rest, mix: mix_shares };
 }
 
-/** Questions per difficulty for a config (same rounding as the server). */
+/** Questions per difficulty for a config, by the server's rule: what rounding leaves goes to the largest remainders. */
 export function mixCounts(c: Pick<Cfg, "questions" | "mix_shares">) {
+  const bands = ["easy", "medium", "hard"] as const;
   const out = { easy: 0, medium: 0, hard: 0 };
-  for (const d of ["easy", "medium", "hard"] as const) out[d] = Math.round((c.mix_shares[d] ?? 0) * c.questions);
+  const whole = bands.reduce((n, d) => n + (c.mix_shares[d] ?? 0), 0) || 1;
+  const exact = (d: (typeof bands)[number]) => ((c.mix_shares[d] ?? 0) / whole) * c.questions;
+  for (const d of bands) out[d] = Math.floor(exact(d) + 1e-9);
+  const rest = (d: (typeof bands)[number]) => Math.round((exact(d) - Math.floor(exact(d) + 1e-9)) * 1e6);
+  [...bands].sort((a, b) => rest(b) - rest(a) || (c.mix_shares[b] ?? 0) - (c.mix_shares[a] ?? 0))
+    .slice(0, c.questions - out.easy - out.medium - out.hard).forEach((d) => { out[d] += 1; });
   return out;
 }
 

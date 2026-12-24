@@ -55,7 +55,9 @@ export function ConfirmButton({ children, title, message, onConfirm, variant = "
   const [busy, setBusy] = useState(false);
   return (
     <>
-      <Button variant={variant} size={size} onClick={() => setOpen(true)} disabled={disabled}>{children}</Button>
+      {/* In a row of small buttons the dangerous one stays quiet; the question it opens is where it is red. */}
+      <Button variant={variant === "danger" && size === "sm" ? "ghost" : variant} size={size} onClick={() => setOpen(true)} disabled={disabled}
+        className={variant === "danger" && size === "sm" ? "text-red-700 hover:bg-red-50 hover:text-red-800" : undefined}>{children}</Button>
       <Dialog open={open} onOpenChange={setOpen} title={title}
         footer={<>
           <Button variant="secondary" onClick={() => setOpen(false)} disabled={busy}>Cancel</Button>

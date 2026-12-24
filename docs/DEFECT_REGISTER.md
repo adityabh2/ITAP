@@ -228,3 +228,28 @@ D-078 and T-008 are fixed. The builder parts of D-049 (template change, going ba
 | M-013 | P3 | Menus | Menus did not follow the brief | CHANGED (`navigation.test.ts`) |
 
 Still open: D-015, D-062, D-070, D-079, R-011, T-009, T-014.
+
+## Product restructuring (2026-12-24)
+
+| ID | Severity | Area | Defect | Status |
+|---|---|---|---|---|
+| N-001 | P2 | Dashboards | Candidates and recruitment assessments could enter employee figures; some filters were ignored | FIXED (`test_dashboard_restructure`, `test_org_analytics`) |
+| N-002 | P2 | Employee activity | A result released after it was evaluated was missing from, or misplaced in, the employee's activity | FIXED (`test_a_result_is_listed_on_the_day_it_was_released`); part of D-062 |
+| N-003 | P2 | Integrity | Attempt figures ignored the examination and person filters; days were cut at midnight UTC instead of the organisation's midnight | FIXED (`test_overview_attempt_figures_follow_every_filter`, `test_dates_are_days_in_the_organisation_time_zone`); part of D-062 |
+| N-004 | P2 | Question bank | No module column or status sort; unticking one row of "all matching" dropped the whole selection; bulk actions did not refill module pools; bulk audit names differed | FIXED (`test_question_bulk`); closes D-070 |
+| N-005 | P2 | All pages | Tables made the whole page wider than a phone: hidden labels escaped the scrolling box | FIXED (page sweep, see the acceptance report) |
+| N-006 | P2 | Employees | The one-time skills step stood in front of an open examination | FIXED (`onboardingGate.test.tsx`) |
+| N-007 | P3 | Builder | The difficulty split shown did not add up (5 questions shown as 2 + 3 + 1), and a 3-question paper was all medium | FIXED (`test_templates_mix`, `studio.test.ts`) |
+| N-008 | P3 | Builder | Opening the builder saved an empty draft | FIXED (browser) |
+| N-009 | P3 | Sign-in | The page to return to after sign-in was not checked, so an address starting with `//` could lead to another site | FIXED (`returnPath.test.ts`) |
+| N-010 | P3 | Performance Centre | Every assessment in the installation was read for each request | FIXED: only those given to the people in scope; part of D-062 and D-079 |
+| N-011 | P3 | Examination page | The closing time was shown without its date | FIXED (wording) |
+| N-012 | P4 | Compare departments | The page opened on "Unassigned" instead of the first department | FIXED (browser) |
+
+**D-062, what is left (P4):** a department head's department count includes the departments of indirect reports; a filter outside
+the person's scope gives an empty Integrity overview instead of a refusal (nothing is disclosed).
+**D-079, what is left (P3):** the Performance Centre still adds up in the application, not in the database. Not measured with tens of
+thousands of assignments.
+
+Still open: D-015 (several people behind one address can lock each other out; kept on purpose, because loosening it weakens
+sign-in protection), D-062 and D-079 as described, R-011, T-009, T-014 (react-router 7 and zod 4 are major upgrades).

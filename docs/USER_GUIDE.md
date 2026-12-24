@@ -12,46 +12,45 @@ password. **Forgot password?** sends a single-use reset link (valid for 2 hours)
 
 ## 2. Administrators
 
-The application has two workspaces, **Employees** and **Recruitment**. People who may use both see a switch at the top
-of the sidebar; everyone else sees only their own. Skills, questions, examinations and scoring are shared; employees
-and candidates are kept apart.
+The menu has eight sections. You see only those your role allows. Candidates and employees are always kept apart.
 
-**Administrator menu**
-
-| Section | What you do there |
+| Section | Pages |
 |---|---|
-| Dashboard | Key figures, weekly and monthly scores, department performance, running examinations, what needs attention. **Create examination** is at the top. |
-| Employees | Add, invite, import, edit, activate or deactivate people. |
-| Departments | Create departments, set the head, and choose **Required skills** with one *Add skills* action. Removing a skill here never deletes it from the skill list. |
-| Designations | Roles, the departments they belong to and any extra or higher skill requirements. |
-| Skills & Modules | The skill list (a new installation starts with 11 categories you can change) and the learning modules. An employee can propose a module for themselves, which waits for approval. Only a Super Administrator can delete a module. |
-| Internal Exams | Examinations, calendar, question papers. **Create exam** opens the five-step builder everywhere. |
-| Question Bank | Add, review, approve, import and generate questions. A question that is the same as, or very similar to, an existing one is refused however it arrives, unless you explicitly allow it. |
-| Results & Performance | Results to review and the Performance Centre below. |
-| Reports | Tables you can filter and export. |
+| **Overview** | Dashboard: six key figures, charts, what needs attention, and the employee performance table. The filters apply to everything on the page. |
+| **People** | Employees, Departments, Designations, Organisation (chart and setup guide) |
+| **Skills & Learning** | Skill Catalogue, Department Skills, Designation Skills, Learning Modules |
+| **Assessments** | Internal Campaigns, Examination Calendar, Question Bank, Question Papers |
+| **Performance** | Employee Performance, Results, Monthly Reviews, Development Progress, Goals |
+| **Recruitment** | Recruitment Dashboard, Jobs, Candidates, Assessments, Results, Pipeline, Reports |
+| **Integrity & Proctoring** | Overview, Live Sessions, Incidents, Reviews, Evidence, Policies, Audit Reports. A flag is a signal for a person to review, never proof of misconduct. |
+| **Settings** | Organisation Settings, Notifications, Assessment Defaults, Access and Permissions |
 
-Also in the menu: **Proctoring** (live sessions, incidents, reviews, evidence, policies, security audit;
-a flag is a signal for a person to review, never proof of misconduct), **Notifications** (your own, and e-mail delivery:
-templates, queue and the real status of every message) and **Settings** (roles and permissions, score weights, background
-jobs, audit log). The Recruitment workspace is described at the end of this guide.
+**Employees** can be shown by account state: Active, Pending activation, Inactive. Deactivating someone changes the counts and keeps
+their history.
+
+**Four kinds of skill information are kept apart:** what a department requires, what a designation requires, what a person says they
+know (with a level), and what has been verified.
+
+**Question Bank**: click Question, Skill, Module, Difficulty, Status or Times used to sort. After *Select all matching*
+you can untick single rows; the action leaves those out.
 
 ### 2.1 Creating an examination (five steps)
 
-1. **Information**: name and template (for example Weekly Knowledge Test, Monthly Skill Assessment, Technical Assessment). A template only fills in the settings.
-2. **Audience**: the whole organisation, departments, people, or a mix, with exceptions. Everyone is counted once.
+1. **Examination Details**: name and template (for example Weekly Knowledge Test, Monthly Skill Assessment, Technical Assessment). A template only fills in the settings.
+2. **Select Audience**: the whole organisation, departments, people, or a mix, with exceptions. Everyone is counted once.
    People whose profile lacks topics are named; complete the profile or untick them.
-3. **Questions & settings**: number, time, difficulty and mode. Each person's paper comes from their department,
+3. **Questions and Settings**: number, time, difficulty and mode. Each person's paper comes from their department,
    designation and My Expertise. **Normal** is the default. **Proctored** needs camera and microphone and switches every
    check on, with two warnings before the examination ends. No question is given to two people unless you allow it. If there
    are too few questions, the exact number per skill is shown with a link to generate them; generated questions need approval.
 4. **Schedule**: opening time, how long it stays open, reminders.
-5. **Review & publish**: audience, coverage, papers and capacity. Pressing Publish twice creates one examination.
+5. **Review and Publish**: audience, coverage, papers and capacity. Pressing Publish twice creates one examination.
 
 For more than 100 people the papers are prepared in the background and the progress is shown. You can close the page.
 
 Open an examination session to follow it: counts by status, everyone's attempts, whether the e-mails were sent, **Retry failed e-mails** and **Export CSV**.
 
-Advanced settings are optional; a normal examination never needs them.
+**More Options** on step 3 (scoring, behaviour, security) are optional; a normal examination never needs them.
 
 ### 2.2 Employee Performance Centre (Performance → Employees)
 
@@ -72,16 +71,16 @@ How the figures are calculated:
 
 ## 3. Employees
 
-| Section | What you see |
+| Page | What you see |
 |---|---|
-| Dashboard | What to do now, your examinations by state (upcoming, available, in progress, submitted, missed), weekly and monthly performance, marks over time, skills, recent activity. **Start exam** appears when an examination is open. |
-| My Expertise | The topics you work with. You were asked for them at your first sign-in; change them here at any time. |
-| Modules | Modules assigned to you, their material and your progress. You can add a module for yourself with **Add module**; it waits for an administrator's approval. You cannot edit, assign or delete modules. |
-| Exams | Upcoming and open examinations. |
-| Results | Results that have been released to you, with the marked paper where the examination allows it. |
-| Performance | Monthly performance, skills, development, goals, work. |
-| Profile | Your details and password. |
-| Help & Support | How examinations work and who to contact. |
+| My Home | What to do now, pending and completed examinations, latest released results, monthly score, skills, notifications, recent activity. |
+| My Skills | Your learning modules, the skills you work with and how well you know each. You are asked once, at your first sign-in; change them here at any time. Skills required by your role are set by an administrator. |
+| My Examinations | Upcoming, open and past examinations, and your results. |
+| My Performance | Monthly reviews, goals and development. |
+| Notifications | Your messages. |
+| My Profile | Your details and password. |
+
+If an examination is open before you have chosen your skills, the examination comes first.
 
 ### 3.1 Taking an examination
 

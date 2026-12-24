@@ -71,9 +71,8 @@ def analytics(db: Session, cu: CurrentUser, start: str | None = None, end: str |
         assessments = {assessment_id} if assessments is None else assessments & {assessment_id}
 
     def people(q, col):
-        if users is not None:
-            q = q.where(col.in_(users or {-1}))
-        return q
+        # Employees only: a recruitment candidate has an account and results, but no employee profile.
+        return q.where(col.in_(select(EmployeeProfile.user_id) if users is None else users or {-1}))
 
     def exams(q):
         return q if assessments is None else q.where(AssessmentInstance.assessment_id.in_(assessments or {-1}))
@@ -181,6 +180,9 @@ def analytics(db: Session, cu: CurrentUser, start: str | None = None, end: str |
     if users is not None:
         sched_q = sched_q.where(AssessmentInstance.id.in_(select(AssessmentAssignment.instance_id).where(
             AssessmentAssignment.user_id.in_(users or {-1}))))
+    else:
+        from ..assessments.service import recruitment_ids
+        sched_q = sched_q.where(AssessmentInstance.assessment_id.not_in(recruitment_ids()))
     scheduled = db.scalar(exams(sched_q)) or 0
     rev_q = select(func.count()).select_from(ReviewQueueItem).where(ReviewQueueItem.status == "open")
     if users is not None:

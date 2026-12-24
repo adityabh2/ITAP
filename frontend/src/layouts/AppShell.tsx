@@ -1,155 +1,108 @@
 import { useQuery } from "@tanstack/react-query";
-import { Bell, ChevronRight, LogOut, User, Menu, Moon, PanelLeftClose, PanelLeftOpen, Search, Sun, X } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
-import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
+import { Bell, ChevronDown, ChevronRight, LogOut, User, Menu, Moon, PanelLeftClose, PanelLeftOpen, Search, Sun, X } from "lucide-react";
+import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
+import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { get } from "@/services/api-client";
 import { useAuth } from "@/contexts/AuthContext";
 import { useTheme } from "@/hooks/useTheme";
 import { cn, setOrgTimezone } from "@/utils";
-import { entryVisible, MANAGE, MY, visibleTabs, WORKSPACE_LABELS, type NavEntry, type Workspace } from "@/app/navigation";
+import { PAGE_INFO, itemHref, locate, type MenuGroup, type MenuItem, type Place } from "@/app/menu";
 import CommandPalette from "@/components/shared/CommandPalette";
 import { Logo } from "@/components/shared/Logo";
 import ErrorBoundary from "@/components/shared/ErrorBoundary";
-import { buildNav } from "./navModel";
 import { Tooltip } from "@/components/ui";
 
-
-/** Same key for every tab of a hub, so switching tabs animates only the tab content. */
-function pageKey(path: string) {
-  const hub = [...MANAGE, ...MY].find((e) => e.tabs && (path === e.to || path.startsWith(`${e.to}/`)));
-  return hub ? hub.to : path;
-}
+type Can = (...p: string[]) => boolean;
 
 function initials(name?: string) {
   return (name ?? "?").split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]?.toUpperCase()).join("");
 }
 
-function isActive(e: NavEntry, path: string) {
-  return e.end ? path === e.to : path === e.to || path.startsWith(`${e.to}/`);
-}
+const link = "side-link relative flex h-9 items-center gap-3 rounded-md text-[13.5px] font-medium transition-colors duration-150";
 
-function NavItem({ e, can, compact, path }: { e: NavEntry; can: (...p: string[]) => boolean; compact?: boolean; path: string }) {
-  const tabs = e.tabs ? visibleTabs(e, can) : [];
-  const to = tabs.length ? `${e.to}/${tabs[0].key}` : e.to;
-  const active = isActive(e, path);
+function NavItem({ item, can, active, nested }: { item: MenuItem; can: Can; active: boolean; nested?: boolean }) {
   return (
-    <Tooltip content={e.label} side="right" disabled={!compact}>
-      <NavLink to={active && tabs.length ? path : to} aria-label={compact ? e.label : undefined}
-        end={!!e.end} data-active={active ? "true" : undefined} aria-current={active ? "page" : undefined}
-        className={cn("relative flex h-9 items-center gap-3 overflow-hidden rounded-md text-[13.5px] font-medium transition-colors duration-150",
-          "px-[15px]",
-          active ? "text-white" : "text-slate-400 hover:bg-white/[.04] hover:text-slate-100")}>
-        <e.icon aria-hidden className={cn("h-[17px] w-[17px] shrink-0 transition-colors duration-150", active ? "text-accent-300" : "text-slate-500")} />
-        <span className={cn("truncate whitespace-nowrap transition-opacity duration-200", compact ? "opacity-0" : "opacity-100")}>{e.label}</span>
-      </NavLink>
-    </Tooltip>
+    <NavLink to={itemHref(item, can)} end aria-current={active ? "page" : undefined} data-active={active ? "true" : undefined}
+      className={cn(link, nested ? "h-8 pl-[42px] pr-3 text-[13px]" : "px-3", active ? "text-white" : "text-slate-400 hover:text-slate-100")}>
+      {!nested && <item.icon aria-hidden className="h-[17px] w-[17px] shrink-0" />}
+      <span className="truncate">{item.label}</span>
+    </NavLink>
   );
 }
 
-/** In an administrator's menu, their own pages say so: "My Exams" beside "Internal Exams". */
-export const ownLabel = (e: NavEntry) => (/^(My|Help)\b/.test(e.label) ? e.label : `My ${e.label}`);
+const OPEN = "talvo.menu.open";
+const readOpen = (): string[] => { try { const v = JSON.parse(localStorage.getItem(OPEN) ?? "[]"); return Array.isArray(v) ? v : []; } catch { return []; } };
 
-/** Sidebar navigation: one list, then the admin's own pages under a divider. The active highlight is one element
- * that slides to the current entry. */
-function NavSection({ main, more, me, can, compact }: { main: NavEntry[]; more: NavEntry[]; me: NavEntry[]; can: (...p: string[]) => boolean; compact?: boolean }) {
-  const loc = useLocation();
-  const box = useRef<HTMLDivElement>(null);
-  const [ind, setInd] = useState<{ top: number; height: number } | null>(null);
-  const [ready, setReady] = useState(false);
-  const sig = [...main, ...more, ...me].map((e) => e.to).join("|");
+/** Sections that open and close. Arriving in another section opens it and closes the rest, so the menu stays short; a
+ *  person can open more by hand. A section with one entry is shown as that entry. */
+function SideNav({ groups, can, compact, place, idPrefix }: { groups: MenuGroup[]; can: Can; compact?: boolean; place: Place | null; idPrefix: string }) {
+  const [open, setOpen] = useState<string[]>(readOpen);
+  const here = place?.group?.key;
+  useEffect(() => { if (here) setOpen((o) => (o.includes(here) ? o : [here])); }, [here, place?.item.path]);
+  useEffect(() => { try { localStorage.setItem(OPEN, JSON.stringify(open)); } catch { /* storage unavailable: not remembered */ } }, [open]);
 
-  useLayoutEffect(() => {
-    const measure = () => {
-      const el = box.current?.querySelector<HTMLElement>('[data-active="true"]');
-      setInd((prev) => {
-        if (!el || !box.current) return null;
-        // Measured against the list itself: offsetTop would be relative to the tooltip wrapper around each link.
-        const top = Math.round(el.getBoundingClientRect().top - box.current.getBoundingClientRect().top);
-        const next = { top, height: el.offsetHeight };
-        return prev && prev.top === next.top && prev.height === next.height ? prev : next;
-      });
-    };
-    measure();
-    const t = window.setTimeout(measure, 320);  // again once the collapse animation settles
-    return () => window.clearTimeout(t);
-  }, [loc.pathname, compact, sig]);
-  useEffect(() => {
-    if (ind && !ready) { const r = requestAnimationFrame(() => setReady(true)); return () => cancelAnimationFrame(r); }
-  }, [ind, ready]);
-
-  if (!main.length && !more.length && !me.length) return null;
-  return (
-    <div ref={box} className="relative px-3">
-      {ind && (
-        <span aria-hidden className={cn("side-ind pointer-events-none absolute inset-x-3 top-0 rounded-md bg-white/[.08]", ready && "slide-indicator")}
-          style={{ transform: `translateY(${ind.top}px)`, height: ind.height }}>
-          <span className="absolute -left-3 bottom-1.5 top-1.5 w-[3px] rounded-r bg-accent-400" />
-        </span>
-      )}
-      <div className="space-y-0.5">
-        {main.map((e) => <NavItem key={e.to} e={e} can={can} compact={compact} path={loc.pathname} />)}
+  if (compact) {
+    return (
+      <div className="space-y-1 px-3">
+        {groups.flatMap((g) => (g.label ? [{ key: g.key, label: g.label, icon: g.icon, to: itemHref(g.items[0], can), active: here === g.key }]
+          : g.items.map((i) => ({ key: i.path, label: i.label, icon: i.icon, to: itemHref(i, can), active: place?.item.path === i.path })))).map((x) => (
+          <Tooltip key={x.key} content={x.label} side="right">
+            <NavLink to={x.to} aria-label={x.label} aria-current={x.active ? "page" : undefined} data-active={x.active ? "true" : undefined}
+              className={cn(link, "justify-center", x.active ? "text-white" : "text-slate-400 hover:text-slate-100")}><x.icon aria-hidden className="h-[18px] w-[18px]" /></NavLink>
+          </Tooltip>
+        ))}
       </div>
-      {more.length > 0 && (
-        <div role="group" aria-label="More" className="mt-3 space-y-0.5 border-t border-white/[.07] pt-3">
-          {more.map((e) => <NavItem key={e.to} e={e} can={can} compact={compact} path={loc.pathname} />)}
-        </div>
-      )}
-      {me.length > 0 && (
-        <div className="mt-3 border-t border-white/[.07] pt-3">
-          {/* The administrator's own pages, listed directly (no "Me" group to open first). */}
-          <div role="group" aria-label="Your own pages" className="space-y-0.5">
-            {me.map((e) => <NavItem key={e.to} e={{ ...e, label: ownLabel(e) }} can={can} compact={compact} path={loc.pathname} />)}
+    );
+  }
+  return (
+    <div className="space-y-1 px-3">
+      {groups.map((g) => {
+        const isHere = (i: MenuItem) => here === g.key && place?.item.path === i.path;
+        if (!g.label || g.items.length === 1) return <div key={g.key} className="space-y-0.5">{g.items.map((i) => <NavItem key={i.path} item={i} can={can} active={isHere(i)} />)}</div>;
+        const shown = open.includes(g.key);
+        const id = `${idPrefix}-${g.key}`;
+        return (
+          <div key={g.key} className={cn(g.key === "me" && "mt-3 border-t border-white/[.07] pt-3")}>
+            <button type="button" aria-expanded={shown} aria-controls={id} onClick={() => setOpen((o) => (shown ? o.filter((k) => k !== g.key) : [...o, g.key]))}
+              className={cn(link, "w-full px-3 text-left", here === g.key ? "text-slate-100" : "text-slate-400 hover:text-slate-100")}>
+              <g.icon aria-hidden className="h-[17px] w-[17px] shrink-0" />
+              <span className="min-w-0 flex-1 truncate">{g.label}</span>
+              <ChevronDown aria-hidden className={cn("h-3.5 w-3.5 shrink-0 opacity-60 transition-transform duration-200", !shown && "-rotate-90")} />
+            </button>
+            <div id={id} hidden={!shown} role="group" aria-label={g.label} className="mt-0.5 space-y-0.5">
+              {g.items.map((i) => <NavItem key={i.path} item={i} can={can} active={isHere(i)} nested />)}
+            </div>
           </div>
-        </div>
-      )}
+        );
+      })}
     </div>
   );
 }
 
-function Crumbs() {
-  const loc = useLocation();
-  const all = [...MANAGE, ...MY];
-  const entry = all.find((e) => isActive(e, loc.pathname));
-  if (!entry) return null;
-  const tab = entry.tabs?.find((t) => loc.pathname.startsWith(`${entry.to}/${t.key}`));
-  const detail = !tab && loc.pathname !== entry.to;
+function Crumbs({ place, can }: { place: Place | null; can: Can }) {
+  if (!place) return null;
+  const { group, item, page } = place;
+  const related = page && page !== item.path ? PAGE_INFO[page]?.label : null;
+  const last = related ?? (page ? null : "Details");
   const sep = <ChevronRight aria-hidden className="h-3.5 w-3.5 shrink-0 text-slate-300" />;
   return (
     <nav aria-label="Breadcrumb" className="hidden min-w-0 md:block">
       <ol className="flex min-w-0 items-center gap-1.5 text-[13px]">
-        <li className="min-w-0">
-          <NavLink to={entry.to} aria-current={!tab && !detail ? "page" : undefined}
-            className={cn("truncate font-medium transition-colors", tab || detail ? "text-slate-500 hover:text-slate-900" : "text-slate-900")}>{entry.label}</NavLink>
+        {group?.label && group.items.length > 1 && <li className="flex shrink-0 items-center gap-1.5 text-slate-500">{group.label}{sep}</li>}
+        <li className="min-w-0 truncate">
+          {last ? <NavLink to={itemHref(item, can)} className="font-medium text-slate-500 transition-colors hover:text-slate-900">{item.label}</NavLink>
+            : <span aria-current="page" className="font-medium text-slate-900">{item.label}</span>}
         </li>
-        {tab && <li className="flex min-w-0 items-center gap-1.5">{sep}<span className="truncate font-medium text-slate-900" aria-current="page">{tab.label}</span></li>}
-        {detail && <li className="flex min-w-0 items-center gap-1.5">{sep}<span className="truncate font-medium text-slate-900" aria-current="page">Details</span></li>}
+        {last && <li className="flex min-w-0 items-center gap-1.5">{sep}<span className="truncate font-medium text-slate-900" aria-current="page">{last}</span></li>}
       </ol>
     </nav>
   );
 }
 
-export type Switcher = { current: Workspace; options: { id: Workspace; to: string }[] };
-
-function WorkspaceSwitcher({ s, compact }: { s: Switcher; compact?: boolean }) {
-  return (
-    <nav aria-label="Workspace" className={cn("mx-3 mb-3 flex gap-1 rounded-lg bg-white/[.05] p-1", compact && "flex-col")}>
-      {s.options.map((o) => (
-        <Tooltip key={o.id} content={WORKSPACE_LABELS[o.id]} side="right" disabled={!compact}>
-          <Link to={o.to} aria-current={s.current === o.id ? "true" : undefined} aria-label={WORKSPACE_LABELS[o.id]}
-            className={cn("flex-1 rounded-md px-2 py-1.5 text-center text-xs font-medium transition-colors duration-150",
-              s.current === o.id ? "bg-white/[.12] text-white" : "text-slate-400 hover:text-slate-100")}>{compact ? WORKSPACE_LABELS[o.id][0] : WORKSPACE_LABELS[o.id]}</Link>
-        </Tooltip>
-      ))}
-    </nav>
-  );
-}
-
-export type NavGroup = { title?: string; items: NavEntry[] };
-
 const iconBtn = "grid h-9 w-9 place-items-center rounded-md text-slate-500 transition-colors duration-150 hover:bg-slate-100 hover:text-slate-900";
 
-/** Shared application chrome. The role layouts decide which navigation groups it shows. */
-export default function AppShell({ groups, switcher, mySpace, children }: { groups: NavGroup[]; switcher?: Switcher; mySpace?: boolean; children?: ReactNode }) {
+/** Shared application chrome around the menu it is given. */
+export default function AppShell({ groups, children }: { groups: MenuGroup[]; children?: ReactNode }) {
   const { me, logout, can } = useAuth();
   const { theme, toggle } = useTheme();
   const [open, setOpen] = useState(false);
@@ -172,13 +125,12 @@ export default function AppShell({ groups, switcher, mySpace, children }: { grou
     return () => window.removeEventListener("keydown", onKey);
   }, [open]);
 
-  const more = groups.filter((g) => g.title).flatMap((g) => g.items).filter((e) => !e.hidden && entryVisible(e, can));
-  const model = buildNav(groups.filter((g) => !g.title).flatMap((g) => g.items), MY.filter((e) => !mySpace || e.to !== "/notifications"), loc.pathname, (e) => entryVisible(e, can), !!mySpace);
+  const place = locate(loc.pathname, groups);
   const unread = notif.data?.unread ?? 0;
 
-  const renderSidebar = (compact: boolean) => (
+  const renderSidebar = (compact: boolean, idPrefix: string) => (
     <aside className={cn("side flex h-full flex-col overflow-hidden border-r border-white/[.06] text-white transition-[width] duration-300 ease-standard",
-      compact ? "w-[72px]" : "w-60")} style={{ background: "var(--sidebar-gradient)" }}>
+      compact ? "w-[72px]" : "w-64")} style={{ background: "var(--sidebar-gradient)" }}>
       <div className="flex h-14 shrink-0 items-center border-b border-white/[.06] px-5"><Logo compact={compact} full /></div>
       {!compact && me?.organization?.name && (
         <div className="px-5 pb-3 pt-4 animate-fade">
@@ -187,8 +139,7 @@ export default function AppShell({ groups, switcher, mySpace, children }: { grou
         </div>
       )}
       <nav className={cn("flex-1 overflow-y-auto overflow-x-hidden pb-4", (compact || !me?.organization?.name) && "pt-4")} aria-label="Main">
-        {switcher && <WorkspaceSwitcher s={switcher} compact={compact} />}
-        <NavSection main={model.main} more={more} me={model.me} can={can} compact={compact} />
+        <SideNav groups={groups} can={can} compact={compact} place={place} idPrefix={idPrefix} />
       </nav>
       <div className="border-t border-white/[.06] p-3">
         {compact ? (
@@ -220,11 +171,11 @@ export default function AppShell({ groups, switcher, mySpace, children }: { grou
   return (
     <div className="flex h-screen overflow-hidden">
       <a href="#main-content" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-lg focus:bg-white focus:px-3 focus:py-2 focus:text-sm focus:font-semibold focus:text-accent-700 focus:shadow-card">Skip to content</a>
-      <div className="hidden h-full shrink-0 lg:block">{renderSidebar(compact)}</div>
+      <div className="hidden h-full shrink-0 lg:block">{renderSidebar(compact, "menu")}</div>
       {open && (
         <div className="fixed inset-0 z-40 lg:hidden" role="dialog" aria-modal="true" aria-label="Navigation menu" id="mobile-nav">
           <div className="absolute inset-0 bg-navy-950/50 animate-fade" onClick={() => setOpen(false)} aria-hidden />
-          <div className="relative h-full max-w-[85vw] animate-slide-in">{renderSidebar(false)}</div>
+          <div className="relative h-full max-w-[85vw] animate-slide-in">{renderSidebar(false, "menu-m")}</div>
         </div>
       )}
       <div ref={scrollRef} className="flex min-w-0 flex-1 flex-col overflow-y-auto"
@@ -235,7 +186,7 @@ export default function AppShell({ groups, switcher, mySpace, children }: { grou
               aria-label={open ? "Close navigation menu" : "Open navigation menu"} aria-expanded={open} aria-controls="mobile-nav">
               {open ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
             </button>
-            <Crumbs />
+            <Crumbs place={place} can={can} />
           </div>
           <div className="flex items-center gap-1">
             <button onClick={() => setPalette(true)} aria-label="Search or jump to a page" aria-keyshortcuts="Control+K"
@@ -267,7 +218,7 @@ export default function AppShell({ groups, switcher, mySpace, children }: { grou
         </header>
         <main id="main-content" tabIndex={-1} className="flex-1 focus:outline-none">
           <div className="page-frame mx-auto w-full px-4 pb-10 pt-6 sm:px-6 lg:px-8">
-            <div key={pageKey(loc.pathname)} className="animate-page-in">
+            <div key={place ? place.item.path : loc.pathname} className="animate-page-in">
               <ErrorBoundary resetKey={loc.pathname}>{children ?? <Outlet />}</ErrorBoundary>
             </div>
           </div>

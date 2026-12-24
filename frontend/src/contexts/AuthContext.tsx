@@ -139,7 +139,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     qc.clear();
     setMe(null);
   };
-  const can = (...perms: string[]) => !!me && (me.roles.includes("super_admin") || perms.some((p) => me.permissions.includes(p)));
+  const can = useCallback((...perms: string[]) => !!me && (me.roles.includes("super_admin") || perms.some((p) => me.permissions.includes(p))), [me]);
   const isManager = !!me && me.permissions.length > 0;
 
   return <Ctx.Provider value={{ me, loading, login, logout, refresh, can, isManager, signOutReason, clearSignOutReason }}>{children}</Ctx.Provider>;

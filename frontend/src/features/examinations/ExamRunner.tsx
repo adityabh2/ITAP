@@ -239,7 +239,7 @@ function BriefingView({ b, standing, error, starting, onStart }: { b: Briefing; 
           {!running && !done && (
             <div className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2.5 text-[13px] text-amber-900">
               <b>The clock starts when you press Start and does not pause</b>, not for refreshes, lost connections or a closed tab.
-              Your attempt ends at whichever comes first: {b.duration_minutes} minutes after starting, or the window closing at {fmtDateTime(b.closes_at, { dateStyle: undefined })}.
+              Your attempt ends at whichever comes first: {b.duration_minutes} minutes after starting, or the window closing at {fmtDateTime(b.closes_at)}.
               {!notOpen && !closed && effective < b.duration_minutes * 60_000 && <> If you start now you will have <b>{fmtDuration(effective)}</b>.</>}
               {" "}Each answer is saved to the server as you select it; only answers saved before the deadline count.
             </div>

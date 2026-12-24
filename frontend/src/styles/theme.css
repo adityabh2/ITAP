@@ -1,15 +1,11 @@
-/* Stat tiles take a hue from their position in a row unless a tone sets one: blue, green, sky, violet. */
+/* Stat tiles use the brand colour unless a tone sets another. */
 .stat-tile { --stat-c: #3157e0; --stat-soft: rgba(49, 87, 224, 0.10); --stat-d: #2447c4; }
-.stat-tile:nth-child(4n + 2) { --stat-c: #14b88a; --stat-soft: rgba(20, 184, 138, 0.12); --stat-d: #0f7a4e; }
-.stat-tile:nth-child(4n + 3) { --stat-c: #12a5d6; --stat-soft: rgba(18, 165, 214, 0.12); --stat-d: #0b6f93; }
-.stat-tile:nth-child(4n + 4) { --stat-c: #7c5cf0; --stat-soft: rgba(124, 92, 240, 0.12); --stat-d: #5b3fe0; }
 
 /* Ring segments and the gauge arc draw in from zero (KPI board, Donut). */
 @keyframes donut-in { from { stroke-dasharray: 0 var(--C); } }
 @keyframes gauge-in { from { stroke-dasharray: 0 var(--L); } }
 @keyframes slide-in { from { opacity: 0; transform: translateX(8px); } }
 
-/* Big serif figures read better with lining, proportional digits. */
 /* Headline figures: tabular digits so counters do not jitter. */
 .figure { font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
 
@@ -20,20 +16,12 @@
 
 /* ------------------------------------------------------------------ theme 2026-12-09 (reference design) */
 
-/* Serif for page titles and headline figures (Instrument Serif when installed, else the system serif). */
-h1, .figure, .serif {
-  font-family: "Instrument Serif", "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif !important;
-  font-weight: 400 !important; letter-spacing: -0.01em;
-}
-h1 { font-size: 30px; line-height: 1.15; }
+/* Page titles and headline figures: one sans family throughout. */
+h1, .figure { font-family: "Plus Jakarta Sans Variable", "Inter Variable", ui-sans-serif, system-ui, sans-serif; font-weight: 700; letter-spacing: -0.02em; }
+h1 { font-size: 24px; line-height: 1.25; color: var(--ink); }
 
-/* Cards: soft blue-tinted lift on hover. */
-.card:hover { border-color: #d3dcf5; }
-html.dark .card:hover { border-color: #2a3f72; }
-.card-hover:hover { transform: translateY(-2px); border-color: color-mix(in srgb, var(--brand-bright) 55%, var(--card-border)); }
-
-/* Primary buttons: coloured shadow. */
-.bg-accent-600 { box-shadow: 0 8px 18px -10px rgba(49, 87, 224, 0.7); }
+/* Only cards that can be clicked react to the pointer. */
+.card-hover:hover { border-color: color-mix(in srgb, var(--brand-bright) 55%, var(--card-border)); }
 
 /* Table headers: sentence case on a pale wash, as in the reference. */
 .th { text-transform: none; letter-spacing: 0; font-size: 12px; }
@@ -45,51 +33,18 @@ html:not(.dark) .side .text-slate-100, html:not(.dark) .side .text-white { color
 html:not(.dark) .side .text-slate-400, html:not(.dark) .side .text-slate-500 { color: var(--mut); }
 html:not(.dark) .side nav a, html:not(.dark) .side nav button { color: var(--mut); }
 html:not(.dark) .side nav a:hover, html:not(.dark) .side nav button:hover, html:not(.dark) .side button:hover { background: var(--brand-soft); color: var(--brand); }
-html:not(.dark) .side nav [aria-current="page"], html:not(.dark) .side nav [data-active="true"] { color: var(--brand); font-weight: 600; }
+.side-link[aria-current="page"] { background: rgba(255, 255, 255, 0.09); }
+.side-link:hover:not([aria-current="page"]) { background: rgba(255, 255, 255, 0.05); }
+html:not(.dark) .side nav [aria-current="page"] { color: var(--brand); font-weight: 600; background: var(--brand-soft); }
+html:not(.dark) .side nav button.side-link { color: var(--ink); }
 html:not(.dark) .side nav [aria-current="page"] svg, html:not(.dark) .side nav a:hover svg, html:not(.dark) .side .text-accent-300 { color: var(--brand); }
-html:not(.dark) .side .side-ind { background: var(--brand-soft); }
-html:not(.dark) .side .side-ind > span { display: none; }
 html:not(.dark) .side .bg-navy-700 { background: var(--brand-soft); color: var(--brand); }
-
-/* Dashboard hero: blue feature panel with a faint grid, a soft light and one sweep of shine. */
-.hero {
-  position: relative; overflow: hidden; isolation: isolate; border-radius: 20px; color: #fff;
-  background: linear-gradient(150deg, #1d3db5 0%, #3560f0 100%);
-  box-shadow: 0 24px 48px -30px rgba(29, 61, 181, 0.85);
-}
-.hero::before {
-  content: ""; position: absolute; inset: 0; z-index: -1;
-  background-image: linear-gradient(rgba(255, 255, 255, 0.07) 1px, transparent 1px), linear-gradient(90deg, rgba(255, 255, 255, 0.07) 1px, transparent 1px);
-  background-size: 36px 36px;
-  -webkit-mask-image: linear-gradient(90deg, transparent 20%, #000); mask-image: linear-gradient(90deg, transparent 20%, #000);
-}
-.hero::after {
-  content: ""; position: absolute; z-index: -1; right: -70px; top: -90px; width: 320px; height: 320px; border-radius: 50%;
-  background: radial-gradient(rgba(255, 255, 255, 0.28), transparent 65%);
-  animation: hero-glow 9s ease-in-out infinite alternate;
-}
-@keyframes hero-glow { from { transform: translate3d(0, 0, 0) scale(1); } to { transform: translate3d(-40px, 50px, 0) scale(1.2); } }
-.hero-sweep { position: absolute; inset: 0; z-index: -1; pointer-events: none;
-  background: linear-gradient(105deg, transparent 35%, rgba(255, 255, 255, 0.2) 50%, transparent 65%);
-  transform: translateX(-120%); animation: hero-sweep 2.2s 0.7s 1 forwards; }
-@keyframes hero-sweep { to { transform: translateX(120%); } }
-.hero h1 { font-size: 34px; }
-.hero-eyebrow { color: #cfd8ff; }
-.hero-pill { display: inline-flex; align-items: center; gap: 7px; padding: 3px 11px; border-radius: 999px; font-size: 11.5px; font-weight: 600;
-  background: rgba(255, 255, 255, 0.14); border: 1px solid rgba(255, 255, 255, 0.22); color: #fff; }
-.live-dot { width: 7px; height: 7px; border-radius: 50%; background: #4ce0a0; animation: live-pulse 1.8s infinite; }
-@keyframes live-pulse { 0% { box-shadow: 0 0 0 0 rgba(76, 224, 160, 0.6); } 100% { box-shadow: 0 0 0 8px rgba(76, 224, 160, 0); } }
-.hero-btn { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px; border-radius: 9px; font-size: 13px; font-weight: 600;
-  transition: transform var(--duration-fast), filter var(--duration-fast), background-color var(--duration-fast); }
-.hero-btn:hover { transform: translateY(-1px); filter: brightness(1.05); }
-.hero-btn-primary { color: #12307f; background: #fff; box-shadow: 0 8px 20px -8px rgba(0, 0, 0, 0.4); }
-.hero-btn-ghost { color: #fff; background: rgba(255, 255, 255, 0.12); border: 1px solid rgba(255, 255, 255, 0.28); }
 
 /* Compact KPI tile. */
 .kpi { position: relative; display: block; height: 100%; padding: 12px 14px; border-radius: 14px; overflow: hidden;
   background: var(--card); border: 1px solid var(--card-border); box-shadow: var(--shadow-card);
   transition: transform 0.3s var(--ease-standard), box-shadow 0.3s, border-color 0.3s; }
-.kpi:hover { transform: translateY(-3px); box-shadow: 0 1px 2px rgba(16, 26, 58, 0.05), 0 18px 36px -22px var(--kpi-c, var(--brand)); }
+a.kpi:hover { border-color: color-mix(in srgb, var(--kpi-c, var(--brand)) 45%, var(--card-border)); }
 .kpi-icon { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 9px; flex: none; color: #fff !important;
   background: var(--kpi-c, var(--brand)) !important; box-shadow: 0 8px 16px -8px var(--kpi-c, var(--brand)); }
 .kpi-icon svg { width: 15px; height: 15px; }
@@ -109,13 +64,10 @@ html:not(.dark) .side .bg-navy-700 { background: var(--brand-soft); color: var(-
 .bar-track { height: 8px; border-radius: 999px; background: #edf1fa; overflow: hidden; }
 html.dark .bar-track { background: rgba(255, 255, 255, 0.08); }
 .bar-fill { position: relative; display: block; height: 100%; border-radius: 999px; overflow: hidden; transform-origin: left;
-  background: linear-gradient(90deg, #7c98f0, #3157e0); animation: bar-grow 0.9s var(--ease-standard) both; }
-.bar-fill[data-tone="warn"] { background: linear-gradient(90deg, #f7c56b, #e79a12); }
-.bar-fill[data-tone="bad"] { background: linear-gradient(90deg, #f59aa6, #d0364a); }
-.bar-fill::after { content: ""; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 30%, rgba(255, 255, 255, 0.5) 50%, transparent 70%);
-  transform: translateX(-120%); animation: bar-shine 1.6s 0.9s 1 forwards; }
+  background: var(--brand); animation: bar-grow 0.9s var(--ease-standard) both; }
+.bar-fill[data-tone="warn"] { background: var(--c2); }
+.bar-fill[data-tone="bad"] { background: var(--danger); }
 @keyframes bar-grow { from { transform: scaleX(0); } }
-@keyframes bar-shine { to { transform: translateX(130%); } }
 
 /* Rank medals on leaderboards: the leader is filled, the rest tinted. */
 .medal { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; font-size: 11px; font-weight: 600; flex: none;

@@ -1,5 +1,6 @@
 import { ChevronRight } from "lucide-react";
 import { createContext, useContext, useEffect, useRef, useState, type ComponentPropsWithoutRef, type CSSProperties, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
 import { cn } from "@/utils";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -10,7 +11,7 @@ export function Card({ className, children, hover, ...p }: ComponentPropsWithout
 }
 
 /** Set by a Hub so pages rendered inside one show a compact header instead of a second big title. */
-export const HubContext = createContext<{ inHub: boolean }>({ inHub: false });
+export const HubContext = createContext<{ inHub: boolean; slot?: HTMLElement | null }>({ inHub: false });
 
 /** Animated number: counts up when it first appears or when the value changes. */
 export function CountUp({ value, decimals = 0, suffix = "" }: { value: number; decimals?: number; suffix?: string }) {
@@ -98,23 +99,16 @@ export function PageHeader({ title, description, actions, eyebrow, breadcrumbs }
   /** Trail shown above the title (ignored inside a hub, which has its own header). */
   breadcrumbs?: Crumb[];
 }) {
-  const { inHub } = useContext(HubContext);
-  if (inHub) {
-    if (!description && !actions) return null;
-    return (
-      <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-        {description ? <p className="max-w-3xl text-sm text-slate-500">{description}</p> : <span />}
-        {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
-      </div>
-    );
-  }
+  const { inHub, slot } = useContext(HubContext);
+  // Inside the application frame the name and description come from the menu; only the buttons are the page's own.
+  if (inHub) return actions && slot ? createPortal(actions, slot) : null;
   return (
     <div className="mb-6 animate-fade-in">
       {breadcrumbs && breadcrumbs.length > 0 && <Breadcrumbs items={breadcrumbs} className="mb-2" />}
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="min-w-0">
           {eyebrow && <div className="eyebrow mb-1">{eyebrow}</div>}
-          <h1 className="font-display text-[22px] font-semibold leading-tight tracking-tight text-slate-900">{title}</h1>
+          <h1>{title}</h1>
           {description && <p className="mt-1 max-w-3xl text-sm text-slate-500">{description}</p>}
         </div>
         {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
@@ -158,15 +152,13 @@ export function StatCard({ label, value, hint, tone = "default", icon, loading }
   } else if (typeof value === "string" && /^\d{1,3}(,\d{2,3})*$/.test(value)) {
     shown = <CountUp value={Number(value.replace(/,/g, ""))} />;
   }
-  // Colour: an explicit tone wins; otherwise the tile takes its hue from its position in the grid (see .stagger in
-  // index.css), so a row of tiles reads indigo, emerald, sky, violet.
+  // Colour only carries meaning: a tone (needs a look, bad, good) or the brand colour, never the tile's position.
   const hue = { default: undefined, warn: ["#f59e0b", "rgba(245,158,11,.14)", "#b45309"], bad: ["#f43f5e", "rgba(244,63,94,.12)", "#be123c"],
     good: ["#10b981", "rgba(16,185,129,.12)", "#047857"] }[tone];
   const vars = (hue ? { "--stat-c": hue[0], "--stat-soft": hue[1], "--stat-d": hue[2] } : {}) as CSSProperties;
   return (
     <Card className="stat-tile group relative overflow-hidden px-4 py-4 transition duration-300 ease-standard hover:-translate-y-0.5 hover:shadow-raised" style={vars}
       aria-busy={loading || undefined}>
-      <span aria-hidden className="absolute inset-x-0 top-0 h-[2px] origin-left animate-grow-x opacity-90" style={{ background: "var(--stat-c)" }} />
       <div className="flex items-center gap-3">
         {icon && (
           <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg transition-transform duration-300 group-hover:scale-105 [&_svg]:h-[19px] [&_svg]:w-[19px]"
@@ -175,7 +167,7 @@ export function StatCard({ label, value, hint, tone = "default", icon, loading }
           </span>
         )}
         <div className="min-w-0">
-          <div className="truncate text-xs font-medium text-slate-500">{label}</div>
+          <div className="text-xs font-medium leading-snug text-slate-500">{label}</div>
           {loading ? <Skeleton className="mt-1.5 h-6 w-20" /> : <div className={cn("figure text-2xl font-semibold leading-tight", toneCls)}>{shown}</div>}
         </div>
       </div>

@@ -6,12 +6,12 @@ Transactions: endpoint functions commit; `create_question_row` only adds to the 
 import re
 
 from fastapi import HTTPException
-from sqlalchemy import String, cast, func, or_, select
+from sqlalchemy import String, case, cast, func, or_, select
 from sqlalchemy.orm import Session
 
 from ...core.security import CurrentUser
 from ...models import (QUESTION_TYPES, AttemptQuestion, EvaluationResult, Question, QuestionCategory, QuestionFlag,
-                       QuestionOption, ReviewQueueItem, Skill)
+                       QuestionOption, ReviewQueueItem, Skill, WorkModule)
 from ...services.audit import audit
 from ...utils import get_or_404, row, rows
 from ...utils.pagination import MAX_PAGE_SIZE, PageParams, envelope, fetch
@@ -98,6 +98,22 @@ def q_out(db: Session, q: Question, with_options: bool = True) -> dict:
     return out
 
 
+def q_list(db: Session, qs: list[Question]) -> list[dict]:
+    """`q_out` for one page of the bank, with one query each for the options, the use counts and the module names."""
+    ids = [q.id for q in qs] or [-1]
+    options: dict[int, list[dict]] = {}
+    for o in db.scalars(select(QuestionOption).where(QuestionOption.question_id.in_(ids))
+                        .order_by(QuestionOption.question_id, QuestionOption.position)):
+        options.setdefault(o.question_id, []).append(
+            {"id": o.id, "text": o.text, "is_correct": o.is_correct, "position": o.position})
+    used = dict(db.execute(select(AttemptQuestion.question_id, func.count()).where(
+        AttemptQuestion.question_id.in_(ids)).group_by(AttemptQuestion.question_id)).all())
+    names = dict(db.execute(select(WorkModule.id, WorkModule.name).where(
+        WorkModule.id.in_({q.module_id for q in qs if q.module_id} or {-1}))).all())
+    return [{**row(q), "options": options.get(q.id, []), "usage_count": used.get(q.id, 0),
+             "module_name": names.get(q.module_id)} for q in qs]
+
+
 def create_question_row(db: Session, cu: CurrentUser, body: QuestionIn, root_id: int | None = None, version: int = 1,
                         source: str = "manual", module_id: int | None = None) -> Question:
     fp = fingerprint(body.title, [o.text for o in body.options])
@@ -153,19 +169,27 @@ def list_questions(db: Session, q: str | None, qtype: str | None, category_id: i
                    module_id: int | None = None, source: str | None = None, sort: str | None = None,
                    cu: CurrentUser | None = None) -> dict:
     """Always paged in the database (page defaults to 1). `sort`: id (default newest first) | title | difficulty |
-    marks | updated, `-` prefix for descending. Items carry answer keys, so with `cu` the read is audited once per
+    marks | updated | status | module | skill, `-` prefix for descending; difficulty and status follow their natural
+    order, not the alphabet. Items carry answer keys, so with `cu` the read is audited once per
     request (question.list, with the filter summary)."""
     stmt = question_query(q, qtype, category_id, skill_id, difficulty, status, tag, module_id, source)
     key, desc = (sort or "-id").lstrip("-"), (sort or "-id").startswith("-")
-    sorts = {"id": Question.id, "title": Question.title, "difficulty": Question.difficulty, "marks": Question.marks,
-             "updated": Question.updated_at, "created": Question.created_at}
+    sorts = {"id": Question.id, "title": Question.title, "marks": Question.marks,
+             "updated": Question.updated_at, "created": Question.created_at,
+             "difficulty": case({"easy": 1, "medium": 2, "hard": 3}, value=Question.difficulty, else_=4),
+             "status": case({"draft": 1, "active": 2, "blocked": 3, "archived": 4}, value=Question.status, else_=5),
+             # "" keeps questions without a module or skill together on every database.
+             "module": func.coalesce(select(func.lower(WorkModule.name)).where(
+                 WorkModule.id == Question.module_id).scalar_subquery(), ""),
+             "skill": func.coalesce(select(func.lower(Skill.name)).where(
+                 Skill.id == Question.skill_id).scalar_subquery(), "")}
     col = sorts.get(key)
     if col is None:
         col, desc = Question.id, True
     p = PageParams(page, page_size, cap=MAX_PAGE_SIZE)
     items, total = fetch(db, stmt.order_by(col.desc() if desc else col.asc(),
                                            Question.id.desc() if desc else Question.id.asc()), p)
-    out = envelope([q_out(db, x) for x in items], total or 0, p)
+    out = envelope(q_list(db, items), total or 0, p)
     if cu is not None:
         filters = {k: v for k, v in {"q": q, "qtype": qtype, "category_id": category_id, "skill_id": skill_id,
                                      "difficulty": difficulty, "status": status, "tag": tag, "module_id": module_id,
@@ -289,7 +313,16 @@ def question_action(db: Session, cu: CurrentUser, qid: int, action: str) -> dict
         raise HTTPException(404, "Unknown action")
     audit(db, cu.id, f"question.{action}", "question", q.id, new={"status": q.status})
     db.commit()
+    if q.status != "active" and q.module_id:
+        refill_modules(db, {q.module_id}, cu.id)
     return q_out(db, q)
+
+
+def refill_modules(db: Session, module_ids: set[int], actor_id: int | None) -> None:
+    """After questions left a module's pool: draft or ask for replacements now, not only days before the next exam."""
+    from ..module_exams.service import on_module_changed  # local: module_exams imports this package
+    for mid in sorted(module_ids):
+        on_module_changed(db, mid, actor_id)
 
 
 def question_history(db: Session, qid: int, cu: CurrentUser | None = None) -> list[dict]:

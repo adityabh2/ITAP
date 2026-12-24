@@ -52,8 +52,10 @@ def _avg(xs: list[float]) -> float | None:
 def _sessions(db: Session, cu: CurrentUser, scope: set[int] | None, now) -> dict:
     from ..examinations.service import merged_settings
     from ..question_allocation.service import missing_papers
+    from ..assessments.service import recruitment_ids
 
     insts = list(db.scalars(select(AssessmentInstance).where(
+        AssessmentInstance.assessment_id.not_in(recruitment_ids()),  # hiring has its own dashboard
         AssessmentInstance.status == "scheduled", AssessmentInstance.closes_at > now,
         AssessmentInstance.opens_at <= now + timedelta(days=SESSION_HORIZON_DAYS)).order_by(AssessmentInstance.opens_at)))
     if not insts:

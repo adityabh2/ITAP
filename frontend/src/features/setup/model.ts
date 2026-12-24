@@ -109,9 +109,9 @@ export function designationGroups<M extends { designation_id: number | null; des
 
 export const ACCOUNT_STATES: Record<string, { label: string; tone: "green" | "amber" | "slate" | "red" | "blue" }> = {
   active: { label: "Active", tone: "green" },
-  invited: { label: "Invited", tone: "blue" },
+  invited: { label: "Pending activation, invited", tone: "amber" },
   pending_activation: { label: "Pending activation", tone: "amber" },
-  deactivated: { label: "Deactivated", tone: "slate" },
+  deactivated: { label: "Inactive", tone: "slate" },
   pending_verification: { label: "Pending verification", tone: "amber" },
   pending_approval: { label: "Pending approval", tone: "amber" },
   rejected: { label: "Rejected", tone: "red" },

@@ -38,15 +38,8 @@ html.dark .ring-slate-900 { --tw-ring-color: #c7d6ff; --tw-ring-offset-color: va
 .page-frame { max-width: 1360px; }
 @media (min-width: 1700px) { .page-frame { max-width: 1600px; padding-top: 28px; } }
 @media (min-width: 2300px) { .page-frame { max-width: 1840px; } }
-/* On those larger screens tiles and the banner get a little more room and larger figures. */
-@media (min-width: 1700px) {
-  .hero { padding: 34px 40px; border-radius: 24px; }
-  .kpi { padding: 16px 18px; border-radius: 16px; }
-  .kpi .figure { font-size: 34px; }
-}
-/* Finish: cards lift slightly, table rows show which line the pointer is on, scrollbars are slim and themed. */
+/* Finish: table rows show which line the pointer is on, scrollbars are slim and themed. */
 .card { transition: border-color var(--duration-fast), box-shadow var(--duration-base, 0.25s), transform var(--duration-base, 0.25s); }
-.card:hover { box-shadow: 0 14px 34px -22px rgba(49, 87, 224, 0.35); }
 tbody tr { transition: background-color var(--duration-fast); }
 tbody tr:hover { background-color: color-mix(in srgb, var(--brand) 5%, transparent); }
 * { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--mut) 45%, transparent) transparent; }
@@ -76,28 +69,14 @@ tbody tr:hover { background-color: color-mix(in srgb, var(--brand) 5%, transpare
 a.timeline-body:hover { background: var(--hov); border-color: var(--line); }
 .timeline-item:hover .timeline-node { transform: scale(1.1); background: color-mix(in srgb, var(--tl) 22%, var(--card-solid)); }
 
-/* Small bordered facts shown in a row under a title. */
+/* A small bordered fact, such as a skill with its score. */
 .meta-chip { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border-radius: 999px; font-size: 12px; font-weight: 500;
   color: var(--ink); background: var(--card-solid); border: 1px solid var(--line); white-space: nowrap; }
-.meta-chip svg { width: 13px; height: 13px; color: var(--mut); }
-.hero .meta-chip { color: #fff; background: rgba(255, 255, 255, 0.1); border-color: rgba(255, 255, 255, 0.2); }
-.hero .meta-chip svg { color: rgba(255, 255, 255, 0.75); }
+.meta-chip > svg { width: 14px; height: 14px; color: var(--mut); }
 
-/* Cards and tiles: a thin highlight along the top edge that brightens on hover. */
 @layer components { .card { position: relative; } }
-.card::after, .kpi::after { content: ""; position: absolute; left: 14px; right: 14px; top: 0; height: 1px; pointer-events: none; opacity: 0;
-  background: linear-gradient(90deg, transparent, var(--brand-bright), transparent); transition: opacity 0.35s; }
-.card:hover::after, .kpi:hover::after { opacity: 0.9; }
 
-/* Workbench: the plain working surface at the top of the Examinations page (not a dashboard banner). */
-.workbench { position: relative; overflow: hidden; border-radius: 18px; border: 1px solid var(--line); background: var(--card-solid);
-  background-image: radial-gradient(520px 180px at 100% 0, color-mix(in srgb, var(--brand-bright) 16%, transparent), transparent 70%); }
-.stepper { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 4px; }
-.stepper li { display: inline-flex; align-items: center; gap: 8px; font-size: 12.5px; font-weight: 500; color: var(--mut); }
-.stepper li > b { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; font-size: 11px; font-weight: 600;
-  color: var(--brand); background: var(--brand-soft); border: 1px solid color-mix(in srgb, var(--brand) 22%, transparent); }
-html.dark .stepper li > b { color: #a9c1ff; background: rgba(91, 140, 255, 0.14); }
-.stepper li:not(:last-child)::after { content: ""; width: 22px; height: 1px; margin: 0 6px; background: var(--control-line); }
+/* Blocks of a page rise in one after the other. */
 .rise-in > * { animation: rise-in 0.5s var(--ease-standard) backwards; }
 .rise-in > *:nth-child(2) { animation-delay: 0.06s; } .rise-in > *:nth-child(3) { animation-delay: 0.12s; }
 .rise-in > *:nth-child(n + 4) { animation-delay: 0.18s; }

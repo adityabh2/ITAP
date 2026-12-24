@@ -91,6 +91,6 @@ def test_the_live_check_covers_personal_papers(f, admin, db, team):
     enough = check(team["ids"][:3], 4)
     assert enough["ok"] and enough["people_count"] == 3 and enough["eligible"] == 24
     short = check(team["ids"][:3], 10)  # 30 wanted, 24 in the bank
-    assert not short["ok"] and short["needed"] == 6 and short["shortage"] == [{"skill_id": team["skill"], "skill": "Docker", "missing": 6, "mix": {"easy": 0, "medium": 6, "hard": 0}}]
+    assert not short["ok"] and short["needed"] == 6 and short["shortage"] == [{"skill_id": team["skill"], "skill": "Docker", "missing": 6, "mix": {"easy": 3, "medium": 3, "hard": 0}}]
     nothing = check(team["ids"], 4)  # the fourth person has no topic at all
     assert not nothing["ok"] and "Emp 3" in " ".join(nothing["advice"]) and nothing["without_topics"] == ["Emp 3"]

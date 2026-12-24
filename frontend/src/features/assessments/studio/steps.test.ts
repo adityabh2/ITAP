@@ -5,7 +5,7 @@ import { LAST_STEP, STEPS, stepForErrors } from "./steps";
 
 describe("Create Exam: five steps", () => {
   it("has the brief's five steps in order", () => {
-    expect(STEPS.map((s) => s.title)).toEqual(["Information", "Audience", "Questions & settings", "Schedule", "Review & publish"]);
+    expect(STEPS.map((s) => s.title)).toEqual(["Examination Details", "Select Audience", "Questions and Settings", "Schedule", "Review and Publish"]);
     expect(LAST_STEP).toBe(4);
   });
   it("sends the admin to the first step that has a problem", () => {

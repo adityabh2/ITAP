@@ -9,6 +9,7 @@ import { Link } from "react-router-dom";
 import { Badge, Button, Card, EmptyState, ErrorBox, Loading, PageHeader, Select } from "@/components/ui";
 import { get, post, qs } from "@/services/api-client";
 import { useAuth } from "@/contexts/AuthContext";
+import { cn } from "@/utils";
 import { useAction } from "@/hooks/useApi";
 import { InlineError } from "@/components/shared/organization";
 import { PIPELINE, RECRUITMENT_KEYS as INV, STAGE_LABELS, pipelineCounts, stageTone, type Application, type Job } from "./model";
@@ -45,7 +46,7 @@ export default function Pipeline() {
           {PIPELINE.map((col) => {
             const here = items.filter((a) => (col.stages as readonly string[]).includes(a.stage));
             return (
-              <section key={col.label} aria-label={`${col.label}, ${counts[col.label]}`} className="w-64 shrink-0 rounded-xl border border-slate-200 bg-slate-50/70">
+              <section key={col.label} aria-label={`${col.label}, ${counts[col.label]}`} className={cn("shrink-0 rounded-xl border border-slate-200 bg-slate-50/70", counts[col.label] ? "min-w-[210px] flex-1" : "w-28")}>
                 <h2 className="flex items-center justify-between px-3 py-2.5 text-sm font-semibold text-slate-900">{col.label}<span className="figure text-xs text-slate-500">{counts[col.label]}</span></h2>
                 <ul className="max-h-[62vh] space-y-2 overflow-y-auto px-2 pb-2">
                   {here.map((a) => (

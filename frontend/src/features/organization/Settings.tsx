@@ -1,10 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
-import { useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { Plus, SlidersHorizontal, Star } from "lucide-react";
 import {
-  Button, Card, CardHeader, ConfirmButton, Dialog, EmptyState, ErrorBox, Field, Input, Loading, PageHeader, Select, Table, TBody, Tabs,
-  TabsContent, TabsList, TabsTrigger, Td, Textarea, Th, THead,
+  Button, Card, CardHeader, ConfirmButton, Dialog, EmptyState, ErrorBox, Field, Input, Loading, Select, Table, TBody, Td, Textarea, Th, THead,
 } from "@/components/ui";
 import { del, get, post, put } from "@/services/api-client";
 import { useAuth } from "@/contexts/AuthContext";
@@ -12,27 +10,9 @@ import { useAction, useDepartments, useDesignations } from "@/hooks/useApi";
 import { cn, RATING_LABELS } from "@/utils";
 import { InlineError } from "@/components/shared/organization";
 
+/** What each role may do. */
 export default function Settings() {
-  const { can } = useAuth();
-  const [params, setParams] = useSearchParams();
-  const showRoles = can("roles.manage");
-  const def = showRoles ? "roles" : "rating";
-  const tab = params.get("tab") ?? def;
-  return (
-    <div>
-      <PageHeader title="Settings" description="Access control, the monthly rating framework and how performance components are weighted." />
-      <Tabs value={tab} onValueChange={(v) => setParams(v === def ? {} : { tab: v }, { replace: true })}>
-        <TabsList>
-          {showRoles && <TabsTrigger value="roles">Roles & permissions</TabsTrigger>}
-          <TabsTrigger value="rating">Rating framework</TabsTrigger>
-          <TabsTrigger value="weights">Performance weights</TabsTrigger>
-        </TabsList>
-        {showRoles && <TabsContent value="roles"><RolesTab /></TabsContent>}
-        <TabsContent value="rating"><RatingTab /></TabsContent>
-        <TabsContent value="weights"><WeightsTab /></TabsContent>
-      </Tabs>
-    </div>
-  );
+  return <RolesTab />;
 }
 
 // ---------------------------------------------------------------- roles & permissions
@@ -111,19 +91,24 @@ function RolesTab() {
   );
 }
 
+const GROUPS: Record<string, string> = {
+  org: "Organisation", settings: "Settings", employees: "Employees", departments: "Departments", designations: "Designations", roles: "Roles", skills: "Skills",
+  modules: "Learning modules", questions: "Question bank", assessments: "Assessments", exams: "Examination reviews", integrity: "Integrity & proctoring", evidence: "Evidence",
+  performance: "Monthly reviews", development: "Development plans", goals: "Goals", work: "Verified work", reports: "Reports", recruitment: "Recruitment", email: "E-mail", audit: "Audit",
+};
+
 function GroupRows({ group, items, roles, draft, toggle, isSuper, mine }: {
   group: string; items: any[]; roles: any[]; draft: Record<number, string[]>; toggle: (rid: number, code: string, on: boolean) => void; isSuper: boolean; mine: Set<string>;
 }) {
   return (
     <>
       <tr>
-        <td colSpan={roles.length + 1} className="sticky left-0 border-b border-slate-100 bg-slate-50/60 px-3 py-1 text-[11px] font-semibold uppercase tracking-wide text-slate-500">{group}</td>
+        <td colSpan={roles.length + 1} className="sticky left-0 border-b border-slate-100 bg-slate-50/60 px-3 py-1 text-[11px] font-semibold uppercase tracking-wide text-slate-500">{GROUPS[group] ?? group}</td>
       </tr>
       {items.map((p) => (
         <tr key={p.code} className="hover:bg-slate-50/50">
           <td className="sticky left-0 z-10 border-b border-r border-slate-100 bg-white px-3 py-1.5">
-            <div className="font-mono text-xs text-slate-800">{p.code}</div>
-            <div className="text-[11px] text-slate-500">{p.description}</div>
+            <div className="text-[13px] text-slate-800" title={p.code}>{p.description || p.code}</div>
           </td>
           {roles.map((r) => {
             const superRow = r.code === "super_admin";
@@ -132,7 +117,7 @@ function GroupRows({ group, items, roles, draft, toggle, isSuper, mine }: {
             const disabled = superRow || empRow || (!isSuper && !mine.has(p.code));
             return (
               <td key={r.id} className="border-b border-slate-100 px-2 py-1.5 text-center">
-                <input type="checkbox" aria-label={`${r.name}: ${p.code}`} checked={checked} disabled={disabled}
+                <input type="checkbox" aria-label={`${r.name}: ${p.description || p.code}`} checked={checked} disabled={disabled}
                   className={cn("h-4 w-4 rounded border-slate-300 text-accent-600 focus:ring-accent-500", disabled && "opacity-50")}
                   onChange={(e) => toggle(r.id, p.code, e.target.checked)} />
               </td>
@@ -146,7 +131,7 @@ function GroupRows({ group, items, roles, draft, toggle, isSuper, mine }: {
 
 // ---------------------------------------------------------------- rating framework
 
-function RatingTab() {
+export function RatingTab() {
   const { can } = useAuth();
   return (
     <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">
@@ -244,7 +229,7 @@ const toForm = (w?: Record<string, number> | null): Weights =>
   Object.fromEntries(COMPONENTS.map(([k]) => [k, w?.[k] != null ? String(w[k]) : "0"])) as Weights;
 const total = (w: Weights) => COMPONENTS.reduce((s, [k]) => s + (Number(w[k]) || 0), 0);
 
-function WeightsTab() {
+export function WeightsTab() {
   const { can } = useAuth();
   const editable = can("performance.cycles");
   const q = useQuery({ queryKey: ["performance-weights"], queryFn: () => get<any[]>("/performance/weights") });

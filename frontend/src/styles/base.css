@@ -8,7 +8,7 @@
    raised, ink, muted, line, focus; rounded-control/card/dialog; h-control(-sm/-lg); shadow-card/raised/overlay;
    duration-fast/base; ease-standard; opacity-disabled. */
 :root {
-  /* Theme 2026-12-09 (reference design): royal blue on a cool white workspace, white sidebar, serif figures. */
+  /* Theme 2026-12-09 (reference design): royal blue on a cool white workspace, white sidebar. */
   --brand: #3157e0;        /* accent-600: primary buttons, selected states */
   --brand-hover: #2447c4;  /* accent-700 */
   --brand-soft: #eef2ff;   /* tinted backgrounds */
@@ -24,7 +24,7 @@
   --bg: #f6f8fd;
   --card: #ffffff;
   --card-solid: #ffffff;
-  --card-border: #e8ecf6;
+  --card-border: #e3e8f3;
   --raised: #ffffff;
   --inp: #ffffff;
   --hov: #f3f6fd;
@@ -34,7 +34,7 @@
 
   /* Text and borders. */
   --ink: #0f1a3c;
-  --mut: #66728f;
+  --mut: #5b6785;
   --line: #e6eaf4;
   --control-line: #dce2f0;
   --control-line-hover: #c3cde6;
@@ -45,14 +45,14 @@
   --focus-width: 2px;
   --focus-offset: 2px;
 
-  --radius-sm: 9px;
-  --radius-md: 16px;
-  --radius-lg: 20px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
 
   --control-h-sm: 32px; --control-h: 36px; --control-h-lg: 40px;
 
-  --shadow-card: 0 1px 2px rgba(16, 26, 58, 0.04), 0 14px 34px -20px rgba(49, 87, 224, 0.2);
-  --shadow-raised: 0 1px 2px rgba(16, 26, 58, 0.05), 0 18px 40px -22px rgba(49, 87, 224, 0.35);
+  --shadow-card: 0 1px 2px rgba(16, 26, 58, 0.05);
+  --shadow-raised: 0 1px 2px rgba(16, 26, 58, 0.06), 0 10px 24px -14px rgba(16, 26, 58, 0.25);
   --shadow-overlay: 0 30px 70px -30px rgba(20, 40, 110, 0.45);
 
   --duration-fast: 150ms;
@@ -63,7 +63,7 @@
   --disabled-opacity: 0.5;
 
   /* Chart palette. Fixed order; never cycle past four. */
-  --c1: #3157e0; --c2: #f5a524; --c3: #14b88a; --c4: #7c5cf0; --c-other: #a3aec6;
+  --c1: #3157e0; --c2: #d97706; --c3: #0d9f77; --c4: #7c5cf0; --c-other: #a3aec6;
   --good: var(--success); --warn: var(--warning); --bad: var(--danger);
   /* Dashboard accents and KPI tile tints: blue, violet, green (positive), amber, red. */
   --accent-indigo: #3157e0; --accent-violet: #7c5cf0; --accent-teal: #14b88a; --accent-amber: #f5a524; --accent-red: #f0506e;
@@ -102,11 +102,11 @@ html.dark {
 
   --focus-ring: #7fa5ff;
 
-  --shadow-card: 0 12px 30px -20px rgba(0, 0, 0, 0.7);
+  --shadow-card: none;
   --shadow-raised: 0 16px 36px -18px rgba(0, 0, 0, 0.8);
   --shadow-overlay: 0 30px 70px -30px rgba(0, 0, 0, 0.8);
 
-  --c1: #5b8cff; --c2: #ffc15a; --c3: #34d399; --c4: #a78bfa; --c-other: #7c8bb0;
+  --c1: #5b8cff; --c2: #d9890a; --c3: #12a37f; --c4: #a277f0; --c-other: #7c8bb0;
   --accent-indigo: #7fa5ff; --accent-violet: #a78bfa; --accent-teal: #34d399; --accent-amber: #ffc15a; --accent-red: #ff7a85;
   --tint-indigo: rgba(91, 140, 255, 0.14); --tint-violet: rgba(167, 139, 250, 0.12); --tint-teal: rgba(52, 211, 153, 0.10);
   --tint-amber: rgba(255, 193, 90, 0.10); --tint-red: rgba(255, 122, 133, 0.10);
@@ -114,16 +114,18 @@ html.dark {
 }
 
 @layer base {
+  /* A wide table inside a grid scrolls in its own box instead of stretching the page. */
+  :where(.grid) > * { min-width: 0; }
+/* Hidden labels inside a scrolling box stay in it; without this they widen the whole page. */
+:where(.overflow-x-auto) { position: relative; }
   html { font-feature-settings: "cv11", "ss01"; }
   body {
     @apply text-slate-900 antialiased;
-    background: radial-gradient(900px 420px at 100% -8%, rgba(124, 152, 240, 0.16), transparent 70%), var(--bg);
-    background-attachment: fixed;
+    background: var(--bg);
   }
   html.dark body {
     color: var(--ink);
-    background: radial-gradient(900px 420px at 100% -8%, rgba(91, 140, 255, 0.08), transparent 70%), var(--bg);
-    background-attachment: fixed;
+    background: var(--bg);
   }
   /* The one focus indicator. Components must not replace it with their own ring. */
   :focus-visible { outline: var(--focus-width) solid var(--focus-ring); outline-offset: var(--focus-offset); }
@@ -158,7 +160,7 @@ html.dark {
   .card-hover:hover { @apply shadow-raised; transform: translateY(-1px); border-color: var(--control-line-hover); }
   .th { @apply px-3 py-2.5 text-left text-[11px] font-semibold uppercase tracking-[0.06em] text-slate-500 first:pl-5 last:pr-5; }
   .th { background: var(--th-bg); }
-  .td { @apply px-3 py-3 align-top text-sm text-slate-700 first:pl-5 last:pr-5; }
+  .td { @apply px-3 py-3 align-middle text-sm text-slate-700 first:pl-5 last:pr-5; }
   .gradient-text { color: var(--ink); }
   /* Solid brand fill (the class name is historical; there is no gradient). */
   .brand-gradient { background-color: var(--brand); }

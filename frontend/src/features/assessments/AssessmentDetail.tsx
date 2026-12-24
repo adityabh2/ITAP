@@ -688,7 +688,7 @@ export default function AssessmentDetail() {
                 <Input value={remindersText} onChange={(e) => setRemindersText(e.target.value)} />
               </Field>
               <Field label="Default time zone" hint={`Used for e-mails and new schedules. Organisation default: ${getOrgTimezone()}.`} className="md:w-1/2">
-                <Input list="tz-list-a" value={s.timezone ?? ""} placeholder={getOrgTimezone()} onChange={(e) => setS({ timezone: e.target.value })} />
+                <Input aria-label="Time zone" list="tz-list-a" value={s.timezone ?? ""} placeholder={getOrgTimezone()} onChange={(e) => setS({ timezone: e.target.value })} />
                 <datalist id="tz-list-a">{tzs.map((t) => <option key={t} value={t} />)}</datalist>
               </Field>
               <p className="text-xs text-slate-500">Employees are notified in-app and by e-mail when a session is published to them (set the publication time on each schedule), and when published sessions are rescheduled or cancelled. Nothing is sent before publication.</p>

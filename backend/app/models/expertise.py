@@ -1,4 +1,4 @@
-from sqlalchemy import UniqueConstraint
+from sqlalchemy import SmallInteger, UniqueConstraint
 
 from .base import *  # noqa: F401,F403
 
@@ -14,12 +14,14 @@ class ExpertiseTopic(IdMixin, TimestampMixin, Base):
 
 
 class UserTopic(IdMixin, TimestampMixin, Base):
-    """A topic on a person's My Expertise list. A personal statement: never a verified skill or a proficiency."""
+    """A topic on a person's My Expertise list. A personal statement: never a verified skill. `level` is the person's own
+    word for how well they know it (1 basic, 2 good, 3 strong), or null when they did not say."""
     __tablename__ = "user_topics"
     __table_args__ = (UniqueConstraint("user_id", "topic_id"),)
     user_id: Mapped[int] = fk("users.id", ondelete="CASCADE", nullable=False)
     topic_id: Mapped[int] = fk("expertise_topics.id", ondelete="CASCADE", nullable=False)
     added_by: Mapped[int | None] = fk("users.id", ondelete="SET NULL")
+    level: Mapped[int | None] = mapped_column(SmallInteger)
 
 
 class DepartmentTopic(IdMixin, TimestampMixin, Base):

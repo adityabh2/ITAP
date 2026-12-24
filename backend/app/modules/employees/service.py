@@ -153,11 +153,16 @@ EMPLOYEE_SORTS = {
 }
 
 
+# The three account states an administrator works with; rejected registrations are not employees of any state.
+ACCOUNT_GROUPS = {"active": ("active",), "pending": ("invited", "pending_verification", "pending_approval"), "inactive": ("inactive",)}
+
+
 def list_employees(db: Session, cu: CurrentUser, q: str | None, department_id: int | None, designation_id: int | None,
                    status: str | None, page: int, page_size: int, sort: str | None = None,
                    manager_id: int | None = None, joined_from: date | None = None,
-                   joined_to: date | None = None, topic_id: int | None = None) -> dict:
-    """Always paged (standard envelope); scope is applied before counting. `sort` = name | email | status | code |
+                   joined_to: date | None = None, topic_id: int | None = None, account: str | None = None) -> dict:
+    """Always paged (standard envelope); scope is applied before counting. `account` = active | pending | inactive, and
+    `counts` says how many people the same filters find in each. `sort` = name | email | status | code |
     joined | last_login | created | department | designation (prefix `-` for descending)."""
     stmt = select(User, EmployeeProfile).outerjoin(EmployeeProfile, EmployeeProfile.user_id == User.id)
     scope = scoped_user_ids(db, cu, "employees.view")
@@ -173,22 +178,30 @@ def list_employees(db: Session, cu: CurrentUser, q: str | None, department_id: i
         stmt = stmt.where(EmployeeProfile.designation_id == designation_id)
     if manager_id:
         stmt = stmt.where(EmployeeProfile.manager_id == manager_id)
+    of_account = None
     if status:
         stmt = stmt.where(User.status.in_(status.split(",")))
     else:  # deleted people are only listed when asked for; recruitment candidates are never employees
         stmt = stmt.where(User.status.notin_(("deleted", "candidate")))
+        if account in ACCOUNT_GROUPS:
+            of_account = User.status.in_(ACCOUNT_GROUPS[account])
     if joined_from:
         stmt = stmt.where(EmployeeProfile.joining_date >= joined_from)
     if joined_to:
         stmt = stmt.where(EmployeeProfile.joining_date <= joined_to)
     if topic_id:  # people who list this topic under My Expertise
         stmt = stmt.where(User.id.in_(select(UserTopic.user_id).where(UserTopic.topic_id == topic_id)))
+    by_status = dict(db.execute(stmt.with_only_columns(User.status, func.count()).group_by(User.status)).all())
+    counts = {k: sum(by_status.get(s, 0) for s in names) for k, names in ACCOUNT_GROUPS.items()}
+    counts["all"] = sum(by_status.values())
+    if of_account is not None:
+        stmt = stmt.where(of_account)
     p = PageParams(page, page_size, cap=MAX_PAGE_SIZE)
     total = count(db, stmt)
     lk = _lookups(db)
     rows_ = list(db.execute(stmt.order_by(*order_by(sort, EMPLOYEE_SORTS, "name", User.id)).offset(p.offset).limit(p.limit)))
     invites = latest_invitations(db, [u.id for u, _ in rows_])
-    return envelope([emp_out(db, u, pr, lk, invites) for u, pr in rows_], total, p)
+    return {**envelope([emp_out(db, u, pr, lk, invites) for u, pr in rows_], total, p), "counts": counts}
 
 
 def employee_options(db: Session, cu: CurrentUser, can_sit: bool = False) -> list[dict]:

@@ -16,7 +16,7 @@ export const Tabs = TabsPrimitive.Root;
 const LIST: Record<Variant, string> = {
   pill: "mb-5 inline-flex max-w-full flex-wrap gap-1 rounded-control border border-slate-200 bg-slate-100/70 p-1",
   segmented: "mb-5 flex w-full gap-1 rounded-control border border-slate-200 bg-slate-100/70 p-1",
-  underline: "mb-5 flex max-w-full gap-5 overflow-x-auto border-b border-slate-200",
+  underline: "mb-5 flex max-w-full gap-5 overflow-x-auto overflow-y-hidden border-b border-slate-200",
 };
 const TRIGGER: Record<Variant, string> = {
   pill: "h-control-sm rounded-md px-3 data-[state=active]:bg-white data-[state=active]:text-slate-900 data-[state=active]:shadow-sm",

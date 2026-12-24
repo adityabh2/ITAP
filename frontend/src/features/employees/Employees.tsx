@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
-import { AssignTopicsButton, TopicCatalogButton, TopicFilter } from "@/features/expertise/Expertise";
+import { TopicFilter } from "@/features/expertise/Expertise";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { Network, Search, SearchX, Upload, UserPlus, Users } from "lucide-react";
+import { Search, SearchX, UserPlus, Users } from "lucide-react";
 import {
   Badge, Button, Card, CardHeader, DataPagination, Dialog, EmptyState, ErrorBox, Field, Input, Loading, PageHeader, Select, StatusBadge,
   Table, TBody, Tabs, TabsContent, TabsList, TabsTrigger, Td, Textarea, Th, THead,
@@ -29,13 +29,7 @@ export default function Employees() {
   return (
     <div>
       <PageHeader title="Employees" description="Everyone in your organisation. Click a row to open the profile."
-        actions={<>
-          {manage && <Button onClick={() => setAdding(true)}><UserPlus className="h-4 w-4" /> Add employee</Button>}
-          {manage && <AssignTopicsButton />}
-          {manage && <TopicCatalogButton />}
-          {manage && <Button variant="ghost" onClick={() => setParams({ tab: "import" }, { replace: true })}><Upload className="h-4 w-4" /> Bulk import</Button>}
-          <Button variant="ghost" asChild><Link to="/admin/people/structure"><Network className="h-4 w-4" /> Structure</Link></Button>
-        </>} />
+        actions={manage && <Button onClick={() => setAdding(true)}><UserPlus className="h-4 w-4" /> Add employee</Button>} />
       <Tabs value={tab} onValueChange={(v) => setParams(v === "employees" ? {} : { tab: v }, { replace: true })}>
         <TabsList>
           <TabsTrigger value="employees">Employees</TabsTrigger>
@@ -57,7 +51,8 @@ export default function Employees() {
 
 // ---------------------------------------------------------------- list
 
-const EMP_FILTERS = ["q", "department_id", "designation_id", "topic_id"];
+const EMP_STATES = [["", "All"], ["active", "Active"], ["pending", "Pending activation"], ["inactive", "Inactive"]] as const;
+const EMP_FILTERS = ["q", "account", "department_id", "designation_id", "topic_id"];
 
 export function EmployeeList({ onAdd }: { onAdd?: () => void }) {
   const lp = useListParams();
@@ -69,13 +64,24 @@ export function EmployeeList({ onAdd }: { onAdd?: () => void }) {
   const filtered = hasFilters(lp, EMP_FILTERS);
   const q = useQuery({
     queryKey: ["employees", lp.query],
-    queryFn: () => get<Page<any>>(`/employees${qs(lp.query)}`),
+    queryFn: () => get<Page<any> & { counts?: Record<string, number> }>(`/employees${qs(lp.query)}`),
     placeholderData: keepPreviousData,
   });
   const clear = () => { setSearch(""); clearFilters(lp, EMP_FILTERS); };
 
   return (
     <Card>
+      <div className="flex gap-1 overflow-x-auto overflow-y-hidden border-b border-slate-100 px-3 pt-2" role="group" aria-label="Account status">
+        {EMP_STATES.map(([k, label]) => {
+          const on = lp.get("account") === k;
+          return (
+            <button key={k} type="button" aria-pressed={on} onClick={() => lp.set({ account: k })}
+              className={`-mb-px whitespace-nowrap border-b-2 px-3 py-2 text-sm font-medium transition-colors ${on ? "border-accent-600 text-slate-900" : "border-transparent text-slate-500 hover:text-slate-800"}`}>
+              {label}{q.data?.counts && <span className="ml-1.5 tabular-nums text-slate-500">{q.data.counts[k || "all"]}</span>}
+            </button>
+          );
+        })}
+      </div>
       <div className="flex flex-wrap items-end gap-3 border-b border-slate-100 px-4 py-3">
         <div className="relative min-w-[14rem] flex-1">
           <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-slate-400" aria-hidden />

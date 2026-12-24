@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from ...core.security import CurrentUser
 from ...models import Department, Designation, EmployeeProfile, UserTopic
 from . import service
-from .schemas import MAX_TOPICS
+from .schemas import MAX_TOPICS, Levels
 
 EXEMPT_PERMISSION = "employees.manage"
 
@@ -21,6 +21,7 @@ class OnboardingIn(BaseModel):
     department_id: int | None = None
     designation_id: int | None = None
     topics: list[str] = Field(default_factory=list, max_length=MAX_TOPICS)
+    levels: Levels = Field(default_factory=dict, max_length=MAX_TOPICS)
 
 
 def _options(db: Session) -> tuple[list[dict], list[dict]]:
@@ -83,7 +84,7 @@ def complete(db: Session, cu: CurrentUser, body: OnboardingIn) -> dict:
     if "department" in need or "designation" in need:
         set_placement(db, cu.id, dept, desig, prof.manager_id if prof else None, cu.id, keep_manager=True)
     if names:
-        service.set_topics(db, cu, cu.id, names)  # commits
+        service.set_topics(db, cu, cu.id, names, body.levels)  # commits
     else:
         db.commit()
     return state(db, cu)

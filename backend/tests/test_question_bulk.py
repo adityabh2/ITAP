@@ -147,3 +147,57 @@ def test_export_guards_tab_and_carriage_return(f, admin, db):
     res = f.api("POST", "/questions/export", admin, 200, json={"ids": [a]})
     row = next(csv.DictReader(io.StringIO(res.text.lstrip("﻿"))))
     assert row["question"].startswith("'")
+
+
+def test_unticked_rows_stay_out_of_an_all_matching_action(f, admin, db):
+    a, b, c = (_q(f, admin, f"Leave out {i}?") for i in ("one", "two", "three"))
+    body = {"action": "archive", "filter": {"q": "Leave out"}, "expected_total": 3, "exclude_ids": [b]}
+    assert _bulk(f, admin, body)["done"] == 2
+    assert [_status(db, i) for i in (a, b, c)] == ["archived", "active", "archived"]
+    _bulk(f, admin, {**body, "exclude_ids": "x"}, 422)
+
+
+def test_bulk_and_single_actions_share_their_audit_names(f, admin, db):
+    a = _q(f, admin, "Named the same?")
+    for action in ("deactivate", "activate", "approve"):
+        if action == "approve":
+            _set(db, a, "draft")
+        _bulk(f, admin, {"action": action, "ids": [a]})
+    names = set(db.scalars(select(AuditLog.action).where(AuditLog.entity_type == "question", AuditLog.entity_id == str(a))))
+    assert {"question.block", "question.restore", "question.quality_approve"} <= names
+
+
+def test_bank_shows_the_module_and_sorts_by_module_status_and_difficulty(f, admin, db):
+    m1, m2 = WorkModule(name="Alpha", user_id=admin.id), WorkModule(name="beta", user_id=admin.id)
+    db.add_all([m1, m2])
+    db.commit()
+    a = _q(f, admin, "Sort one?", difficulty="hard")
+    b = _q(f, admin, "Sort two?", difficulty="easy")
+    c = _q(f, admin, "Sort three?", difficulty="medium")
+    db.get(Question, a).module_id, db.get(Question, c).module_id = m2.id, m1.id
+    db.commit()
+    _set(db, c, "draft")
+
+    def ids(sort):
+        items = f.api("GET", f"/questions?q=Sort&status=all&sort={sort}", admin).json()["items"]
+        return [i["id"] for i in items]
+    assert ids("module") == [b, c, a] and ids("-module") == [a, c, b]
+    assert ids("status")[0] == c and ids("difficulty") == [b, c, a]
+    row = next(i for i in f.api("GET", "/questions?q=Sort one", admin).json()["items"])
+    assert row["module_name"] == "beta" and len(row["options"]) == 2 and row["usage_count"] == 0
+
+
+def test_removing_questions_refills_the_module_pools(f, admin, db, monkeypatch):
+    from app.modules.module_exams import service as module_exams
+    m = WorkModule(name="Refill", user_id=admin.id)
+    db.add(m)
+    db.commit()
+    a, b, c = (_q(f, admin, f"Pool {i}?") for i in range(3))
+    for i in (a, b):
+        db.get(Question, i).module_id = m.id
+    db.commit()
+    seen = []
+    monkeypatch.setattr(module_exams, "on_module_changed", lambda _db, mid, actor: seen.append((mid, actor)))
+    _bulk(f, admin, {"action": "archive", "ids": [a, c]})
+    f.api("POST", f"/questions/{b}/archive", admin)
+    assert seen == [(m.id, admin.id)] * 2

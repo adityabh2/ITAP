@@ -54,23 +54,30 @@ def resolve(db: Session, names: list[str], actor_id: int | None, suggested: bool
 
 
 def topics_of(db: Session, user_id: int) -> dict:
-    rows = db.scalars(select(ExpertiseTopic).join(UserTopic, UserTopic.topic_id == ExpertiseTopic.id)
+    rows = db.execute(select(ExpertiseTopic, UserTopic.level).join(UserTopic, UserTopic.topic_id == ExpertiseTopic.id)
                       .where(UserTopic.user_id == user_id).order_by(ExpertiseTopic.key))
-    return {"topics": [_topic_out(t) for t in rows]}
+    return {"topics": [{**_topic_out(t), "level": level} for t, level in rows]}
 
 
-def set_topics(db: Session, cu: CurrentUser, user_id: int, names: list[str]) -> dict:
-    """Replaces the person's list. Their own list needs no permission and no approval."""
+def set_topics(db: Session, cu: CurrentUser, user_id: int, names: list[str],
+               levels: dict[str, int | None] | None = None) -> dict:
+    """Replaces the person's list; a topic without an entry in `levels` keeps the level it had. Their own list needs no permission and no approval."""
     u = get_or_404(db, User, user_id, "Employee")
     if u.status == "deleted":
         raise HTTPException(404, "Employee not found")
     want = {t.id: t for t in resolve(db, names, cu.id)}
     have = {ut.topic_id: ut for ut in db.scalars(select(UserTopic).where(UserTopic.user_id == user_id))}
-    for tid in set(have) - set(want):
+    before = set(have)
+    for tid in before - set(want):
         db.delete(have[tid])
-    for tid in set(want) - set(have):
-        db.add(UserTopic(user_id=user_id, topic_id=tid, added_by=cu.id))
-    if user_id != cu.id and set(have) != set(want):
+    for tid in set(want) - before:
+        have[tid] = UserTopic(user_id=user_id, topic_id=tid, added_by=cu.id)
+        db.add(have[tid])
+    given = {clean(k).casefold(): v for k, v in (levels or {}).items()}
+    for tid, t in want.items():
+        if t.key in given:
+            have[tid].level = given[t.key]
+    if user_id != cu.id and before != set(want):
         audit(db, cu.id, "employee.expertise_set", "user", user_id,
               new={"topics": sorted(t.name for t in want.values())})
     db.commit()
@@ -82,8 +89,9 @@ def _counts(db: Session) -> dict[int, int]:
                            .where(User.status != "deleted").group_by(UserTopic.topic_id)).all())
 
 
-def suggestions(db: Session, cu: CurrentUser, q: str | None, user_id: int | None) -> dict:
-    """What the picker shows: popular topics, the department's, recently added ones and search results. `exact` says
+def suggestions(db: Session, cu: CurrentUser, q: str | None, user_id: int | None,
+                department_id: int | None = None, designation_id: int | None = None) -> dict:
+    """What the picker shows: the skills the department and designation require (`role`), popular topics, the department's, recently added ones and search results. `exact` says
     the typed text already is a topic, so the picker offers it rather than "add as new". Skills of the catalogue that
     nobody has listed yet are offered too (with a negative id: they become topics when somebody picks them)."""
     target = user_id or cu.id
@@ -104,6 +112,7 @@ def suggestions(db: Session, cu: CurrentUser, q: str | None, user_id: int | None
 
     dept_id, desig_id = db.execute(select(EmployeeProfile.department_id, EmployeeProfile.designation_id)
                                    .where(EmployeeProfile.user_id == target)).first() or (None, None)
+    dept_id, desig_id = dept_id or department_id, desig_id or designation_id
     needed = [*db.scalars(select(DepartmentCompetency.skill_id).where(DepartmentCompetency.department_id == dept_id)),
               *db.scalars(select(DesignationCompetency.skill_id).where(DesignationCompetency.designation_id == desig_id))]
     dept: list[int] = []
@@ -130,7 +139,8 @@ def suggestions(db: Session, cu: CurrentUser, q: str | None, user_id: int | None
         results.sort(key=lambda i: (not topics[i].key.startswith(text.casefold()), -counts.get(i, 0), topics[i].key))
         results = results[:30]
         exact = any(topics[i].key == text.casefold() for i in results)
-    return {"popular": out(popular), "department": out(dept), "recent": out(recent), "results": out(results), "exact": exact}
+    role = [*dict.fromkeys(listed[s] for s in needed if s in listed)]
+    return {"role": out(role), "popular": out(popular), "department": out(dept), "recent": out(recent), "results": out(results), "exact": exact}
 
 
 def assign(db: Session, cu: CurrentUser, body: AssignIn) -> dict:

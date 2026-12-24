@@ -1,13 +1,14 @@
-import { Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Plus } from "lucide-react";
 import { Link, Navigate, NavLink, useParams } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import { cn } from "@/utils";
-import { visibleTabs, type HubTab, type NavEntry } from "@/app/navigation";
+import { layoutKindFor, visibleTabs, type NavEntry } from "@/app/navigation";
+import { PAGE_INFO, locate, menuFor, pagesOf, type MenuItem } from "@/app/menu";
 import { Button, HubContext, Loading } from "@/components/ui";
 
-/** Tab strip whose underline slides to the active tab (measured, so labels of any width line up). */
-function HubTabs({ entry, tabs, current }: { entry: NavEntry; tabs: HubTab[]; current: string }) {
+/** Tabs for the pages related to a menu entry. The underline slides to the active one (measured, so any label fits). */
+function RelatedTabs({ item, pages, current }: { item: MenuItem; pages: string[]; current: string }) {
   const navRef = useRef<HTMLElement>(null);
   const [bar, setBar] = useState<{ left: number; width: number } | null>(null);
   const [ready, setReady] = useState(false);
@@ -24,28 +25,20 @@ function HubTabs({ entry, tabs, current }: { entry: NavEntry; tabs: HubTab[]; cu
     measure();
     const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(measure) : null;
     if (nav && ro) ro.observe(nav);
-    // Web fonts change label widths once they load.
-    document.fonts?.ready.then(measure).catch(() => undefined);
+    document.fonts?.ready.then(measure).catch(() => undefined);  // web fonts change label widths once they load
     return () => ro?.disconnect();
-  }, [current, tabs.length, ready]);
+  }, [current, pages.length, ready]);
   useEffect(() => {
     if (bar && !ready) { const r = requestAnimationFrame(() => setReady(true)); return () => cancelAnimationFrame(r); }
   }, [bar, ready]);
 
   return (
-    <nav ref={navRef} className="relative mt-5 flex gap-6 overflow-x-auto border-b border-slate-200 [scrollbar-width:none]" aria-label={`${entry.label} sections`}>
-      {tabs.map((t) => (
-        <NavLink key={t.key} to={`${entry.to}/${t.key}`}
-          className={({ isActive }) => cn(
-            "group relative flex shrink-0 items-center gap-2 pb-3 pt-1 text-sm font-medium transition-colors duration-150 focus-visible:outline-offset-2",
-            isActive ? "text-slate-900" : "text-slate-500 hover:text-slate-800",
-          )}>
-          {({ isActive }) => (
-            <>
-              <t.icon aria-hidden className={cn("h-4 w-4 transition-colors duration-150", isActive ? "text-accent-600" : "text-slate-400 group-hover:text-slate-500")} />
-              {t.label}
-            </>
-          )}
+    <nav ref={navRef} className="relative mt-4 flex gap-6 overflow-x-auto border-b border-slate-200 [scrollbar-width:none]" aria-label={`${item.label} sections`}>
+      {pages.map((to) => (
+        <NavLink key={to} to={to} end aria-current={to === current ? "page" : undefined}
+          className={cn("shrink-0 pb-2.5 pt-1 text-sm font-medium transition-colors duration-150 focus-visible:outline-offset-2",
+            to === current ? "text-slate-900" : "text-slate-500 hover:text-slate-800")}>
+          {to === item.path ? item.tab ?? item.label : PAGE_INFO[to].label}
         </NavLink>
       ))}
       {bar && (
@@ -56,7 +49,40 @@ function HubTabs({ entry, tabs, current }: { entry: NavEntry; tabs: HubTab[]; cu
   );
 }
 
-/** One sidebar entry, several related screens as tabs. */
+/** The one header every page has: its name in the menu, one line about it, its actions and its related pages.
+ *  The page's own `PageHeader` puts its buttons in the header's slot, so nothing is said or offered twice. */
+export function PageFrame({ path, children }: { path: string; children: ReactNode }) {
+  const { can } = useAuth();
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
+  const place = useMemo(() => locate(path, menuFor(can, layoutKindFor(can) !== "employee")), [path, can]);
+  const context = useMemo(() => ({ inHub: true, slot }), [slot]);
+  if (!place) return <>{children}</>;
+  const { item } = place;
+  const pages = pagesOf(item, can);
+  const action = item.action && path === item.path && can(...item.action.perms) ? item.action : null;
+  return (
+    <div>
+      <header className="mb-5">
+        <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
+          <div className="min-w-0">
+            <h1>{item.label}</h1>
+            <p className="mt-1 max-w-3xl text-sm text-slate-500">{item.description}</p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <div ref={setSlot} className="flex flex-wrap items-center gap-2 empty:hidden" />
+            {action && <Button asChild><Link to={action.to}><Plus className="h-4 w-4" /> {action.label}</Link></Button>}
+          </div>
+        </div>
+        {pages.length > 1 && <RelatedTabs item={item} pages={pages} current={path} />}
+      </header>
+      <HubContext.Provider value={context}>
+        <div key={path} className="animate-page-in">{children}</div>
+      </HubContext.Provider>
+    </div>
+  );
+}
+
+/** Several related pages under one address prefix. Opening the prefix alone leads to the first page allowed. */
 export default function Hub({ entry }: { entry: NavEntry }) {
   const { can } = useAuth();
   const { tab } = useParams();
@@ -65,25 +91,5 @@ export default function Hub({ entry }: { entry: NavEntry }) {
   const current = tabs.find((t) => t.key === tab);
   if (!current) return <Navigate to={`${entry.to}/${tabs[0].key}`} replace />;
   const Page = current.page;
-  const action = entry.action && can(...entry.action.perms) ? entry.action : null;
-
-  return (
-    <div>
-      <header className="mb-6">
-        <div className="flex flex-wrap items-end gap-3">
-          <div className="min-w-0 flex-1">
-            <h1 className="font-display text-[22px] font-semibold tracking-tight text-slate-900">{entry.workspace ? current.label : entry.label}</h1>
-            {entry.description && !entry.workspace && <p className="mt-1 max-w-3xl text-sm text-slate-500">{entry.description}</p>}
-          </div>
-          {action && <Button asChild><Link to={action.to}><Plus className="h-4 w-4" /> {action.label}</Link></Button>}
-        </div>
-        {tabs.length > 1 && !entry.workspace && <HubTabs entry={entry} tabs={tabs} current={current.key} />}
-      </header>
-      <HubContext.Provider value={{ inHub: true }}>
-        <div key={current.key} className="animate-page-in">
-          <Suspense fallback={<Loading />}><Page /></Suspense>
-        </div>
-      </HubContext.Provider>
-    </div>
-  );
+  return <PageFrame path={`${entry.to}/${current.key}`}><Suspense fallback={<Loading />}><Page /></Suspense></PageFrame>;
 }

@@ -61,6 +61,7 @@ class DepartmentOut(ApiModel):
     assessment_categories: list | None
     targets: str | None
     member_count: int
+    skill_count: int = 0
     head_name: str | None
     manager_name: str | None
 
@@ -92,3 +93,4 @@ class DesignationOut(ApiModel):
     department_ids: list[int]
     competencies: list[CompetencyOut]
     employee_count: int
+    skill_count: int = 0

@@ -93,6 +93,9 @@ export default function ExamBuilder() {
     offerResume={!resume && !!local && !moduleId ? local : null} prefillModule={moduleId} />;
 }
 
+/** A draft without its step and save time: what "changed" is measured on. */
+const contentOf = (d: BuilderDraft) => JSON.stringify({ ...d, step: 0, savedAt: "" });
+
 function Stepper({ step, setStep, done }: { step: number; setStep: (s: number) => void; done: boolean[] }) {
   return (
     <ol className="grid grid-cols-5 gap-2" aria-label="Progress">
@@ -110,9 +113,8 @@ function Stepper({ step, setStep, done }: { step: number; setStep: (s: number) =
                   active ? "bg-accent-600 text-white" : complete ? "bg-teal-500 text-white" : "bg-slate-100 text-slate-500")}>
                   {complete ? <Check className="h-4 w-4" /> : `0${i + 1}`}
                 </span>
-                <span className="hidden min-w-0 sm:block">
-                  <span className={cn("block truncate text-sm font-semibold", active ? "text-slate-900" : "text-slate-600")}>{s.title}</span>
-                  <span className="block truncate text-xs text-slate-400">{s.hint}</span>
+                <span className="hidden min-w-0 md:block">
+                  <span className={cn("block text-sm font-semibold leading-snug", active ? "text-slate-900" : "text-slate-600")}>{s.title}</span>
                 </span>
               </div>
               <span className={cn("absolute bottom-0 left-0 h-0.5 bg-accent-600 transition-all duration-500", active ? "w-full" : complete ? "w-full bg-teal-500" : "w-0")} />
@@ -177,7 +179,7 @@ function Builder({ templates, initial, offerResume, prefillModule = null }: {
   const [genCounts, setGenCounts] = useState<Mix | null>(null);
   const [generated, setGenerated] = useState<GenItem[]>([]);
   const [queued, setQueued] = useState<number | null>(null);  // a large examination being made by the server
-  const first = useRef(true);
+  const opened = useRef<string | null>(contentOf(d));  // null once something was changed
   const topRef = useRef<HTMLDivElement>(null);
   const requestKey = useRef(newRequestKey());  // a double click or a retry publishes one examination
   // The app scrolls inside a layout container, not the window: bring the builder's header back into view.
@@ -186,7 +188,9 @@ function Builder({ templates, initial, offerResume, prefillModule = null }: {
 
   // Autosave after every change (debounced), never on the first render.
   useEffect(() => {
-    if (first.current) { first.current = false; return; }
+    // Opening the page is not a draft: nothing is kept until something on it was changed.
+    if (opened.current !== null && contentOf(d) === opened.current) return;
+    opened.current = null;
     setSaveState("saving");
     const id = setTimeout(() => { writeLocalDraft({ ...d, savedAt: new Date().toISOString() }); setSaveState("saved"); }, 500);
     return () => clearTimeout(id);
@@ -433,9 +437,9 @@ function Builder({ templates, initial, offerResume, prefillModule = null }: {
     <div className="mx-auto max-w-6xl space-y-5">
       {/* Header */}
       <div ref={topRef} className="flex scroll-mt-24 flex-wrap items-center gap-3 animate-fade-in">
-        <Button variant="ghost" size="sm" asChild><Link to="/admin/exams/assessments"><ArrowLeft className="h-4 w-4" /> Exam Studio</Link></Button>
+        <Button variant="ghost" size="sm" asChild><Link to="/admin/exams/assessments"><ArrowLeft className="h-4 w-4" /> Internal Campaigns</Link></Button>
         <div className="order-last w-full min-w-0 sm:order-none sm:w-auto sm:flex-1">
-          <h1 className="truncate font-display text-xl font-semibold text-slate-900 sm:text-2xl">{d.name.trim() || "New exam"}</h1>
+          <h1 className="truncate font-display text-xl font-semibold text-slate-900 sm:text-2xl">{d.name.trim() || "Create Assessment"}</h1>
           <p className="text-xs text-slate-500">From {tpl ? <b className="font-medium text-slate-700">{tpl.name}</b> : "a template"} · times in {getOrgTimezone()}</p>
         </div>
         <span className={cn("ml-auto inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium transition-colors", saveState === "saved" ? "bg-teal-50 text-teal-700" : "bg-slate-100 text-slate-500")} aria-live="polite">
@@ -446,7 +450,7 @@ function Builder({ templates, initial, offerResume, prefillModule = null }: {
       {resumeOffer && (
         <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 animate-fade-in">
           <PenLine className="h-4 w-4 text-amber-700" />
-          <p className="flex-1 text-sm text-amber-900">You have an unfinished exam: <b>{resumeOffer.name || "Untitled"}</b> (step {resumeOffer.step + 1}).</p>
+          <p className="flex-1 text-sm text-amber-900">You have an unfinished assessment: <b>{resumeOffer.name || "Untitled"}</b> (step {resumeOffer.step + 1}).</p>
           <Button size="sm" variant="ghost" onClick={() => setResumeOffer(null)}>Start fresh</Button>
           <Button size="sm" onClick={() => nav("/admin/assess/create?resume=1", { replace: true })}>Resume it</Button>
         </div>
@@ -454,7 +458,7 @@ function Builder({ templates, initial, offerResume, prefillModule = null }: {
 
       <Stepper step={d.step} setStep={go} done={done} />
 
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[1fr_300px]">
+      <div className={cn("grid grid-cols-1 gap-5", d.step !== LAST_STEP && "lg:grid-cols-[1fr_300px]")}>
         <div key={d.step} className="min-w-0 space-y-5 animate-slide-in">
           {d.step === 0 && (
             <>
@@ -554,10 +558,6 @@ function Builder({ templates, initial, offerResume, prefillModule = null }: {
                   ? `${excluded} chosen ${excluded === 1 ? "person can" : "people can"} see the answer keys (administrators / question managers) and will not be given this exam.`
                   : "Administrators and question managers can see the answer keys, so they are never given an exam."}</p>
               </Panel>
-              <div>
-                <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-400">More settings <span className="font-normal normal-case">— optional; the template's defaults are already applied</span></div>
-                <AdvancedSettings cfg={d.cfg} set={setCfg} />
-              </div>
             </>
           )}
 
@@ -699,6 +699,10 @@ function Builder({ templates, initial, offerResume, prefillModule = null }: {
                 )}
                 <GeneratedReview items={generated} setItems={setGenerated} onChanged={afterReview} canApprove={canApprove} />
               </Panel>
+              <div>
+                <div className="mb-2 text-xs font-semibold text-slate-900">More Options <span className="font-normal text-slate-500">— optional; the template's defaults are already applied</span></div>
+                <AdvancedSettings cfg={d.cfg} set={setCfg} />
+              </div>
             </>
           )}
 
@@ -780,8 +784,8 @@ function Builder({ templates, initial, offerResume, prefillModule = null }: {
 
           {d.step === LAST_STEP && (
             <>
-              <Panel title={d.publish_mode === "draft" ? "Review" : "Publish Examination Campaign"} icon={<ListChecks />}>
-                {d.publish_mode !== "draft" && <p className="mb-3 text-sm text-slate-600">This creates one examination for everyone chosen. Each person is counted once.</p>}
+              <Panel title="Review" icon={<ListChecks />}>
+                {d.publish_mode !== "draft" && <p className="mb-3 text-sm text-slate-600">This creates one campaign for everyone chosen. Each person is counted once.</p>}
                 <dl className="grid grid-cols-1 gap-x-6 sm:grid-cols-2">
                   {summary.map(([k, v]) => (
                     <div key={k} className="flex gap-3 border-b border-slate-100 py-2">
@@ -832,12 +836,12 @@ function Builder({ templates, initial, offerResume, prefillModule = null }: {
           </div>
         </div>
 
-        {/* Live summary */}
-        <aside className="lg:sticky lg:top-20 lg:self-start">
+        {/* Live summary; the review step shows the same facts in full */}
+        <aside className={cn("lg:sticky lg:top-20 lg:self-start", d.step === LAST_STEP && "hidden")}>
           <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-card">
             <div className="bg-navy-900 px-4 py-3 text-white">
-              <div className="text-[11px] font-semibold uppercase tracking-wide text-indigo-200">Exam summary</div>
-              <div className="truncate font-display font-semibold">{d.name.trim() || "Untitled exam"}</div>
+              <div className="text-[11px] font-semibold uppercase tracking-wide text-indigo-200">Summary</div>
+              <div className="truncate font-display font-semibold">{d.name.trim() || "No name yet"}</div>
             </div>
             <dl className="divide-y divide-slate-100 text-sm">
               {summary.map(([k, v]) => (

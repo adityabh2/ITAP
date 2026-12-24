@@ -15,7 +15,7 @@ const badgeTones = {
 export type Tone = keyof typeof badgeTones;
 
 export function Badge({ tone = "slate", children, className }: { tone?: Tone; children: ReactNode; className?: string }) {
-  return <span className={cn("inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 ring-inset", badgeTones[tone], className)}>{children}</span>;
+  return <span className={cn("inline-flex items-center whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 ring-inset", badgeTones[tone], className)}>{children}</span>;
 }
 
 const STATUS_TONES: Record<string, Tone> = {

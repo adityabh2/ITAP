@@ -6,7 +6,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CalendarClock, PlayCircle } from "lucide-react";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
-import { Button, Card, CardHeader, ConfirmButton, EmptyState, ErrorBox, Loading } from "@/components/ui";
+import { Button, Card, CardHeader, ConfirmButton, ErrorBox, Loading } from "@/components/ui";
 import { get, post, qs } from "@/services/api-client";
 import { ModeBadge } from "@/components/shared/assessment";
 import { fmtDateTime } from "@/utils";
@@ -31,13 +31,12 @@ export function UpcomingSessions() {
       for (const k of ["upcoming-sessions", "instances", "dashboard-kpis"]) qc.invalidateQueries({ queryKey: [k] });
     } catch (e) { toast.error((e as Error).message); }
   };
+  if (q.isSuccess && !items.length) return null; // the campaign list below already says when there is nothing
   return (
     <Card>
-      <CardHeader icon={<CalendarClock />} title="Upcoming sessions" description="Start a scheduled exam early, or change its date and time."
+      <CardHeader icon={<CalendarClock />} title="Coming up" description="Start a scheduled examination early, or change its date and time."
         actions={<Link to="/admin/exams/calendar" className="text-xs font-semibold text-accent-700 hover:underline">Calendar</Link>} />
-      {q.isLoading ? <Loading /> : q.error ? <div className="p-4"><ErrorBox error={q.error} /></div> : !items.length ? (
-        <EmptyState icon={<CalendarClock />} title="No upcoming sessions" description="Scheduled exams appear here until they open." />
-      ) : (
+      {q.isLoading ? <Loading /> : q.error ? <div className="p-4"><ErrorBox error={q.error} /></div> : (
         <ul className="divide-y divide-slate-100">
           {items.map((s) => (
             <li key={s.id} className="flex flex-wrap items-center gap-3 px-5 py-3">

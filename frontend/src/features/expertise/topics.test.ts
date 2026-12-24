@@ -24,3 +24,14 @@ describe("topic lists", () => {
     expect(sameTopics(["AWS"], ["AWS", "Linux"])).toBe(false);
   });
 });
+
+import { levelLabel, levelsFor } from "./topics";
+
+describe("how well a topic is known", () => {
+  it("sends only the levels of topics still selected", () => {
+    expect(levelsFor(["Linux", "AWS"], { Linux: 3, AWS: null, Git: 1 })).toEqual({ Linux: 3 });
+  });
+  it("has a word for each level and none when nothing was said", () => {
+    expect([levelLabel(1), levelLabel(2), levelLabel(3), levelLabel(null)]).toEqual(["Basic", "Good", "Strong", null]);
+  });
+});

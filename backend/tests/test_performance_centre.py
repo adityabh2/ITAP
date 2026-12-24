@@ -164,7 +164,7 @@ def test_dashboard_summary_kpis_activity_and_comparison(f, admin, db):
     assert (k["examinations"], k["completed"], k["upcoming"]) == (2, 1, 0)      # R2 and R3 fall in the period
     assert (k["average"], k["evaluated"]) == (100.0, 1)                          # only the employee's R2 was evaluated
     # The 8 days before the period hold R1: two completed, average 50.
-    assert out["previous"] == {"start": "2026-11-22", "end": "2026-11-29", "completed": 2, "average": 50.0, "evaluated": 2}
+    assert out["previous"] == {"start": "2026-11-22", "end": "2026-11-29", "conducted": 1, "completed": 2, "average": 50.0, "evaluated": 2}
     assert out["activity"] == {"scheduled": 0, "available": 1, "in_progress": 0, "completed": 1, "missed": 1}
     assert [b["count"] for b in out["distribution"]] == [0, 0, 0, 1] and out["distribution"][3]["label"] == "85–100%"
     assert len(out["weekly"]) == 12 and len(out["monthly"]) == 12

@@ -15,9 +15,11 @@ from ...core.security import CurrentUser
 from ...models import Question, QuestionFlag, QuestionOption, Skill, WorkModule
 from ...services.audit import audit
 from .quality import _options, option_problems, resolve_flags
-from .service import question_query
+from .service import question_query, refill_modules
 
 MAX_BULK = 5000
+# The audit name of each action: the same as for one question, so a history search finds both.
+AUDIT_NAME = {"approve": "quality_approve", "activate": "restore", "deactivate": "block"}
 ACTIONS = ("approve", "reject", "archive", "activate", "deactivate", "assign_module")
 FILTER_KEYS = ("q", "qtype", "category_id", "skill_id", "difficulty", "status", "tag", "module_id", "source")
 
@@ -70,7 +72,7 @@ def _query(flt: dict):
 
 
 def _selected(db: Session, ids: list[int] | None, flt: dict | None,
-              expected_total: int | None) -> tuple[list[Question], list[dict]]:
+              expected_total: int | None, exclude: list[int] | None = None) -> tuple[list[Question], list[dict]]:
     """The questions to act on, and picked ones skipped because they no longer match the list's filters.
     Picked ids may come with the filter they were picked under; they are then re-checked against it."""
     if ids is None and flt is None:
@@ -95,7 +97,17 @@ def _selected(db: Session, ids: list[int] | None, flt: dict | None,
     if len(rows) != expected_total:
         raise HTTPException(409, f"The matching questions changed ({len(rows)} now, {expected_total} selected). "
                                  "Refresh the list and select again.")
-    return rows, []
+    left_out = set(exclude or ())
+    return [q for q in rows if q.id not in left_out], []
+
+
+def _exclude(ids) -> list[int]:
+    """The rows unticked while "all matching" was selected."""
+    if ids is None:
+        return []
+    if not isinstance(ids, list) or len(ids) > MAX_BULK:
+        raise HTTPException(422, "exclude_ids must be a list of numbers")
+    return [_int(i, "Each excluded id") for i in ids]
 
 
 def _apply(db: Session, q: Question, action: str, module_id: int | None, opts: dict, flagged: set[int]) -> str | None:
@@ -138,19 +150,19 @@ def _apply(db: Session, q: Question, action: str, module_id: int | None, opts: d
 
 
 def bulk_action(db: Session, cu: CurrentUser, action: str, ids: list[int] | None, flt: dict | None,
-                expected_total: int | None, module_id: int | None) -> dict:
+                expected_total: int | None, module_id: int | None, exclude_ids=None) -> dict:
     if action not in ACTIONS:
         raise HTTPException(422, f"Action must be one of: {', '.join(ACTIONS)}")
     ids, flt, expected_total, module_id = clean_body(ids, flt, expected_total, module_id)
     if action == "assign_module" and module_id is not None and not db.get(WorkModule, module_id):
         raise HTTPException(404, "Module not found")
-    qs, skipped = _selected(db, ids, flt, expected_total)
+    qs, skipped = _selected(db, ids, flt, expected_total, _exclude(exclude_ids))
     total = len(qs) + len(skipped)
     opts = _options(db, [q.id for q in qs]) if action == "approve" else {}
     flagged = set(db.scalars(select(QuestionFlag.question_id).where(
         QuestionFlag.question_id.in_([q.id for q in qs] or [-1]), QuestionFlag.status == "open"))) \
         if action == "approve" else set()
-    done = 0
+    done, drained = 0, set()
     for q in qs:
         old = {"status": q.status, "module_id": q.module_id}
         reason = _apply(db, q, action, module_id, opts, flagged)
@@ -162,15 +174,19 @@ def bulk_action(db: Session, cu: CurrentUser, action: str, ids: list[int] | None
             new["flags_resolved"] = resolve_flags(db, cu, q, "approved")
         if action == "assign_module":
             new["module_id"] = q.module_id
-        audit(db, cu.id, f"question.{action}", "question", q.id, old, new)
+        audit(db, cu.id, f"question.{AUDIT_NAME.get(action, action)}", "question", q.id, old, new)
         done += 1
+        if old["module_id"] and old["status"] == "active" and (q.status != "active" or q.module_id != old["module_id"]):
+            drained.add(old["module_id"])
     db.commit()
+    refill_modules(db, drained, cu.id)
     return {"done": done, "skipped": skipped, "total": total}
 
 
-def export_csv(db: Session, cu: CurrentUser, ids: list[int] | None, flt: dict | None, expected_total: int | None) -> str:
+def export_csv(db: Session, cu: CurrentUser, ids: list[int] | None, flt: dict | None, expected_total: int | None,
+               exclude_ids=None) -> str:
     ids, flt, expected_total, _ = clean_body(ids, flt, expected_total)
-    qs, _skipped = _selected(db, ids, flt, expected_total)
+    qs, _skipped = _selected(db, ids, flt, expected_total, _exclude(exclude_ids))
     qids = [q.id for q in qs]
     options: dict[int, list[QuestionOption]] = {}
     for o in db.scalars(select(QuestionOption).where(QuestionOption.question_id.in_(qids or [-1]))

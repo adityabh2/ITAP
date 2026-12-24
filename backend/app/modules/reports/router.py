@@ -153,15 +153,19 @@ HOME_SECTIONS = {  # section -> the permissions its own endpoint accepts
 @router.get("/dashboard/home")
 def dashboard_home(start: str | None = None, end: str | None = None, department_id: int | None = None,
                    designation_id: int | None = None, user_id: int | None = None, module_id: int | None = None,
-                   assessment_id: int | None = None,
+                   assessment_id: int | None = None, skill_id: int | None = None,
+                   sections: str | None = Query(None, pattern=r"^[a-z,]+$"),
                    cu: CurrentUser = Depends(require("reports.view", "employees.view", "assessments.manage",
                                                      "assessments.results")),
                    db: Session = Depends(get_db)):
     """The admin dashboard's first screen in one request: {overview, analytics, activity, summary}, each exactly what
     its own endpoint returns for these filters (/dashboard/overview, /dashboard/analytics, /dashboard/activity with
-    six items, /performance-centre/summary). A section the caller may not see is null."""
+    six items, /performance-centre/summary). A section the caller may not see is null, and so is one left out of
+    `sections` (comma-separated; default: all), so a page asks only for what it draws."""
+    wanted = set(sections.split(",")) if sections else set(HOME_SECTIONS)
+
     def section(name, build):
-        if not any(cu.has(p) for p in HOME_SECTIONS[name]):
+        if name not in wanted or not any(cu.has(p) for p in HOME_SECTIONS[name]):
             return None
         try:
             return build()
@@ -177,7 +181,7 @@ def dashboard_home(start: str | None = None, end: str | None = None, department_
             db, cu, start, end, department_id, designation_id, user_id, module_id, assessment_id, None, None, 6)),
         "summary": section("summary", lambda: centre.summary(
             db, cu, start=start, end=end, department_id=department_id, user_id=user_id, module_id=module_id,
-            assessment_id=assessment_id)),
+            assessment_id=assessment_id, designation_id=designation_id, skill_id=skill_id)),
     }
 
 
@@ -250,27 +254,30 @@ def centre_options(cu: CurrentUser = Depends(CENTRE), db: Session = Depends(get_
 @router.get("/performance-centre/summary")
 def centre_summary(start: str | None = None, end: str | None = None, department_id: int | None = None,
                    user_id: int | None = None, module_id: int | None = None, assessment_id: int | None = None,
-                   cu: CurrentUser = Depends(CENTRE), db: Session = Depends(get_db)):
+                   designation_id: int | None = None, skill_id: int | None = None, cu: CurrentUser = Depends(CENTRE), db: Session = Depends(get_db)):
     """Dashboard figures for a period: KPIs with the period before, examination activity, score distribution,
     weekly and monthly trends, departments, best scores and (with integrity access) flagged activity."""
     return centre.summary(db, cu, start=start, end=end, department_id=department_id, user_id=user_id,
-                          module_id=module_id, assessment_id=assessment_id)
+                          module_id=module_id, assessment_id=assessment_id, designation_id=designation_id, skill_id=skill_id)
 
 
 @router.get("/performance-centre/employees")
 def centre_employees(q: str | None = Query(None, max_length=100), department_id: int | None = None,
                      module_id: int | None = None, assessment_id: int | None = None, start: str | None = None,
-                     end: str | None = None,
+                     end: str | None = None, designation_id: int | None = None, skill_id: int | None = None,
+                     user_id: int | None = None,
                      status: str | None = Query(None, pattern="^(active|pending|attention|no_exams)$"),
                      min_score: float | None = Query(None, ge=0, le=100), max_score: float | None = Query(None, ge=0, le=100),
                      trend: str | None = Query(None, pattern="^(improving|declining|stable)$"), sort: str = "name",
                      order: str = Query("asc", pattern="^(asc|desc)$"), page: int | None = Query(None, ge=1),
                      page_size: int | None = Query(None, ge=1), format: str | None = Query(None, pattern="^(csv)$"),
                      cu: CurrentUser = Depends(CENTRE), db: Session = Depends(get_db)):
-    """Every employee in scope with examination counts, scores, this/last week, this month and trend."""
+    """Every employee in scope with examination counts, latest and average scores, trend, verified skill level (set by a
+    reviewer, never the person's own rating) and flags. With skill_id: people examined in it, scored on it alone."""
     out = centre.employees(db, cu, _centre_page(page, page_size, format), q=q, department_id=department_id,
                            module_id=module_id, assessment_id=assessment_id, start=start, end=end, status=status,
-                           min_score=min_score, max_score=max_score, trend=trend, sort=sort, order=order)
+                           min_score=min_score, max_score=max_score, trend=trend, sort=sort, order=order,
+                           designation_id=designation_id, skill_id=skill_id, user_id=user_id)
     return _centre_out(out, format, centre.employees_csv, "employee-performance")
 
 

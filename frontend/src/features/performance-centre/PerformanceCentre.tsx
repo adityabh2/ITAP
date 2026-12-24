@@ -5,7 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { ArrowDown, ArrowUp, ArrowUpDown, CalendarDays, ChevronLeft, ChevronRight, Download, Grid3x3, Search, Users } from "lucide-react";
 import { Badge, Button, Card, DataPagination, ErrorBox, Field, Input, PageHeader, ProgressBar, Select, StatCard, StatGrid, Table, TableEmpty, TableLoading, TBody, Td, Th, THead } from "@/components/ui";
-import { useDepartments } from "@/hooks/useApi";
+import { useDepartments, useSkills } from "@/hooks/useApi";
 import { toggleSort, useListParams, useSearchParam } from "@/hooks/useListParams";
 import { download, get, qs } from "@/services/api-client";
 import { cn } from "@/utils";
@@ -21,6 +21,8 @@ const VIEWS: { key: View; label: string; icon: typeof Users }[] = [
   { key: "matrix", label: "Score matrix", icon: Grid3x3 },
 ];
 const SHARED = ["q", "department_id", "module_id", "assessment_id"];
+const PEOPLE = ["designation_id", "skill_id", "user_id", "start", "end", "status", "trend", "min_score", "max_score"];
+const MORE = ["module_id", "assessment_id", "trend", "min_score", "max_score"];
 
 export function Who({ p, link = true }: { p: Person; link?: boolean }) {
   const body = (
@@ -55,12 +57,12 @@ export function Change({ v }: { v: number | null }) {
   return <span className={cn("tabular-nums font-medium", v > 0 ? "text-emerald-700" : v < 0 ? "text-red-700" : "text-slate-600")}>{v > 0 ? "+" : ""}{Number(v.toFixed(1))}</span>;
 }
 
-function SortTh({ k, sort, onSort, children, className }: { k: string; sort: string; onSort: (v: string) => void; children: ReactNode; className?: string }) {
+export function SortTh({ k, sort, onSort, children, className, first }: { first?: "asc"; k: string; sort: string; onSort: (v: string) => void; children: ReactNode; className?: string }) {
   const dir = sort === k ? "ascending" : sort === `-${k}` ? "descending" : "none";
   const Icon = dir === "ascending" ? ArrowUp : dir === "descending" ? ArrowDown : ArrowUpDown;
   return (
     <th scope="col" aria-sort={dir} className={cn("th", className)}>
-      <button type="button" onClick={() => onSort(toggleSort(sort, k, k !== "name"))}
+      <button type="button" onClick={() => onSort(toggleSort(sort, k, k !== "name" && first !== "asc"))}
         className="inline-flex items-center gap-1 rounded-sm hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500">
         {children}<Icon aria-hidden className={cn("h-3 w-3", dir === "none" ? "opacity-40" : "text-accent-600")} />
       </button>
@@ -87,13 +89,15 @@ export default function PerformanceCentre() {
   const options = useQuery({ queryKey: ["performance-centre", "options"], staleTime: 60_000,
     queryFn: () => get<{ modules: { id: number; name: string }[]; examinations: { id: number; name: string }[] }>(`${BASE}/options`) });
   const [exporting, setExporting] = useState(false);
+  const designations = useQuery({ queryKey: ["opt-designations"], queryFn: () => get<any>("/designations"), staleTime: 300_000 });
+  const skills = useSkills();
+  const [more, setMore] = useState(() => MORE.some((k) => lp.get(k)));
 
   const shared = Object.fromEntries(SHARED.map((k) => [k, lp.get(k)]));
   const paging = { page: lp.query.page, page_size: lp.query.page_size };
   const sort = lp.get("sort", "name");
   const params: Record<string, unknown> = view === "employees"
-    ? { ...shared, start: lp.get("start"), end: lp.get("end"), status: lp.get("status"), trend: lp.get("trend"), min_score: lp.get("min_score"),
-        max_score: lp.get("max_score"), sort: sort.replace(/^-/, ""), order: sort.startsWith("-") ? "desc" : "asc" }
+    ? { ...shared, ...Object.fromEntries(PEOPLE.map((k) => [k, lp.get(k)])), sort: sort.replace(/^-/, ""), order: sort.startsWith("-") ? "desc" : "asc" }
     : view === "weekly" ? { ...shared, week: lp.get("week") }
       : { ...shared, granularity: lp.get("granularity", "week"), month: lp.get("month"), year: lp.get("year") };
   const path = `${BASE}/${view}`;
@@ -108,12 +112,12 @@ export default function PerformanceCentre() {
     catch (e) { toast.error((e as Error).message); }
     finally { setExporting(false); }
   };
-  const filtered = [...SHARED, "start", "end", "status", "trend", "min_score", "max_score"].some((k) => lp.get(k));
+  const filtered = [...SHARED, ...PEOPLE].some((k) => lp.get(k));
 
   return (
     <div>
-      <PageHeader title="Employee Performance Centre"
-        description="Every employee's examinations and scores. Averages use evaluated examinations only — pending and missed examinations are never counted as zero."
+      <PageHeader title="Employee Performance"
+        description="Averages use evaluated examinations only. Pending and missed examinations are never counted as zero."
         actions={<Button variant="secondary" onClick={exportCsv} loading={exporting}><Download className="h-4 w-4" />Export CSV</Button>} />
 
       <div role="tablist" aria-label="View" className="mb-4 inline-flex rounded-card border border-slate-200 bg-white p-1 shadow-sm">
@@ -141,6 +145,31 @@ export default function PerformanceCentre() {
               {(depts.data ?? []).map((d: any) => <option key={d.id} value={d.id}>{d.name}</option>)}
             </Select>
           </Field>
+          {view === "employees" && (
+            <>
+              <Field label="Designation">
+                <Select value={lp.get("designation_id")} onChange={(e) => lp.set({ designation_id: e.target.value })}>
+                  <option value="">All designations</option>
+                  {((Array.isArray(designations.data) ? designations.data : designations.data?.items) ?? []).map((d: any) => <option key={d.id} value={d.id}>{d.name}</option>)}
+                </Select>
+              </Field>
+              <Field label="Skill">
+                <Select value={lp.get("skill_id")} onChange={(e) => lp.set({ skill_id: e.target.value })}>
+                  <option value="">All skills</option>
+                  {(skills.data ?? []).map((x: any) => <option key={x.id} value={x.id}>{x.name}</option>)}
+                </Select>
+              </Field>
+              <Field label="Status">
+                <Select value={lp.get("status")} onChange={(e) => lp.set({ status: e.target.value })}>
+                  <option value="">Any status</option>
+                  {["attention", "pending", "active", "no_exams"].map((x) => <option key={x} value={x}>{statusOf(x).label}</option>)}
+                </Select>
+              </Field>
+              <Field label="From"><Input type="date" value={lp.get("start")} max={lp.get("end") || undefined} onChange={(e) => lp.set({ start: e.target.value })} /></Field>
+              <Field label="To"><Input type="date" value={lp.get("end")} min={lp.get("start") || undefined} onChange={(e) => lp.set({ end: e.target.value })} /></Field>
+            </>
+          )}
+          {more && <>
           <Field label="Module">
             <Select value={lp.get("module_id")} onChange={(e) => lp.set({ module_id: e.target.value })}>
               <option value="">All modules</option>
@@ -153,16 +182,7 @@ export default function PerformanceCentre() {
               {(options.data?.examinations ?? []).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
             </Select>
           </Field>
-          {view === "employees" && (
-            <>
-              <Field label="From"><Input type="date" value={lp.get("start")} max={lp.get("end") || undefined} onChange={(e) => lp.set({ start: e.target.value })} /></Field>
-              <Field label="To"><Input type="date" value={lp.get("end")} min={lp.get("start") || undefined} onChange={(e) => lp.set({ end: e.target.value })} /></Field>
-              <Field label="Status">
-                <Select value={lp.get("status")} onChange={(e) => lp.set({ status: e.target.value })}>
-                  <option value="">Any status</option>
-                  {["attention", "pending", "active", "no_exams"].map((s) => <option key={s} value={s}>{statusOf(s).label}</option>)}
-                </Select>
-              </Field>
+          {view === "employees" && <>
               <Field label="Trend">
                 <Select value={lp.get("trend")} onChange={(e) => lp.set({ trend: e.target.value })}>
                   <option value="">Any trend</option>
@@ -171,9 +191,10 @@ export default function PerformanceCentre() {
               </Field>
               <Field label="Score from %"><Input type="number" min={0} max={100} className="w-24" value={lp.get("min_score")} onChange={(e) => lp.set({ min_score: e.target.value })} /></Field>
               <Field label="Score to %"><Input type="number" min={0} max={100} className="w-24" value={lp.get("max_score")} onChange={(e) => lp.set({ max_score: e.target.value })} /></Field>
-            </>
-          )}
-          {filtered && <Button variant="ghost" onClick={() => { setTerm(""); lp.set(Object.fromEntries([...SHARED, "start", "end", "status", "trend", "min_score", "max_score"].map((k) => [k, ""]))); }}>Clear filters</Button>}
+          </>}
+          </>}
+          <Button variant="ghost" aria-expanded={more} onClick={() => setMore((m) => !m)}>{more ? "Fewer filters" : "More filters"}</Button>
+          {filtered && <Button variant="ghost" onClick={() => { setTerm(""); lp.set(Object.fromEntries([...SHARED, ...PEOPLE].map((k) => [k, ""]))); }}>Clear filters</Button>}
         </div>
       </Card>
 

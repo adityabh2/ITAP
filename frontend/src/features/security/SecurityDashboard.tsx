@@ -1,7 +1,7 @@
 /** Security overview (GET /security/overview): live load, open incidents, integrity status mix, trend and recent incidents. */
 import { useId } from "react";
 import { Link } from "react-router-dom";
-import { AlertTriangle, Activity, Bot, CheckCircle2, ClipboardCheck, Eye, Radio, Users } from "lucide-react";
+import { AlertTriangle, Activity, ClipboardCheck, Eye, Users } from "lucide-react";
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Card, CountUp, EmptyState, ErrorBox, Loading, PageHeader, StatCard, StatGrid, Table, TBody, Td, Th, THead } from "@/components/ui";
 import { BarList, tooltipStyle } from "@/components/charts";
@@ -28,17 +28,12 @@ export default function SecurityDashboard() {
       {q.isLoading ? <Loading /> : q.error ? <ErrorBox error={q.error} onRetry={() => q.refetch()} /> : !d ? null : (
         <div className={cn("space-y-4 transition-opacity", q.isPlaceholderData && "opacity-60")}>
           <StatGrid>
-            <StatCard label="Active exams" value={d.kpis.active_exams} icon={<ClipboardCheck />} hint="Open right now" />
-            <StatCard label="Attempts in progress" value={d.kpis.active_attempts} icon={<Users />} hint={`${d.kpis.proctored_active.toLocaleString("en-IN")} proctored`} />
+            <StatCard label="Examinations open" value={d.kpis.active_exams} icon={<ClipboardCheck />} hint="Right now" />
+            <StatCard label="People taking one now" value={d.kpis.active_attempts} icon={<Users />} hint={`${d.kpis.proctored_active.toLocaleString("en-IN")} proctored`} />
             <StatCard label="Open incidents" value={d.kpis.open_incidents} icon={<AlertTriangle />} tone={d.kpis.open_incidents ? "warn" : "default"}
-              hint={`${d.kpis.high_open.toLocaleString("en-IN")} high severity`} />
-            <StatCard label="Attempts needing review" value={d.kpis.needs_review_attempts} icon={<Eye />} tone={d.kpis.needs_review_attempts ? "bad" : "default"} />
-          </StatGrid>
-          <StatGrid>
-            <StatCard label="Proctored in progress" value={d.kpis.proctored_active} icon={<Radio />} />
-            <StatCard label="High-severity open" value={d.kpis.high_open} icon={<AlertTriangle />} tone={d.kpis.high_open ? "bad" : "default"} />
-            <StatCard label="Automatic submissions" value={d.kpis.auto_submissions} icon={<Bot />} hint="In the selected period" />
-            <StatCard label="Resolved" value={d.kpis.resolved} icon={<CheckCircle2 />} tone="good" hint="In the selected period" />
+              hint={`${d.kpis.high_open.toLocaleString("en-IN")} high severity, ${d.kpis.resolved.toLocaleString("en-IN")} resolved in the period`} />
+            <StatCard label="Waiting for review" value={d.kpis.needs_review_attempts} icon={<Eye />} tone={d.kpis.needs_review_attempts ? "bad" : "default"}
+              hint={`${d.kpis.auto_submissions.toLocaleString("en-IN")} submitted automatically`} />
           </StatGrid>
 
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
