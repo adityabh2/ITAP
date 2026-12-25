@@ -172,8 +172,14 @@ employee count.
 1. **Jobs → New job opening.** *Use their skills* fills the required skills from the department and designation. Under *How
    much each skill counts* you can give a skill more weight; it then gets more questions. Preferred skills are assessed
    only if you choose it. The hiring manager you name sees this job.
-2. **Add candidates.** Type, paste or choose a CSV file. Every line is checked before anything is saved: new, already on the
-   job, or left out with the reason. *Find someone who applied before* adds an earlier candidate.
+2. **Add candidates.** Two ways, in one window:
+   - **Upload resumes.** Drop the files. Each one is read at once and shows how much of what the job asks for it covers: a
+     percentage, the skills found and the skills missing, best match first. Green is 75% or more, blue 40 to 74%, amber less.
+     Untick anybody you do not want, type an e-mail address where the resume has none, then **Add**. The percentage only
+     compares skills; it adds and rejects nobody by itself.
+   - **Type details.** Name, e-mail and, if you like, a phone number. You can also paste rows from a spreadsheet or import a
+     CSV file. Every line is checked first: new, already on the job, or left out with the reason. *Applied before?* finds an
+     earlier candidate.
 3. **Create assessment** on the job, in three steps: settings, candidates, preview. The preview shows the questions per
    skill, capacity, times, whether e-mail works and a sample paper; it creates and sends nothing. For many candidates the work
    continues in the background with its progress shown.

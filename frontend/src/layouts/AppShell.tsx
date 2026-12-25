@@ -6,6 +6,7 @@ import { get } from "@/services/api-client";
 import { useAuth } from "@/contexts/AuthContext";
 import { useTheme } from "@/hooks/useTheme";
 import { cn, setOrgTimezone } from "@/utils";
+import { preloadPage } from "@/app/navigation";
 import { PAGE_INFO, itemHref, locate, workspaceHome, type MenuGroup, type MenuItem, type Place, type Workspace } from "@/app/menu";
 import { useWorkspace } from "@/hooks/useWorkspace";
 import WorkspaceSwitch from "./WorkspaceSwitch";
@@ -22,9 +23,27 @@ function initials(name?: string) {
 
 const link = "side-link relative flex h-[34px] items-center gap-3 rounded-[10px] text-[13.5px] font-medium transition-colors duration-150";
 
+/** Once the first page is up and the browser is idle, the code of the other menu pages is fetched one by one: they then open at once. */
+function usePreloadedMenu(groups: MenuGroup[], can: Can) {
+  const paths = groups.flatMap((g) => g.items.map((i) => itemHref(i, can))).join(" ");
+  useEffect(() => {
+    if ((navigator as { connection?: { saveData?: boolean } }).connection?.saveData || typeof requestIdleCallback === "undefined") return;
+    let stop = false;
+    const start = setTimeout(async () => {
+      for (const path of paths.split(" ")) {
+        await new Promise((r) => requestIdleCallback(r, { timeout: 2000 }));
+        if (stop) return;
+        await preloadPage(path);
+      }
+    }, 1500);
+    return () => { stop = true; clearTimeout(start); };
+  }, [paths]);
+}
+
 function NavItem({ item, can, active, nested }: { item: MenuItem; can: Can; active: boolean; nested?: boolean }) {
   return (
     <NavLink to={itemHref(item, can)} end aria-current={active ? "page" : undefined} data-active={active ? "true" : undefined}
+      onPointerEnter={() => void preloadPage(itemHref(item, can))} onFocus={() => void preloadPage(itemHref(item, can))}
       className={cn(link, nested ? "h-8 pl-[42px] pr-3 text-[13px]" : "px-3", active ? "text-white" : "text-slate-400 hover:text-slate-100")}>
       {!nested && <item.icon aria-hidden className="h-[17px] w-[17px] shrink-0" />}
       <span className="truncate">{item.label}</span>
@@ -133,6 +152,7 @@ export default function AppShell({ groups, children }: { groups: MenuGroup[]; ch
   }, [open]);
 
   const place = locate(loc.pathname, groups);
+  usePreloadedMenu(groups, can);
   const ws = useWorkspace(groups, place);
   const homeOf = (w: Workspace) => workspaceHome(groups, w, can);
   const unread = notif.data?.unread ?? 0;

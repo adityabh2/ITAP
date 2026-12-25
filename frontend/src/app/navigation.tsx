@@ -10,7 +10,9 @@ import {
 } from "lucide-react";
 import { lazy, type ComponentType, type LazyExoticComponent } from "react";
 
-const p = (f: () => Promise<{ default: ComponentType<any> }>) => lazy(f);
+type Load = () => Promise<{ default: ComponentType<any> }>;
+const loads = new Map<unknown, Load>();
+const p = (f: Load) => { const page = lazy(f); loads.set(page, f); return page; };
 
 export const Pages = {
   AssessmentAutomation: p(() => import("@/features/assessment-automation/AssessmentAutomation")),
@@ -82,6 +84,15 @@ export const Pages = {
   SecurityAudit: p(() => import("@/features/security/SecurityAudit")),
   SecurityReports: p(() => import("@/features/security/IntegrityReports")),
 };
+
+/** Fetches the code of the page at this address before it is opened. Loading twice costs nothing; a failure is left to the real visit. */
+export function preloadPage(path: string): Promise<unknown> {
+  for (const e of [...MANAGE, ...MY]) {
+    const page = e.to === path ? e.page : e.tabs?.find((t) => `${e.to}/${t.key}` === path)?.page;
+    if (page) return loads.get(page)?.().catch(() => undefined) ?? Promise.resolve();
+  }
+  return Promise.resolve();
+}
 
 export type HubTab = {
   key: string;

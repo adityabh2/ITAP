@@ -6,8 +6,8 @@ import { Button, type ButtonProps } from "@/components/ui/button";
 
 /** `dirty`: the form inside has unsaved edits, so closing (X, Esc, outside click) first asks to discard them.
  * The footer stays visible at the bottom while a long body scrolls. */
-export function Dialog({ open, onOpenChange, title, description, children, footer, wide, dirty }: {
-  open: boolean; onOpenChange: (o: boolean) => void; title: string; description?: ReactNode; children: ReactNode; footer?: ReactNode; wide?: boolean; dirty?: boolean;
+export function Dialog({ open, onOpenChange, title, description, children, footer, wide, dirty, icon }: {
+  open: boolean; onOpenChange: (o: boolean) => void; title: string; description?: ReactNode; children: ReactNode; footer?: ReactNode; wide?: boolean; dirty?: boolean; icon?: ReactNode;
 }) {
   const [asking, setAsking] = useState(false);
   useEffect(() => { if (!open) setAsking(false); }, [open]);
@@ -24,8 +24,9 @@ export function Dialog({ open, onOpenChange, title, description, children, foote
           // Centred with inset-x-0 + mx-auto (not a translate), so the scale-in animation can own the transform.
           className={cn("fixed inset-x-0 top-[6vh] z-50 mx-auto flex max-h-[88vh] w-[calc(100vw-2rem)] origin-top flex-col overflow-hidden rounded-dialog border border-slate-200 bg-white shadow-overlay animate-scale-in focus:outline-none",
             wide ? "max-w-4xl" : "max-w-lg")}>
-          <div className="flex items-start justify-between border-b border-slate-100 px-5 py-4">
-            <div>
+          <div className="dialog-head flex items-start gap-3 border-b border-slate-100 px-5 py-4">
+            {icon && <span aria-hidden className="dialog-icon">{icon}</span>}
+            <div className="min-w-0 flex-1">
               <DialogPrimitive.Title className="font-display text-base font-semibold tracking-tight text-slate-900">{title}</DialogPrimitive.Title>
               {description && <DialogPrimitive.Description className="mt-0.5 text-xs text-slate-500">{description}</DialogPrimitive.Description>}
             </div>

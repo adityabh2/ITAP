@@ -46,10 +46,10 @@ export default function RecruitmentDashboard() {
           : <Button asChild><Link to="/admin/recruitment/jobs?new=1"><Plus aria-hidden className="h-4 w-4" /> Create job</Link></Button>)} />
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
         <KpiTile tone="indigo" icon={<Briefcase />} label="Open jobs" value={d.open_jobs} hint={`${d.jobs} in all`} href="/admin/recruitment/jobs" />
-        <KpiTile tone="indigo" icon={<Users />} label="Candidates" value={d.candidates} hint={`${d.applications} applications`} href="/admin/recruitment/candidates" />
+        <KpiTile tone="violet" icon={<Users />} label="Candidates" value={d.candidates} hint={`${d.applications} applications`} href="/admin/recruitment/candidates" />
         <KpiTile tone="indigo" icon={<ClipboardList />} label="Assessments open" value={d.assessments.open} hint={`${d.assessments.upcoming} still to come`} href="/admin/recruitment/exams" />
-        <KpiTile tone="indigo" icon={<Hourglass />} label="Not finished yet" value={waiting} hint={`${s.in_progress} being taken now`} href="/admin/recruitment/invitations" />
-        <KpiTile tone="indigo" icon={<UserCheck />} label="Shortlisted" value={s.shortlisted + s.interview} hint={`${s.hired} hired`} href="/admin/recruitment/evaluation" />
+        <KpiTile tone="amber" icon={<Hourglass />} label="Not finished yet" value={waiting} hint={`${s.in_progress} being taken now`} href="/admin/recruitment/invitations" />
+        <KpiTile tone="teal" icon={<UserCheck />} label="Shortlisted" value={s.shortlisted + s.interview} hint={`${s.hired} hired`} href="/admin/recruitment/evaluation" />
       </div>
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-4">
         <ChartCard className="xl:col-span-2" title="Applications and assessments" subtitle={`Each week, last ${d.weeks.length} weeks`} empty={!d.weeks.some((w) => w.applied || w.assessed)} emptyText="Appears with the first candidate."

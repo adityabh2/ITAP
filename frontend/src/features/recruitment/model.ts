@@ -191,6 +191,10 @@ function splitCells(line: string): string[] {
 }
 
 /** What a resume needs from a person now. */
+/** The same three bands the resume analysis counts. */
+export const matchBand = (percent: number | null): "strong" | "partial" | "low" | null => (percent == null ? null : percent >= 75 ? "strong" : percent >= 40 ? "partial" : "low");
+export const isReading = (r: { status: string }) => ["queued", "processing"].includes(r.status);
+
 export function resumeStep(r: Pick<JobResume, "status" | "email_status" | "name" | "error" | "known_candidate"> & { skills_to_check?: number }): { label: string; tone: "green" | "amber" | "blue" | "slate" | "red"; can: "confirm" | "fix" | null } {
   if (["queued", "processing"].includes(r.status)) return { label: "Being read", tone: "slate", can: null };
   if (r.email_status === "confirmed") return r.skills_to_check ? { label: `${r.skills_to_check} skills to check`, tone: "blue", can: null } : { label: "Added", tone: "green", can: null };

@@ -46,8 +46,8 @@ export function OnboardingPanel() {
     <section aria-label="Onboarding" className="space-y-3">
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
         <KpiTile loading={q.isLoading} tone={c?.approval ? "amber" : "indigo"} icon={<Clock />} label="Pending approvals" value={c?.approval ?? 0} href={list("approval")} />
-        <KpiTile loading={q.isLoading} tone="indigo" icon={<Hourglass />} label="Onboarding in progress" value={s?.in_progress ?? 0} href="/admin/onboarding" hint={s?.incomplete ? `${s.incomplete} missing details` : undefined} />
-        <KpiTile loading={q.isLoading} tone="indigo" icon={<MailCheck />} label="Invitations open" value={c?.stages?.invited ?? 0} href={list("invited")} hint="sent, not signed in yet" />
+        <KpiTile loading={q.isLoading} tone="amber" icon={<Hourglass />} label="Onboarding in progress" value={s?.in_progress ?? 0} href="/admin/onboarding" hint={s?.incomplete ? `${s.incomplete} missing details` : undefined} />
+        <KpiTile loading={q.isLoading} tone="violet" icon={<MailCheck />} label="Invitations open" value={c?.stages?.invited ?? 0} href={list("invited")} hint="sent, not signed in yet" />
         <KpiTile loading={q.isLoading} tone={c?.stages?.invite_failed ? "amber" : "indigo"} icon={<MailWarning />} label="Invitation failures" value={c?.stages?.invite_failed ?? 0} href={list("failed")} />
       </div>
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">

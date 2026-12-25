@@ -3,35 +3,19 @@ import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { FileStack, FileUp, SearchX } from "lucide-react";
 import { useSearchParams } from "react-router-dom";
-import { Badge, Button, Card, DataPagination, Dialog, EmptyState, ErrorBox, Field, Input, Loading, PageHeader, Select, Table, TBody, Td, Th, THead } from "@/components/ui";
+import { Badge, Button, Card, DataPagination, EmptyState, ErrorBox, Input, Loading, PageHeader, Select, Table, TBody, Td, Th, THead } from "@/components/ui";
 import { useAuth } from "@/contexts/AuthContext";
-import { useAction } from "@/hooks/useApi";
 import { useListParams, useSearchParam } from "@/hooks/useListParams";
-import { ResumeUpload } from "@/features/onboarding/ResumeUpload";
 import { get, qs } from "@/services/api-client";
 import { cn } from "@/utils";
+import { AddCandidatesDialog } from "./AddCandidatesDialog";
 import { ConfirmReady, ResumeDialog } from "./JobResumes";
-import { RECRUITMENT_KEYS, resumeStep, STAGE_LABELS, type Job, type JobResume } from "./model";
+import { resumeStep, STAGE_LABELS, type Job, type JobResume } from "./model";
 
 type State = "reading" | "details" | "confirm" | "review" | "ready";
 type Row = JobResume & { job: string | null; skills_to_check: number };
 type Listing = { items: Row[]; total: number; counts: Record<State | "all", number> };
 const STATES: [State | "", string][] = [["", "All"], ["confirm", "To confirm"], ["details", "Needs details"], ["review", "Skills to check"], ["ready", "Checked"], ["reading", "Being read"]];
-
-export function UploadDialog({ jobId, onClose }: { jobId?: number; onClose: () => void }) {
-  const jobs = useQuery({ queryKey: ["recruitment", "jobs", ""], queryFn: () => get<Job[]>("/recruitment/jobs") });
-  const open = (jobs.data ?? []).filter((j) => j.status !== "closed");
-  const [picked, setPicked] = useState<number | null>(null);
-  const job = picked ?? jobId ?? (open.length === 1 ? open[0].id : null);
-  const refresh = useAction(async () => undefined, { invalidate: RECRUITMENT_KEYS });
-  return (
-    <Dialog open onOpenChange={(o) => !o && onClose()} title="Upload candidates' resumes" description="Each resume is read and compared with the job. Nobody is contacted." footer={<Button onClick={onClose}>Done</Button>}>
-      <Field label="Job" className="mb-4"><Select value={job ?? ""} onChange={(e) => setPicked(Number(e.target.value) || null)}><option value="">Choose the job these people applied for</option>{open.map((j) => <option key={j.id} value={j.id}>{j.title}</option>)}</Select></Field>
-      {job ? <ResumeUpload key={job} url={`/recruitment/jobs/${job}/resumes`} onDone={() => refresh.mutate(undefined)} />
-        : <p className="text-sm text-slate-500">{jobs.isLoading ? "Loading jobs" : open.length ? "Choose a job first, then add the files." : "There is no open job yet. Create one under Jobs."}</p>}
-    </Dialog>
-  );
-}
 
 export default function ResumeLibrary() {
   const { can } = useAuth();
@@ -94,7 +78,7 @@ export default function ResumeLibrary() {
         )}
         {!!q.data?.total && <DataPagination {...lp.pager(q.data.total)} noun="resumes" />}
       </Card>
-      {uploading && manage && <UploadDialog jobId={Number(lp.get("job_id")) || undefined} onClose={() => setUploading(false)} />}
+      <AddCandidatesDialog open={uploading && manage} jobId={Number(lp.get("job_id")) || undefined} onClose={() => setUploading(false)} />
       {open != null && <ResumeDialog key={open} id={open} manage={manage} onClose={() => setOpen(null)} />}
     </div>
   );

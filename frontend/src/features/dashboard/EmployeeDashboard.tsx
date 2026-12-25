@@ -105,10 +105,10 @@ export default function MyDashboard() {
 
       {summary.error ? <ErrorBox error={summary.error} onRetry={() => summary.refetch()} /> : (
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <KpiTile loading={summary.isLoading} tone="indigo" icon={<CalendarClock />} label="Pending examinations" value={s?.pending_assessments ?? 0} href="/my/exams" />
-          <KpiTile loading={summary.isLoading} tone="indigo" icon={<CheckCircle2 />} label="Completed examinations" value={s?.total_assessments ?? 0} href="/my/progress/results"
+          <KpiTile loading={summary.isLoading} tone="amber" icon={<CalendarClock />} label="Pending examinations" value={s?.pending_assessments ?? 0} href="/my/exams" />
+          <KpiTile loading={summary.isLoading} tone="teal" icon={<CheckCircle2 />} label="Completed examinations" value={s?.total_assessments ?? 0} href="/my/progress/results"
             hint={s?.total_assessments ? `${s.passed} passed` : undefined} />
-          <KpiTile loading={summary.isLoading} tone="indigo" icon={<Target />} label="Average score" value={pct(s?.average_percent)} />
+          <KpiTile loading={summary.isLoading} tone="violet" icon={<Target />} label="Average score" value={pct(s?.average_percent)} />
           <KpiTile loading={summary.isLoading} tone="indigo" icon={<Award />} label="Best result" value={pct(s?.highest_percent)} />
         </div>
       )}

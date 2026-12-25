@@ -161,3 +161,41 @@ def test_skills_found_in_resumes_can_be_tested_for_everyone(f, admin, db, job):
     assert {x["skill"] for x in p["skills"]} == {"Linux", "Docker", "AWS", "Kubernetes", "Ansible"} and p["mode"] == "normal"
     assert f.api("POST", f"/recruitment/jobs/{job['id']}/assessment/preview", job["rec"], 200, json={"name": "Screen", "question_count": 5}).json()["mode"] == "proctored"
     f.api("POST", f"/recruitment/jobs/{job['id']}/assessment/preview", job["rec"], 422, json={**body, "extra_skill_ids": [99999]})
+
+
+def test_a_resume_is_read_and_matched_right_after_the_upload(f, db, job):
+    sent = _send(f, job, ("ben.txt", CV.format(mail="ben@example.org")))["files"][0]
+    row = f.api("GET", f"/recruitment/jobs/{job['id']}/resumes", job["rec"], 200).json()
+    assert row["reading"] == 0 and row["resumes"][0]["id"] == sent["resume_id"] and row["resumes"][0]["status"] == "ready"
+    assert row["resumes"][0]["match"]["percent"] > 0 and row["resumes"][0]["candidate_id"] is None  # matched, and still nobody was added
+    again = _send(f, job, ("copy.txt", CV.format(mail="ben@example.org")))["files"][0]
+    assert again["result"] == "duplicate" and again["resume_id"] == sent["resume_id"]
+
+
+def test_reading_switched_off_stays_off_after_an_upload(f, db, job):
+    from app.models import SystemState
+    from app.workers.worker import DISABLED_KEY
+    db.add(SystemState(key=DISABLED_KEY, value=["read_resumes"], updated_at=resumes.clock.now()))
+    db.commit()
+    _send(f, job, ("ben.txt", CV.format(mail="ben@example.org")))
+    assert f.api("GET", f"/recruitment/jobs/{job['id']}/resumes", job["rec"], 200).json()["reading"] == 1
+
+
+def test_a_file_another_reader_took_is_left_to_them(f, db, job, monkeypatch):
+    from sqlalchemy import update
+
+    from app.models import Resume, SystemState
+    from app.workers.worker import DISABLED_KEY
+    db.add(SystemState(key=DISABLED_KEY, value=["read_resumes"], updated_at=resumes.clock.now()))
+    db.commit()
+    _send(f, job, ("ben.txt", CV.format(mail="ben@example.org")))
+    read, find = [], db.scalar
+    monkeypatch.setattr(resumes, "process", lambda _db, r: read.append(r.id))
+
+    def beaten(stmt, *a, **k):  # the other reader claims it between our look and our claim
+        rid = find(stmt, *a, **k)
+        db.execute(update(Resume).values(status="processing", started_at=resumes.clock.now()))
+        db.commit()
+        return rid
+    monkeypatch.setattr(db, "scalar", beaten)
+    assert resumes.process_queue(db) == 0 and read == []

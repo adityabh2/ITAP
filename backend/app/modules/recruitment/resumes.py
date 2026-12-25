@@ -183,8 +183,9 @@ def upload(db: Session, cu: CurrentUser, job_id: int, files: list[tuple[str, byt
         raise HTTPException(409, "This job is closed. Open it again to add candidates.")
     results = []
     for name, data in files:
-        if db.scalar(select(Resume.id).where(Resume.job_id == job.id, Resume.sha256 == resumes.digest(data)).limit(1)):
-            results.append({"filename": name, "result": "duplicate", "message": "This file was already uploaded for this job"})
+        twin = db.scalar(select(Resume.id).where(Resume.job_id == job.id, Resume.sha256 == resumes.digest(data)).limit(1))
+        if twin:
+            results.append({"filename": name, "result": "duplicate", "resume_id": twin, "message": "This file was already uploaded for this job"})
             continue
         try:
             f = resumes.store(db, cu, "candidate", name, data, job_id=job.id)

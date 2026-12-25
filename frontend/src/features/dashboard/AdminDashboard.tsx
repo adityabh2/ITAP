@@ -121,13 +121,13 @@ function Figures({ s, o, loading, filters, canBuild }: { s?: Summary; o?: Overvi
   return <>
     <div className="grid grid-cols-2 gap-3 md:grid-cols-3 2xl:grid-cols-6">
       <KpiTile loading={loading} tone="indigo" icon={<Users />} label="Total employees" value={k?.employees ?? 0} href="/admin/people/employees" />
-      <KpiTile loading={loading} tone="indigo" icon={<UserCheck />} label="Active employees" value={k?.active_employees ?? 0} href="/admin/people/employees?account=active"
+      <KpiTile loading={loading} tone="teal" icon={<UserCheck />} label="Active employees" value={k?.active_employees ?? 0} href="/admin/people/employees?account=active"
         hint={k && k.employees > k.active_employees ? `${k.employees - k.active_employees} not active yet` : k ? "everyone is active" : undefined} />
-      <KpiTile loading={loading} tone="indigo" icon={<ClipboardList />} label="Examinations pending" value={s ? s.activity.scheduled + s.activity.available + s.activity.in_progress : 0} href="/admin/exams/assessments"
+      <KpiTile loading={loading} tone="amber" icon={<ClipboardList />} label="Examinations pending" value={s ? s.activity.scheduled + s.activity.available + s.activity.in_progress : 0} href="/admin/exams/assessments"
         hint={k ? `${k.conducted} held, ${k.upcoming} still to come` : undefined} />
-      <KpiTile loading={loading} tone="indigo" icon={<CheckCircle2 />} label="Examinations completed" value={s?.activity.completed ?? 0} href={people({})}
+      <KpiTile loading={loading} tone="teal" icon={<CheckCircle2 />} label="Examinations completed" value={s?.activity.completed ?? 0} href={people({})}
         hint={s ? `${s.activity.missed} missed` : undefined} />
-      <KpiTile loading={loading} tone="indigo" icon={<Target />} label="Average score" value={pct(k?.average)} href={people({})}
+      <KpiTile loading={loading} tone="violet" icon={<Target />} label="Average score" value={pct(k?.average)} href={people({})}
         delta={change(k?.average, s?.previous.average)} deltaLabel={vs} hint={k ? `${k.evaluated} results` : undefined} />
       <KpiTile loading={loading} tone={k?.attention ? "amber" : "indigo"} icon={<AlertTriangle />} label="Need attention" value={k?.attention ?? 0}
         href={people({ status: "attention" })} hint="below 50% or 2 missed" />
@@ -264,9 +264,9 @@ function Basics({ k, o, loading }: { k?: BasicKpis; o?: Overview; loading: boole
   return <>
     <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
       <KpiTile loading={loading} tone="indigo" icon={<Users />} label="Employees" value={k?.employees ?? 0} hint={k ? `${k.active_employees} active` : undefined} href="/admin/people/employees" />
-      <KpiTile loading={loading} tone="indigo" icon={<CheckCircle2 />} label="Examinations completed" value={k?.completed ?? 0} />
-      <KpiTile loading={loading} tone="indigo" icon={<Target />} label="Average score" value={pct(k?.average_percent)} />
-      <KpiTile loading={loading} tone="indigo" icon={<FileSearch />} label="Waiting for review" value={k?.pending_reviews ?? 0} href="/admin/results/review" />
+      <KpiTile loading={loading} tone="teal" icon={<CheckCircle2 />} label="Examinations completed" value={k?.completed ?? 0} />
+      <KpiTile loading={loading} tone="violet" icon={<Target />} label="Average score" value={pct(k?.average_percent)} />
+      <KpiTile loading={loading} tone="amber" icon={<FileSearch />} label="Waiting for review" value={k?.pending_reviews ?? 0} href="/admin/results/review" />
     </div>
     <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">
       <div className="xl:col-span-2">{o ? <PeopleAttentionCard items={o.people_attention} total={o.people_attention_total} /> : <SkeletonCard lines={6} />}</div>

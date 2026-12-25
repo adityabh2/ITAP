@@ -78,14 +78,14 @@ export default function JobDetail() {
           )}
         </Card>
       </div>
-      <JobResumes jobId={j.id} manage={manage} active={j.status !== "closed"} />
+      <JobResumes jobId={j.id} manage={manage} active={j.status !== "closed"} onAdd={() => setOpen("add")} />
       <Card>
         <CardHeader title="Compare candidates" description="Best result first. Scores inform a decision; they do not make it."
           actions={<Link to={`/admin/recruitment/candidates?job_id=${j.id}`} className="text-xs font-semibold text-accent-700 hover:underline">Open in Candidates</Link>} />
         <div className="p-4"><ResultsTable jobId={j.id} jobTitle={j.title} /></div>
       </Card>
       <JobDialog job={open === "edit" ? j : null} onClose={close} />
-      <AddCandidatesDialog job={open === "add" ? j : null} onClose={close} />
+      <AddCandidatesDialog open={open === "add"} jobId={j.id} onClose={close} />
     </div>
   );
 }

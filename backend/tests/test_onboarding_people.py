@@ -46,6 +46,7 @@ def _ready(f, db, hr, text=RESUME, name="asha.txt"):
 
 def test_the_whole_way_from_a_resume_to_a_signed_in_employee(f, db, hr, monkeypatch):
     who = hr["user"]
+    monkeypatch.setattr(resumes, "read_soon", lambda: None)  # here the worker reads it, so the steps can be seen one by one
     out = _send(f, who, ("asha.txt", RESUME.encode()))
     assert out["uploaded"] == 1
     rid = out["files"][0]["record_id"]
@@ -178,6 +179,7 @@ def test_files_that_cannot_be_read_are_kept_for_manual_entry_and_retry(f, db, hr
 
 
 def test_a_file_that_breaks_the_reader_does_not_stop_the_others(f, db, hr, monkeypatch):
+    monkeypatch.setattr(resumes, "read_soon", lambda: None)
     out = _send(f, hr["user"], ("a.txt", RESUME.encode()), ("b.txt", RESUME.replace("asha.verma", "other").encode()))
     real = resumes.read_file
     monkeypatch.setattr(resumes, "read_file", lambda s, r: (_ for _ in ()).throw(RuntimeError("boom")) if r.filename == "a.txt" else real(s, r))

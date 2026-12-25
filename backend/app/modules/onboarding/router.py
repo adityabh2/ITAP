@@ -1,7 +1,7 @@
 """People & Onboarding. Preparing people needs onboarding.manage; approving them (which creates accounts) onboarding.approve."""
 from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, Response, UploadFile
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, Query, Request, Response, UploadFile
 from sqlalchemy.orm import Session
 
 from ...api.dependencies import CurrentUser, get_current_user, get_db, require
@@ -56,10 +56,13 @@ def create(body: RecordIn, cu: CurrentUser = Depends(require(PREPARE)), db: Sess
 
 
 @router.post("/onboarding/resumes")
-async def upload(files: list[UploadFile] = File(...), record_id: int | None = Form(None), cu: CurrentUser = Depends(require(PREPARE)),
-                 db: Session = Depends(get_db)):
+async def upload(later: BackgroundTasks, files: list[UploadFile] = File(...), record_id: int | None = Form(None),
+                 cu: CurrentUser = Depends(require(PREPARE)), db: Session = Depends(get_db)):
     """One or more resumes. Answers per file: uploaded, duplicate or refused, with the reason."""
-    return service.upload(db, cu, await read_files(files), record_id)
+    out = service.upload(db, cu, await read_files(files), record_id)
+    if out["uploaded"]:
+        later.add_task(resumes.read_soon)
+    return out
 
 
 @router.post("/onboarding/import")

@@ -1,7 +1,7 @@
 """Recruitment workspace: job openings, candidates, applications and the pipeline. Services commit."""
 from datetime import date
 
-from fastapi import APIRouter, Depends, File, Query, UploadFile
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Query, UploadFile
 from sqlalchemy.orm import Session
 
 from ...api.dependencies import CurrentUser, get_current_user, get_db, require
@@ -67,10 +67,14 @@ def check_candidates(job_id: int, body: CheckIn, cu: CurrentUser = Depends(requi
 
 
 @router.post("/jobs/{job_id}/resumes")
-async def upload_resumes(job_id: int, resume_files: list[UploadFile] = File(..., alias="files"), cu: CurrentUser = Depends(require(*MANAGE)),
-                         db: Session = Depends(get_db)):
-    """Candidates' resumes for one job. Answers per file: uploaded, duplicate or refused, with the reason."""
-    return resumes.upload(db, cu, job_id, await read_files(resume_files))
+async def upload_resumes(job_id: int, later: BackgroundTasks, resume_files: list[UploadFile] = File(..., alias="files"),
+                         cu: CurrentUser = Depends(require(*MANAGE)), db: Session = Depends(get_db)):
+    """Candidates' resumes for one job. Answers per file: uploaded, duplicate or refused, with the reason. They are read and
+    compared with the job right after the answer."""
+    out = resumes.upload(db, cu, job_id, await read_files(resume_files))
+    if out["uploaded"]:
+        later.add_task(files.read_soon)
+    return out
 
 
 @router.get("/jobs/{job_id}/resumes")
@@ -122,8 +126,10 @@ def resume_details(resume_id: int, body: resumes.DetailsIn, cu: CurrentUser = De
 
 
 @router.post("/resumes/{resume_id}/read-again")
-def read_resume_again(resume_id: int, cu: CurrentUser = Depends(require(*MANAGE)), db: Session = Depends(get_db)):
-    return resumes.read_again(db, cu, resume_id)
+def read_resume_again(resume_id: int, later: BackgroundTasks, cu: CurrentUser = Depends(require(*MANAGE)), db: Session = Depends(get_db)):
+    out = resumes.read_again(db, cu, resume_id)
+    later.add_task(files.read_soon)
+    return out
 
 
 @router.put("/resumes/{resume_id}/skills/{sid}")

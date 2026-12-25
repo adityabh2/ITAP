@@ -6,6 +6,7 @@ import difflib
 import hashlib
 import logging
 import re
+import threading
 import time
 from datetime import timedelta
 
@@ -19,6 +20,7 @@ from ...core.security import CurrentUser
 from ...integrations.ai import provider as ai_provider
 from ...integrations.ai import resume_ai
 from ...integrations.storage import evidence as storage
+from ...database import session as db_session
 from ...models import Resume, ResumeSkill, Skill, SystemSetting, User
 from ...services.audit import audit
 from ...utils import iso
@@ -29,6 +31,7 @@ log = logging.getLogger("itap.resumes")
 MAX_BYTES = 10 * 1024 * 1024
 TYPES = (".pdf", ".docx", ".txt")
 BATCH, TICK_BUDGET_S = 10, 5.0
+SOON_BUDGET_S = 60.0  # how long one upload may keep reading what else is waiting
 STUCK_AFTER = timedelta(minutes=10)
 MAX_TRIES = 3  # interrupted this often: a file that brings the worker down must not do it for ever
 UNREADABLE = "This file could not be read. Try again, or fill in the details by hand; the original is kept."
@@ -157,18 +160,23 @@ def process(db: Session, r: Resume) -> None:
 
 
 def process_queue(db: Session) -> int:
-    """Worker job: read waiting resumes one at a time, a few seconds per turn. A resume left half-read by a crash is taken
-    again; one that fails is marked with the reason and the others carry on."""
+    """Read waiting resumes one at a time, a few seconds per turn. A resume left half-read by a crash is taken again; one
+    that fails is marked with the reason and the others carry on. Called by the worker and right after an upload: each
+    file is claimed in one statement, so two readers never take the same one."""
     until, n = time.monotonic() + TICK_BUDGET_S, 0
     while n < BATCH and time.monotonic() < until:
         now = clock.now()
-        r = db.scalar(select(Resume).where(or_(Resume.status == "queued",
-                                               (Resume.status == "processing") & (Resume.started_at < now - STUCK_AFTER)))
-                      .order_by(Resume.id).limit(1))
-        if r is None:
+        waiting = or_(Resume.status == "queued", (Resume.status == "processing") & (Resume.started_at < now - STUCK_AFTER))
+        rid = db.scalar(select(Resume.id).where(waiting).order_by(Resume.id).limit(1))
+        if rid is None:
             break
-        rid, n = r.id, n + 1
-        r.tries, r.started_at, r.status = r.tries + 1, now, "processing"
+        mine = db.execute(update(Resume).where(Resume.id == rid, waiting).values(tries=Resume.tries + 1, started_at=now, status="processing")
+                          .execution_options(synchronize_session=False)).rowcount
+        if not mine:  # somebody else took it in between
+            db.rollback()
+            continue
+        n += 1
+        r = db.get(Resume, rid, populate_existing=True)
         if r.record_id:
             from ...models import OnboardingRecord
             db.execute(update(OnboardingRecord).where(OnboardingRecord.id == r.record_id, OnboardingRecord.status == "uploaded")
@@ -189,6 +197,28 @@ def process_queue(db: Session) -> int:
                            .values(status="failed", error=UNREADABLE))
             db.commit()
     return n
+
+
+_reading = threading.Lock()
+
+
+def read_soon() -> None:
+    """Runs after the answer to an upload was sent, so a resume is read at once instead of at the worker's next turn. One
+    reader per process: the one already at work also takes what arrives meanwhile, and the worker takes anything left."""
+    if not _reading.acquire(blocking=False):
+        return
+    try:
+        from ...workers.worker import disabled_jobs
+        until = time.monotonic() + SOON_BUDGET_S
+        with db_session.SessionLocal() as db:
+            if "read_resumes" in disabled_jobs(db):  # switched off in the Automation Center
+                return
+            while time.monotonic() < until and process_queue(db):
+                pass
+    except Exception:  # noqa: BLE001 - the upload is saved; the worker reads it
+        log.exception("reading right after the upload failed")
+    finally:
+        _reading.release()
 
 
 def again(db: Session, cu: CurrentUser, r: Resume) -> None:

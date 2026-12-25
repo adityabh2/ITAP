@@ -5,13 +5,13 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Check, Download, FileUp, Minus, RotateCcw, Trash2 } from "lucide-react";
-import { Badge, Button, Card, CardHeader, ConfirmButton, Dialog, DialogClose, EmptyState, ErrorBox, Field, Input, KeyValue, Loading, ProgressBar } from "@/components/ui";
+import { Badge, Button, Card, CardHeader, ConfirmButton, Dialog, EmptyState, ErrorBox, Field, Input, KeyValue, Loading, type ButtonProps } from "@/components/ui";
 import { useAction } from "@/hooks/useApi";
 import { del, download, get, post, put } from "@/services/api-client";
 import { cn } from "@/utils";
-import { ResumeUpload } from "@/features/onboarding/ResumeUpload";
 import { SkillReview, type SkillChange } from "@/features/onboarding/SkillReview";
 import type { ResumeData } from "@/features/onboarding/model";
+import { MatchRing } from "./MatchRing";
 import { RECRUITMENT_KEYS, resumeStep, STAGE_LABELS, type JobResume, type Wanted } from "./model";
 
 type Listing = { job: string; job_experience: string | null; resumes: JobResume[]; reading: number };
@@ -70,21 +70,19 @@ export function ResumeDialog({ id, manage, onClose }: { id: number; manage: bool
 
 type Confirmed = { added: number; results: { id: number; filename: string; result: string; message: string | null }[] };
 /** Adds the people behind these resumes in one go. Only those with a name and exactly one address are ever offered. */
-export function ConfirmReady({ ids, onDone }: { ids: number[]; onDone?: () => void }) {
+export function ConfirmReady({ ids, onDone, verb = "Confirm", size = "sm" }: { ids: number[]; onDone?: () => void; verb?: string; size?: ButtonProps["size"] }) {
   const go = useAction(() => post<Confirmed>("/recruitment/resumes/confirm", { ids }), { invalidate: RECRUITMENT_KEYS, onSuccess: onDone,
     success: (r: Confirmed) => { const left = r.results.filter((x) => !["added", "already"].includes(x.result)); return `${r.added} ${r.added === 1 ? "candidate" : "candidates"} added${left.length ? `. ${left.length} not added: ${left[0].message}` : ""}`; } });
   if (!ids.length) return null;
-  return <Button size="sm" loading={go.isPending} onClick={() => go.mutate(undefined)}><Check className="h-3.5 w-3.5" /> Confirm {ids.length} {ids.length === 1 ? "candidate" : "candidates"}</Button>;
+  return <Button size={size} loading={go.isPending} onClick={() => go.mutate(undefined)}><Check className="h-3.5 w-3.5" /> {verb} {ids.length} {ids.length === 1 ? "candidate" : "candidates"}</Button>;
 }
 
-export function JobResumes({ jobId, manage, active }: { jobId: number; manage: boolean; active: boolean }) {
+export function JobResumes({ jobId, manage, active, onAdd }: { jobId: number; manage: boolean; active: boolean; onAdd: () => void }) {
   const q = useQuery({ queryKey: ["recruitment", "resumes", jobId], queryFn: () => get<Listing>(`/recruitment/jobs/${jobId}/resumes`), refetchInterval: (s) => (s.state.data?.reading ? 3000 : false) });
-  const [upload, setUpload] = useState(false);
   const [open, setOpen] = useState<number | null>(null);
   const [all, setAll] = useState(false);
-  const refresh = useAction(async () => undefined, { invalidate: RECRUITMENT_KEYS });
   const rows = q.data?.resumes ?? [];
-  const add = manage && active && <Button size="sm" variant="secondary" onClick={() => setUpload(true)}><FileUp className="h-3.5 w-3.5" /> Upload resumes</Button>;
+  const add = manage && active && <Button size="sm" variant="secondary" onClick={onAdd}><FileUp className="h-3.5 w-3.5" /> Upload resumes</Button>;
   return (
     <Card className="mb-4">
       <CardHeader title="Resumes" description="Best match with this job's skills first. A match helps you read in order; it decides nothing." actions={rows.length > 0 && <span className="flex flex-wrap gap-2">{manage && active && <ConfirmReady ids={rows.filter((r) => resumeStep(r).can === "confirm").map((r) => r.id)} />}{add}</span>} />
@@ -96,10 +94,10 @@ export function JobResumes({ jobId, manage, active }: { jobId: number; manage: b
           <ul className="divide-y divide-slate-100">
             {(all ? rows : rows.slice(0, 8)).map((r) => (
               <li key={r.id}><button type="button" onClick={() => setOpen(r.id)} className="flex w-full flex-wrap items-center gap-x-5 gap-y-2 px-5 py-3 text-left transition-colors hover:bg-slate-50">
+                <MatchRing size={44} percent={r.match?.percent ?? null} reading={["queued", "processing"].includes(r.status)} />
                 <span className="min-w-[12rem] flex-1"><span className="block truncate text-sm font-medium text-slate-900">{r.name ?? r.filename}</span>
                   <span className="block truncate text-xs text-slate-500">{[r.email, r.experience_years != null ? `${r.experience_years} years` : null].filter(Boolean).join(" · ") || "No e-mail found"}</span></span>
-                <span className="w-44">{r.match?.percent != null ? <><span className="mb-1 flex justify-between text-xs"><span className="text-slate-500">{r.match.required.filter((s) => s.found).length} of {r.match.required.length} required</span><b className="tabular-nums text-slate-900">{r.match.percent}%</b></span><ProgressBar value={r.match.percent} /></>
-                  : <span className="text-xs text-slate-500">{["queued", "processing"].includes(r.status) ? "Reading" : "No match worked out"}</span>}</span>
+                <span className="w-40 text-xs text-slate-500">{r.match?.percent != null ? `${r.match.required.filter((s) => s.found).length} of ${r.match.required.length} required skills` : ["queued", "processing"].includes(r.status) ? "Reading" : "No match worked out"}</span>
                 <span className="w-36 text-right">{r.stage ? <Badge tone="slate">{STAGE_LABELS[r.stage] ?? r.stage}</Badge> : <Badge tone={resumeStep(r).tone}>{resumeStep(r).label}</Badge>}</span>
               </button></li>
             ))}
@@ -107,9 +105,6 @@ export function JobResumes({ jobId, manage, active }: { jobId: number; manage: b
           {rows.length > 8 && <div className={cn("border-t border-slate-100 px-5 py-2 text-center")}><Button size="sm" variant="ghost" onClick={() => setAll(!all)}>{all ? "Show fewer" : `Show all ${rows.length}`}</Button></div>}
         </>
       )}
-      <Dialog open={upload} onOpenChange={setUpload} title="Upload candidates' resumes" description="Each resume is read and compared with this job. Nobody is contacted." footer={<DialogClose asChild><Button>Done</Button></DialogClose>}>
-        <ResumeUpload url={`/recruitment/jobs/${jobId}/resumes`} onDone={() => refresh.mutate(undefined)} />
-      </Dialog>
       {open != null && <ResumeDialog key={open} id={open} manage={manage} onClose={() => setOpen(null)} />}
     </Card>
   );

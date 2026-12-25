@@ -1,5 +1,18 @@
 # TALVO: Acceptance Report
 
+## Faster loading, simpler adding of candidates (25 Dec 2026, later)
+
+| What | Result |
+|---|---|
+| Site files are sent compressed | Scripts and styles of the first visit: about 160 KB instead of 540 KB (worked out from the built files). The nginx settings could not be run on the test computer; the image build now checks them and stops if they are wrong |
+| Code of the other menu pages is fetched while the browser is idle, or when the pointer reaches the entry | Built; type check and existing tests pass |
+| A resume is read right after its upload, not at the worker's next turn | Tested. In the browser four short text resumes showed their match 0.5 to 1.5 seconds after the drop. Six readers at once on PostgreSQL: 40 files, each read once |
+| One window to add candidates: drop resumes and see the match, or type details | Tested, and used in the browser in light and dark and at 375 px |
+| Colours of dialogs, tiles, job cards and matches | Looked at in the browser on the recruitment pages |
+| Automated tests | PostgreSQL 846 passed, 5 skipped, those 5 passed separately; SQLite 845 passed, 6 skipped; frontend 299 passed; build, type check and lint clean |
+
+Not tested: large scanned or many-page PDF files, reading with the real AI service, and the speed of the live site after release.
+
 ## Ultimate final product (25 Dec 2026)
 
 The work is on the local `main` branch. It is not on the live server. What was found and changed is in `IMPLEMENTATION_AUDIT.md`.

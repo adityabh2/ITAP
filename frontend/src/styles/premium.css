@@ -9,11 +9,14 @@
 .dash .grid > *:nth-child(n + 4) { animation-delay: 0.24s; }
 
 /* ------------------------------------------------------------------ dashboard tiles and charts (2026-12-24) */
-/* Quiet on purpose: white cards, one hairline border, colour only where it carries meaning. */
-.kpi { padding: 16px 18px; border-radius: var(--radius-md); }
+/* Each tile carries its own colour: a wash from the corner and a filled icon. The figures stay in ink. */
+.kpi { padding: 16px 18px; border-radius: var(--radius-md);
+  background: linear-gradient(150deg, color-mix(in srgb, var(--kpi-c, var(--brand)) 13%, var(--card-solid)), var(--card-solid) 62%);
+  border-color: color-mix(in srgb, var(--kpi-c, var(--brand)) 24%, var(--card-border)); }
 .kpi .figure { font-size: 28px; }
-.kpi-icon { width: 32px; height: 32px; border-radius: 9px; color: var(--kpi-c, var(--brand)) !important;
-  background: color-mix(in srgb, var(--kpi-c, var(--brand)) 12%, var(--card-solid)) !important; box-shadow: none; }
+.kpi-icon { width: 32px; height: 32px; border-radius: 9px; color: #fff !important;
+  background: linear-gradient(140deg, color-mix(in srgb, var(--kpi-c, var(--brand)) 78%, #fff), color-mix(in srgb, var(--kpi-c, var(--brand)) 88%, #101b36)) !important;
+  box-shadow: 0 8px 16px -9px var(--kpi-c, var(--brand)); }
 .kpi-icon svg { width: 16px; height: 16px; }
 .chart-title { font-size: 14.5px; }
 .recharts-line-curve { stroke-linecap: round; stroke-linejoin: round; }
@@ -22,6 +25,48 @@
 .recharts-default-tooltip { border-radius: 10px !important; border: 1px solid var(--line) !important; padding: 8px 11px !important;
   background: var(--card-solid) !important; box-shadow: var(--shadow-raised) !important; }
 .recharts-tooltip-label { font-weight: 600; color: var(--ink) !important; margin-bottom: 4px !important; }
+
+/* ------------------------------------------------------------------ dialogs, adding candidates, skill match (2026-12-25) */
+.dialog-head { background: linear-gradient(100deg, color-mix(in srgb, var(--accent-indigo) 13%, var(--card-solid)), color-mix(in srgb, var(--accent-violet) 9%, var(--card-solid)) 45%, var(--card-solid) 85%); }
+.dialog-icon { display: grid; place-items: center; flex: none; width: 38px; height: 38px; border-radius: 11px; color: #fff;
+  background: linear-gradient(140deg, #3157e0, #7c5cf0); box-shadow: 0 10px 18px -10px #5a59e8; }
+.dialog-icon svg { width: 19px; height: 19px; }
+
+.drop-zone { border: 2px dashed color-mix(in srgb, var(--brand) 34%, var(--line)); border-radius: var(--radius-lg, 16px);
+  background: linear-gradient(160deg, color-mix(in srgb, var(--accent-indigo) 8%, var(--card-solid)), color-mix(in srgb, var(--accent-violet) 7%, var(--card-solid)));
+  transition: border-color 0.2s, transform 0.25s var(--ease-standard), box-shadow 0.25s; }
+.drop-zone:hover { border-color: var(--brand); }
+.drop-zone[data-over] { border-color: var(--brand); border-style: solid; transform: scale(1.01); box-shadow: 0 0 0 5px color-mix(in srgb, var(--brand) 14%, transparent); }
+.drop-icon { display: grid; place-items: center; width: 48px; height: 48px; margin-bottom: 10px; border-radius: 15px; color: #fff;
+  background: linear-gradient(140deg, #3157e0, #7c5cf0); box-shadow: 0 12px 22px -12px #5a59e8; transition: transform 0.3s var(--ease-standard); }
+.drop-zone[data-small] .drop-icon { width: 38px; height: 38px; margin: 0; border-radius: 11px; } .drop-zone[data-small] .drop-icon svg { width: 19px; height: 19px; }
+.drop-icon svg { width: 24px; height: 24px; }
+.drop-zone:hover .drop-icon, .drop-zone[data-over] .drop-icon { transform: translateY(-4px); }
+
+/* Match colours: strong green, partial blue, low amber. A low match is not an error, so it is never red. */
+.match-ring, .match-card { --m: var(--mut); }
+[data-band="strong"] { --m: var(--accent-teal); } [data-band="partial"] { --m: var(--accent-indigo); } [data-band="low"] { --m: var(--accent-amber); }
+.match-ring { position: relative; display: inline-grid; place-items: center; flex: none; }
+.match-ring svg { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
+.match-ring circle { fill: none; stroke: color-mix(in srgb, var(--m) 18%, transparent); stroke-width: 4.5; }
+.match-ring .arc { stroke: var(--m); stroke-linecap: round; stroke-dasharray: var(--p) 100; animation: match-in 0.9s var(--ease-standard); }
+.match-ring[data-band="none"] .arc { stroke-dasharray: 0 100; stroke: transparent; }
+.match-ring[data-reading] .arc { stroke: var(--brand); stroke-dasharray: 26 100; }
+.match-ring[data-reading] svg { animation: match-spin 0.9s linear infinite; }
+.match-ring b { font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -0.03em; color: var(--ink); }
+@keyframes match-in { from { stroke-dasharray: 0 100; } }
+@keyframes match-spin { from { transform: rotate(-90deg); } to { transform: rotate(270deg); } }
+.match-card { padding: 14px; border: 1px solid color-mix(in srgb, var(--m) 30%, var(--card-border)); border-radius: 14px;
+  background: linear-gradient(110deg, color-mix(in srgb, var(--m) 9%, var(--card-solid)), var(--card-solid) 55%); animation: rise-in 0.4s var(--ease-standard) backwards; }
+.skill-chip { display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 9px 0 7px; border-radius: 999px; font-size: 11.5px; font-weight: 500;
+  color: var(--mut); background: color-mix(in srgb, var(--mut) 10%, transparent); }
+.skill-chip svg { width: 12px; height: 12px; }
+.skill-chip[data-found] { color: var(--success-ink); background: var(--success-soft); }
+
+.job-card { --j: var(--accent-teal); position: relative; overflow: hidden; background: linear-gradient(155deg, color-mix(in srgb, var(--j) 9%, var(--card-solid)), var(--card-solid) 48%);
+  transition: border-color 0.25s, box-shadow 0.25s; }
+.job-card[data-status="draft"] { --j: var(--accent-amber); } .job-card[data-status="closed"] { --j: var(--mut); }
+.job-card:hover { border-color: color-mix(in srgb, var(--j) 45%, var(--card-border)); box-shadow: 0 18px 32px -26px var(--j); }
 
 @media (prefers-reduced-motion: reduce) {
   /* Every CSS animation and transition, including Tailwind animate-* and inline SVG animations. JS-driven motion
