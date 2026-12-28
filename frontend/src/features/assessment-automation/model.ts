@@ -22,7 +22,7 @@ export type RunStatus = "needs_approval" | "short" | "approved" | "published" | 
 export type Run = {
   id: number; rule_id: number; rule: string; trigger: Trigger; needs_approval: boolean; status: RunStatus; opens_at: string; closes_at: string; message: string | null;
   people: number; included: number; questions: number | null; duration_minutes: number | null; mode: "normal" | "proctored"; assessment_id: number | null;
-  campaign_status: string | null; decided_by: string | null; decided_at: string | null; created_at: string;
+  campaign_id: number | null; campaign_status: string | null; decided_by: string | null; decided_at: string | null; created_at: string;
 };
 export type RunDetail = Run & {
   skills: string[]; personal: boolean;
@@ -58,7 +58,7 @@ const ordinal = (n: number) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? "th" : ["
 export function whenText(trigger: Trigger, c: Pick<RuleConfig, "weekday" | "month_day" | "open_after_days" | "time"> & { starts_on?: string | null }): string {
   if (trigger === "fortnightly") return c.starts_on ? `Every second ${DAYS[(new Date(`${c.starts_on}T12:00:00Z`).getUTCDay() + 6) % 7]} at ${c.time}` : `Every two weeks at ${c.time}`;
   if (trigger === "weekly") return `Every ${DAYS[c.weekday]} at ${c.time}`;
-  if (trigger === "monthly") return `${c.month_day > 28 ? "Last days" : "The " + ordinal(c.month_day)} of every month at ${c.time}`.replace("Last days of", `The ${ordinal(c.month_day)} (or last day) of`);
+  if (trigger === "monthly") return `The ${c.month_day === 31 ? "last day" : ordinal(c.month_day) + (c.month_day > 28 ? " (or last day)" : "")} of every month at ${c.time}`;
   return c.open_after_days ? `${c.open_after_days} ${c.open_after_days === 1 ? "day" : "days"} after joining, at ${c.time}` : `On the day of joining, at ${c.time}`;
 }
 

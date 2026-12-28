@@ -21,6 +21,20 @@ export type Summary = {
   flag_weeks: { start: string; label: string; raised: number; reviewed: number }[] | null;
 };
 
+/** One examination in the control centre. `interruptions` and `alerts` are null for people who may not open incidents. */
+export type ControlRow = { instance_id: number; name: string; departments: string[]; participants: number; completed: number; in_progress: number; opens_at: string; closes_at: string;
+  duration_minutes: number | null; mode: string | null; published: boolean; interruptions: number | null; alerts: number | null };
+export type Control = { generated_at: string; live: ControlRow[]; upcoming: ControlRow[];
+  kpis: { active: number; upcoming: number; completed: number; pending_attempts: number; writing_now: number; flagged_sessions: number | null; pending_reviews: number | null } };
+
+/** "Closes in 2 h 5 min", in the largest two units that matter. */
+export function timeLeft(closes: string, now = Date.now()): string {
+  const m = Math.max(0, Math.round((new Date(closes).getTime() - now) / 60_000));
+  if (!m) return "Closing now";
+  const d = Math.floor(m / 1440), h = Math.floor((m % 1440) / 60);
+  return `Closes in ${d ? `${d} d${h ? ` ${h} h` : ""}` : h ? `${h} h${m % 60 ? ` ${m % 60} min` : ""}` : `${m} min`}`;
+}
+
 /** The figures shown to people who may not open results (from section `analytics`). */
 export type BasicKpis = { employees: number; active_employees: number; completed: number; average_percent: number | null; pending_reviews: number };
 

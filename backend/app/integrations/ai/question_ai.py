@@ -14,7 +14,7 @@ import logging
 from collections import Counter
 
 from ...core.config import settings
-from . import gemini, provider
+from . import gemini, provider, usage
 
 log = logging.getLogger("itap.question_gen")
 
@@ -180,13 +180,15 @@ def generate_items(ctx, difficulties: list[str]) -> list | None:
     except ImportError:
         return None
     try:
-        response = _client().messages.create(
-            model=settings.question_gen_model,
-            max_tokens=16000,
-            system=SOURCE_SYSTEM_PROMPT if getattr(ctx, "material", None) else SYSTEM_PROMPT,
-            messages=[{"role": "user", "content": build_prompt(ctx, difficulties)}],
-            output_config={"format": {"type": "json_schema", "schema": OUTPUT_SCHEMA}},
-        )
+        with usage.track("questions", "anthropic", settings.question_gen_model) as call:
+            response = _client().messages.create(
+                model=settings.question_gen_model,
+                max_tokens=16000,
+                system=SOURCE_SYSTEM_PROMPT if getattr(ctx, "material", None) else SYSTEM_PROMPT,
+                messages=[{"role": "user", "content": build_prompt(ctx, difficulties)}],
+                output_config={"format": {"type": "json_schema", "schema": OUTPUT_SCHEMA}},
+            )
+            call.answered(response)
     except anthropic.APIConnectionError as e:  # includes timeouts
         log.warning("Question generation: Claude unreachable (%s); using templates", type(e).__name__)
         return None
@@ -241,7 +243,7 @@ def ai_review(context: str, questions: list[dict]) -> list[dict] | None:
         return None
     if provider.active() == "gemini":
         text = gemini.complete(REVIEW_SYSTEM_PROMPT, build_review_prompt(context, questions), schema=REVIEW_SCHEMA,
-                               max_tokens=4000, timeout=settings.question_gen_timeout_seconds)
+                               max_tokens=4000, timeout=settings.question_gen_timeout_seconds, purpose="question_review")
         raw = _json_field(text, "reviews", "Question review") if text else None
         return None if raw is None else _align_reviews(raw, len(questions))
     try:
@@ -249,11 +251,13 @@ def ai_review(context: str, questions: list[dict]) -> list[dict] | None:
     except ImportError:
         return None
     try:
-        response = _client().messages.create(
-            model=settings.question_gen_model, max_tokens=4000, system=REVIEW_SYSTEM_PROMPT,
-            messages=[{"role": "user", "content": build_review_prompt(context, questions)}],
-            output_config={"format": {"type": "json_schema", "schema": REVIEW_SCHEMA}},
-        )
+        with usage.track("question_review", "anthropic", settings.question_gen_model) as call:
+            response = _client().messages.create(
+                model=settings.question_gen_model, max_tokens=4000, system=REVIEW_SYSTEM_PROMPT,
+                messages=[{"role": "user", "content": build_review_prompt(context, questions)}],
+                output_config={"format": {"type": "json_schema", "schema": REVIEW_SCHEMA}},
+            )
+            call.answered(response)
     except anthropic.AnthropicError as e:
         log.warning("Question review: Claude call failed (%s); questions stay drafts", type(e).__name__)
         return None

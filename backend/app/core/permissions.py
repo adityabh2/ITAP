@@ -43,8 +43,8 @@ PERMISSIONS: dict[str, str] = {
 }
 
 # Built-in roles: code -> (display name, permissions). Codes are stable identifiers used in code and data; only the
-# display names follow the product spec (Super Administrator, Administrator, Department Head, Manager, Assessment
-# Reviewer, Employee). Assessment Manager and Performance Reviewer are additional built-in roles.
+# display names follow the product spec (Super Administrator, Administrator, Department Head, Manager, Reviewer / Proctor,
+# Employee). Examination Administrator, HR Administrator and Performance Reviewer are additional built-in roles.
 ROLE_DEFS: dict[str, tuple[str, list[str]]] = {
     "super_admin": ("Super Administrator", list(PERMISSIONS)),
     "org_admin": ("Administrator", [
@@ -53,15 +53,16 @@ ROLE_DEFS: dict[str, tuple[str, list[str]]] = {
         "reports.view", "email.manage", "audit.view", "performance.cycles", "assessments.results", "integrity.view",
         "integrity.manage", "recruitment.manage", "recruitment.review",
     ]),
-    "hr_manager": ("HR Manager", [
+    "hr_manager": ("HR Administrator", [
         "employees.view", "employees.manage", "registrations.approve", "onboarding.manage", "onboarding.approve", "reports.view",
     ]),
     # Recruitment only: no access to the employee directory, performance reviews or skill ratings.
     "recruiter": ("Recruiter", ["recruitment.manage", "recruitment.review"]),
     "hiring_manager": ("Hiring Manager", ["recruitment.review"]),
-    "assessment_manager": ("Assessment Manager", [
+    # Everything about examinations, live monitoring and incidents included; no people administration, roles or settings.
+    "assessment_manager": ("Examination Administrator", [
         "questions.manage", "modules.manage", "assessments.manage", "assessments.results", "employees.view",
-        "reports.view",
+        "reports.view", "integrity.view", "integrity.manage", "exams.review", "evidence.view",
     ]),
     "department_head": ("Department Head", [
         "employees.view", "skills.rate", "work.manage", "work.verify", "goals.manage", "assessments.results",
@@ -76,7 +77,7 @@ ROLE_DEFS: dict[str, tuple[str, list[str]]] = {
         "employees.view", "skills.rate", "performance.review", "assessments.results", "development.manage",
     ]),
     # Assignment-scoped: a reviewer sees only the cases (review-queue items) assigned to them; no directory access.
-    "exam_reviewer": ("Assessment Reviewer", [
+    "exam_reviewer": ("Reviewer / Proctor", [
         "assessments.results", "exams.review", "evidence.view", "integrity.view",
     ]),
     "employee": ("Employee", []),
@@ -91,8 +92,8 @@ ROLE_SUMMARIES: dict[str, str] = {
     "super_admin": "Full control of TALVO, including granting Super Administrator. Keep to one or two people.",
     "org_admin": "Runs the organisation: profile, departments, designations, people, roles, skills and settings.",
     "hr_manager": "Brings people in: resumes, skill review, approvals, accounts and invitations, and the employee directory.",
-    "assessment_manager": "Builds the question bank and learning modules, and creates, publishes and schedules "
-                          "assessments.",
+    "assessment_manager": "Runs examinations from start to finish: question bank, schedules and automation, live monitoring, "
+                          "incidents and results. No people administration, roles or settings.",
     "department_head": "Leads a department: sees its people, assigns and verifies work, reviews and approves "
                        "monthly ratings.",
     "team_lead": "Manages direct and indirect reports: work, goals, skill ratings and development plans.",

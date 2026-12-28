@@ -1,10 +1,11 @@
 /**
- * Quick Create: who, what, when. A one-time examination goes through the same endpoint as the five-step builder, a repeating one becomes
- * an automation rule, so nothing here has rules of its own. Everything not asked is taken from the standard template: proctored, two warnings.
+ * Quick Create: who, what, when, then one last look. A one-time examination goes through the same endpoint as the five-step builder, a repeating one becomes
+ * an automation rule, so nothing here has rules of its own. Everything not asked is taken from the chosen template, the standard one
+ * to begin with: proctored, two warnings.
  */
 import { useEffect, useRef, useState } from "react";
 import { useQueryClient, useMutation } from "@tanstack/react-query";
-import { ArrowLeft, ArrowRight, CalendarClock, Repeat, Rocket, Save, SlidersHorizontal, Users } from "lucide-react";
+import { ArrowLeft, ArrowRight, BookmarkPlus, Repeat, Rocket, Save, SlidersHorizontal, Users } from "lucide-react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { Button, Checkbox, ChoiceCard, ChoiceGroup, EmptyState, ErrorBox, Field, Input, Loading, Select } from "@/components/ui";
@@ -21,10 +22,13 @@ import { OwnQuestions } from "./OwnQuestions";
 import { cleanTargets, hasTargets, useAudiencePreview } from "./studio/Audience";
 import { cfgBody, levelMix, LEVELS, proctoredSecurity, suggestLevel, toCfg, useDesignationProfile, usePrecheck, useTemplateList, type Cfg, type FixKind, type Mix, type Template } from "./studio/api";
 import { GenerateDialog, GeneratedReview, splitByMix, type GenItem } from "./studio/GenerateQuestions";
+import { SaveTemplateDialog } from "./studio/SaveTemplate";
 import { ShortfallPanel } from "./studio/ShortfallPanel";
-import { FREQUENCIES, audienceTargets, newQuick, pickOf, quickProblem, ruleBody, whenOf, type Quick } from "./quick";
+import { QuickReview } from "./QuickReview";
+import { FREQUENCIES, audienceTargets, endsMonth, newQuick, pickOf, quickProblem, ruleBody, whenOf, type Often, type Quick } from "./quick";
 
-const STEPS = ["Audience", "Skills & questions", "Schedule"] as const;
+const STEPS = ["Audience", "Skills & questions", "Schedule", "Review"] as const;
+const LAST = STEPS.length - 1;
 
 export default function QuickCreate() {
   const { can } = useAuth();
@@ -32,22 +36,27 @@ export default function QuickCreate() {
   if (!can("assessments.manage")) return <EmptyState icon={<Users />} title="You cannot create examinations" description="Creating and publishing needs the assessment management permission." />;
   if (templates.error) return <ErrorBox error={templates.error} onRetry={() => templates.refetch()} />;
   if (!templates.data) return <Loading />;
-  const t = templates.data.find((x) => x.standard) ?? templates.data.find((x) => x.key === "custom") ?? templates.data[0];
-  return <Quick3 t={t} />;
+  return <Quick3 list={templates.data} />;
 }
 
-function Quick3({ t }: { t: Template }) {
+function Quick3({ list }: { list: Template[] }) {
+  const [params] = useSearchParams();
+  const [t, setT] = useState<Template>(() => list.find((x) => x.key === params.get("template")) ?? list.find((x) => x.standard) ?? list.find((x) => x.key === "custom") ?? list[0]);
   const nav = useNavigate();
   const qc = useQueryClient();
   const { can } = useAuth();
   const [step, setStep] = useState(0);
   const [reached, setReached] = useState(0);
-  const [q, setQ] = useState<Quick>(newQuick);
+  const [q, setQ] = useState<Quick>(() => {
+    const often = FREQUENCIES.find((x) => x.key === params.get("often"))?.key as Often | undefined;
+    return { ...newQuick(), ...(often ? { often } : {}), ...(t.skill_ids.length ? { personal: false, skill_ids: t.skill_ids } : {}) };
+  });
   const [cfg, setCfg] = useState<Cfg>(() => toCfg(t));
   const [touched, setTouched] = useState(false);
   const [tried, setTried] = useState(false);
   const [gen, setGen] = useState<Mix | null>(null);
   const [made, setMade] = useState<GenItem[]>([]);
+  const [keep, setKeep] = useState(false);
   const key = useRef(newRequestKey());
   const top = useRef<HTMLDivElement>(null);
   const set = (p: Partial<Quick>) => setQ((x) => ({ ...x, ...p }));
@@ -59,7 +68,13 @@ function Quick3({ t }: { t: Template }) {
     set({ campaign_id: c?.id ?? null, ...pick });
     if (c && hasTargets(c.audience) && !pick) toast.message("The people of this campaign were chosen in more than one way. Choose them here, or use the full builder.");
   };
-  const [params] = useSearchParams();
+  // Another template brings its own settings and skills; the name, the people and the dates stay.
+  const start = (k: string) => {
+    const next = list.find((x) => x.key === k);
+    if (!next) return;
+    setT(next); setCfg(toCfg(next)); setTouched(false);
+    if (next.skill_ids.length) set({ personal: false, own: false, skill_ids: next.skill_ids });
+  };
   const wanted = Number(params.get("campaign")) || null, campaigns = useExamCampaigns(), filled = useRef(false);
   useEffect(() => {
     const c = campaigns.data?.find((x) => x.id === wanted);
@@ -76,7 +91,7 @@ function Quick3({ t }: { t: Template }) {
   const paperKey = JSON.stringify(paper), ready = step >= 1 && !!total && !q.own && (q.personal ? !bare.length : q.skill_ids.length > 0);
   useEffect(() => { const id = setTimeout(() => setAsked(ready ? paper : null), 350); return () => clearTimeout(id); }, [paperKey, ready]); // eslint-disable-line react-hooks/exhaustive-deps
   const check = usePrecheck(q.own ? null : asked);
-  const problem = (s: number) => quickProblem(s, q, { total, bare: bare.length, short: !q.own && check.data && !check.data.ok ? check.data.message : null, minutes: cfg.duration_minutes, questions: cfg.questions });
+  const problem = (s: number) => quickProblem(s, q, { total, bare: bare.length, short: !q.own && check.data && !check.data.ok ? check.data.message : null, minutes: cfg.duration_minutes, questions: cfg.questions, mine: t.scope === "personal" });
   const go = (n: number) => {
     if (n > step) { setTried(true); for (let s = step; s < n; s++) if (problem(s)) return; }
     setTried(false); setStep(n); setReached((r) => Math.max(r, n)); top.current?.scrollIntoView({ block: "start" });
@@ -109,19 +124,18 @@ function Quick3({ t }: { t: Template }) {
     else if (kind === "allow_repeats") setCfg({ ...cfg, allow_repeats: true });
     else if (kind === "shared_paper") setCfg({ ...cfg, unique_papers: false });
     else if (kind === "lower" && value) setCfg({ ...cfg, questions: value });
-    else nav("/admin/assess/create");
+    else nav(`/admin/assess/create?template=${encodeURIComponent(t.key)}`);
   };
   const names = new Map<number, string>((skills.data ?? []).map((s: any) => [s.id, s.name]));
   const why = tried ? problem(step) : null;
   const repeat = q.often !== "once";
-  const auto = can("settings.manage");
   const genSkills = q.personal ? (check.data?.shortage ?? []).map((s) => ({ id: s.skill_id, name: s.skill })) : q.skill_ids.map((id) => ({ id, name: names.get(id) ?? "" }));
 
   return (
     <div ref={top} className="mx-auto max-w-4xl">
       <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
         <h1>Quick Create</h1>
-        <Button variant="ghost" size="sm" asChild><Link to="/admin/assess/create"><SlidersHorizontal className="h-4 w-4" aria-hidden /> Full builder</Link></Button>
+        <Button variant="ghost" size="sm" asChild><Link to={`/admin/assess/create?template=${encodeURIComponent(t.key)}`}><SlidersHorizontal className="h-4 w-4" aria-hidden /> Full builder</Link></Button>
       </div>
       <FlowSteps steps={STEPS} current={step} reached={reached} onStep={go} />
       <section key={step} className="flow-body mt-8 rounded-card border border-slate-200 bg-white p-6 shadow-card sm:p-8">
@@ -137,6 +151,9 @@ function Quick3({ t }: { t: Template }) {
 
         {step === 1 && <div className="space-y-6">
           <h2 className="text-xl font-semibold text-slate-900">What is it about?</h2>
+          <Field label="Template" hint={t.description || undefined}><Select value={t.key} onChange={(e) => start(e.target.value)}>
+            {([["system", "Ready-made"], ["organization", "Your organisation"], ["personal", "Only yours"]] as const).map(([scope, label]) => { const own = list.filter((x) => x.scope === scope); return own.length ? <optgroup key={scope} label={label}>{own.map((x) => <option key={x.key} value={x.key}>{x.name}</option>)}</optgroup> : null; })}
+          </Select></Field>
           <Field label="Name"><Input autoFocus maxLength={150} value={q.name} onChange={(e) => set({ name: e.target.value })} placeholder="Monthly skills check" /></Field>
           <ChoiceGroup label="Questions" className="grid gap-2 sm:grid-cols-3">
             <ChoiceCard title="Each person's own skills" selected={q.personal && !q.own} onClick={() => set({ personal: true, own: false })}>What their role requires and what they declared</ChoiceCard>
@@ -169,27 +186,31 @@ function Quick3({ t }: { t: Template }) {
             <Field label="Stays open"><Select value={q.window_hours} onChange={(e) => set({ window_hours: Number(e.target.value) })}>{[[4, "4 hours"], [8, "8 hours"], [24, "1 day"], [48, "2 days"], [72, "3 days"], [168, "7 days"]].map(([h, l]) => <option key={h} value={h}>{l}</option>)}</Select></Field>
             {repeat && <Field label="Last date" hint="Empty: no end"><Input type="date" min={q.date} value={q.until} onChange={(e) => set({ until: e.target.value })} /></Field>}
           </div>
+          {q.often === "monthly" && endsMonth(q.date) && <Checkbox label="Always on the last day of the month" checked={q.last_day} onChange={(v) => set({ last_day: v })} />}
           {repeat && <>
             <div><div className="label mb-2">Next six dates</div><UpcomingDates when={q.date && (!q.until || q.until >= q.date) ? whenOf(q) : null} /></div>
             <ChoiceGroup label="Approval" className="grid gap-2 sm:grid-cols-2">
               <ChoiceCard title="Approval required" selected={q.approval} onClick={() => set({ approval: true })}>Three days before each date you see the paper and who takes it, and approve</ChoiceCard>
-              <ChoiceCard title="Fully automatic" selected={!q.approval} disabled={!auto} onClick={() => set({ approval: false })}>{auto ? "Published by itself. If questions are missing, it waits and tells you" : "Only an administrator can choose this"}</ChoiceCard>
+              <ChoiceCard title="Fully automatic" selected={!q.approval} onClick={() => set({ approval: false })}>Published by itself. If questions are missing, it waits and tells you</ChoiceCard>
             </ChoiceGroup>
           </>}
-          <p className="flex items-start gap-3 border-t border-slate-100 pt-5 text-sm text-slate-700">{repeat ? <Repeat aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" /> : <CalendarClock aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" />}
-            <span><b className="font-semibold text-slate-900">{q.name.trim()}</b>: {q.own ? q.question_ids.length : cfg.questions} {(q.own ? q.question_ids.length : cfg.questions) === 1 ? "question" : "questions"} in {cfg.duration_minutes} minutes for {total} {total === 1 ? "person" : "people"}, {cfg.mode === "proctored" ? "proctored" : "not proctored"}.</span></p>
         </div>}
 
-        {step === 2 && repeat && check.data && !check.data.ok && <p className="mt-5 rounded-control border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">There are not enough questions yet. An examination that lacks questions waits, and you are told; nobody gets an incomplete paper.</p>}
+        {step === LAST && <QuickReview q={q} cfg={cfg} total={total} departments={[...new Set((aud.data?.rows ?? []).map((r) => r.department ?? "No department"))]} skills={q.skill_ids.map((id) => names.get(id) ?? `#${id}`)}
+          campaign={campaigns.data?.find((c) => c.id === q.campaign_id)?.name} template={t.name} onEdit={go} />}
+
+        {step >= 2 && repeat && check.data && !check.data.ok && <p className="mt-5 rounded-control border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">There are not enough questions yet. An examination that lacks questions waits, and you are told; nobody gets an incomplete paper.</p>}
         {why && <p role="alert" className="mt-5 text-sm font-medium text-red-700">{why}</p>}
         <div className="mt-4"><ErrorBox error={send.error} /></div>
         <div className={cn("mt-8 flex flex-wrap items-center gap-2", step ? "justify-between" : "justify-end")}>
           {step > 0 && <Button variant="ghost" onClick={() => go(step - 1)}><ArrowLeft className="h-4 w-4" aria-hidden /> Back</Button>}
-          {step < 2 ? <Button size="lg" onClick={() => go(step + 1)}>Continue <ArrowRight className="h-4 w-4" aria-hidden /></Button> : <span className="flex flex-wrap gap-2">
+          {step < LAST ? <Button size="lg" onClick={() => go(step + 1)}>{step === LAST - 1 ? "Review" : "Continue"} <ArrowRight className="h-4 w-4" aria-hidden /></Button> : <span className="flex flex-wrap gap-2">
+            <Button size="lg" variant="ghost" onClick={() => setKeep(true)}><BookmarkPlus className="h-4 w-4" aria-hidden /> Save as template</Button>
             <Button size="lg" variant="secondary" disabled={send.isPending} loading={send.isPending && send.variables === "draft"} onClick={() => submit("draft")}><Save className="h-4 w-4" aria-hidden /> Save draft</Button>
             <Button size="lg" disabled={send.isPending} loading={send.isPending && send.variables === "publish"} onClick={() => submit("publish")}>{repeat ? <><Repeat className="h-4 w-4" aria-hidden /> Start automation</> : <><Rocket className="h-4 w-4" aria-hidden /> Publish</>}</Button></span>}
         </div>
       </section>
+      {keep && <SaveTemplateDialog name={q.name.trim()} cfg={cfg} skillIds={q.personal || q.own ? [] : q.skill_ids} kind={t.kind} from={t} onClose={() => setKeep(false)} />}
       <GenerateDialog open={!!gen} onClose={() => setGen(null)} counts={gen ?? { easy: 0, medium: 0, hard: 0 }} qtypes={cfg.qtypes} skills={genSkills} modules={[]} moduleIds={[]} designationIds={targets.designation_ids}
         designations={(desigs.data ?? []).map((x: any) => ({ id: x.id, name: x.name }))} onGenerated={(items) => setMade((g) => [...items, ...g])} />
     </div>

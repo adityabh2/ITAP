@@ -56,7 +56,7 @@ function Rules({ manage, onEdit }: { manage: boolean; onEdit: (r: Rule | "new") 
             {r.waiting_for_profile > 0 && <p className="mt-1 text-xs text-amber-700">{r.waiting_for_profile} new {r.waiting_for_profile === 1 ? "person has" : "people have"} no skills on their profile yet, so nothing is prepared for them.</p>}
             {!!r.upcoming?.length && r.is_active && <div className="mt-3"><DateStrip items={r.upcoming} busy={skip.isPending} onSkip={manage ? (o) => skip.mutate({ id: r.id, day: o.day, skipped: !o.skipped }) : undefined} />{manage && <p className="mt-1.5 text-xs text-slate-500">Click a date to skip it.</p>}</div>}
           </div>
-          <div className="w-56 text-xs text-slate-600">{r.next_opens_at && <><div>Next: {fmtDateTime(r.next_opens_at)}</div><div className="text-slate-500">Prepared {fmtDateTime(r.next_prepared_at)}</div></>}
+          <div className="w-56 text-xs text-slate-600">{r.next_opens_at && <><div>Next: {fmtDateTime(r.next_opens_at)}</div><div className="text-slate-500">{r.next_prepared_at && new Date(r.next_prepared_at).getTime() > Date.now() ? `Will be prepared ${fmtDateTime(r.next_prepared_at)}` : "Is prepared within a few minutes"}</div></>}
             {r.last_run && <div className="mt-1 text-slate-500">Last: {RUN[r.last_run.status].label.toLowerCase()}</div>}</div>
           {manage && <div className="flex items-center gap-1">
             <Button size="sm" variant="secondary" onClick={() => onEdit(r)}>Edit</Button>

@@ -33,8 +33,8 @@ export function KpiTile({ icon, label, value, hint, delta, deltaLabel, tone = "i
   const series = (spark ?? []).filter((v): v is number => typeof v === "number");
   const body = (
     <>
-      <div className="flex items-center justify-between gap-2">
-        <span className="truncate text-[12px] font-medium text-slate-500">{label}</span>
+      <div className="flex items-start justify-between gap-2">
+        <span className="flex min-h-[32px] items-center text-[12px] font-medium leading-4 text-slate-500">{label}</span>
         <span aria-hidden className="kpi-icon" style={{ background: `var(--tint-${tone})`, color }}>{icon}</span>
       </div>
       {loading && <Skeleton className="mt-1.5 h-7 w-14" />}
@@ -56,5 +56,5 @@ export function KpiTile({ icon, label, value, hint, delta, deltaLabel, tone = "i
     </>
   );
   const style = { "--kpi-c": color } as CSSProperties;
-  return href ? <Link ref={link} to={href} className="kpi" style={style} aria-label={`${label}: open details`}>{body}</Link> : <div className="kpi" style={style}>{body}</div>;
+  return href ? <Link ref={link} to={href} className="kpi" style={style} aria-label={`${label}${loading || !["string", "number"].includes(typeof value) ? "" : `, ${value}`}: open details`}>{body}</Link> : <div className="kpi" style={style}>{body}</div>;
 }

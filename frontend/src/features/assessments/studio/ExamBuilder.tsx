@@ -32,6 +32,7 @@ import { CampaignField } from "../ExamCampaigns";
 import { pickOf } from "../quick";
 import { QuestionDialog } from "@/features/questions/QuestionDialog";
 import { DiffChip, QuestionPicker, useBankQuestions } from "./QuestionPicker";
+import { SaveTemplateDialog } from "./SaveTemplate";
 import { ShortfallPanel } from "./ShortfallPanel";
 import { CampaignProgress } from "@/components/shared/CampaignProgress";
 import { AudienceBreakdown, cleanTargets, hasTargets, useAudiencePreview } from "./Audience";
@@ -373,19 +374,6 @@ function Builder({ templates, initial, offerResume, prefillModule = null }: {
         toTop(); qc.invalidateQueries({ queryKey: ["exam-precheck"] }); qc.invalidateQueries({ queryKey: ["audience-preview"] });
       }
     } finally { setBusy(null); }
-  }
-
-  async function saveAsTemplate() {
-    if (!saveTpl) return;
-    // The chosen skills become the new template's default skills.
-    setBusy("tpl");
-    try {
-      const t = await post<Template>("/assessment-templates", { ...cfgBody({ ...d.cfg, skill_ids: d.skill_ids }), kind: d.kind, name: saveTpl.name.trim(), scope: saveTpl.scope, copy_from: d.template,
-        description: tpl ? `Based on “${tpl.name}”.` : undefined });
-      toast.success(`Template “${t.name}” saved — reuse it from the Exam Studio`);
-      qc.invalidateQueries({ queryKey: templatesKey });
-      setSaveTpl(null);
-    } catch (e) { toast.error((e as Error).message); } finally { setBusy(null); }
   }
 
   // Personal papers: the topics that are short first, then the rest of the catalogue.
@@ -869,21 +857,7 @@ function Builder({ templates, initial, offerResume, prefillModule = null }: {
           </div>
         )}
       </Dialog>
-      <Dialog open={!!saveTpl} onOpenChange={(o) => { if (!o) setSaveTpl(null); }} title="Save as a new template"
-        description="Saves these settings (and the chosen skills) as a reusable template. This exam is not created yet."
-        footer={<><Button variant="secondary" onClick={() => setSaveTpl(null)}>Cancel</Button><Button loading={busy === "tpl"} disabled={!saveTpl?.name.trim()} onClick={saveAsTemplate}>Save template</Button></>}>
-        {saveTpl && (
-          <div className="space-y-4">
-            <Field label="Template name"><Input autoFocus maxLength={120} value={saveTpl.name} onChange={(e) => setSaveTpl({ ...saveTpl, name: e.target.value })} /></Field>
-            <Field label="Who can use it">
-              <Select value={saveTpl.scope} onChange={(e) => setSaveTpl({ ...saveTpl, scope: e.target.value as "organization" | "personal" })}>
-                <option value="organization">Everyone who manages exams (Organization)</option>
-                <option value="personal">Only me (My templates)</option>
-              </Select>
-            </Field>
-          </div>
-        )}
-      </Dialog>
+      {saveTpl && tpl && <SaveTemplateDialog name={saveTpl.name} cfg={d.cfg} skillIds={d.skill_ids} kind={d.kind} from={tpl} onClose={() => setSaveTpl(null)} />}
     </div>
   );
 }

@@ -11,6 +11,7 @@ from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from ...core import clock
 from ...core.security import CurrentUser
 from ...models import Question, QuestionFlag, QuestionOption, Skill, WorkModule
 from ...services.audit import audit
@@ -123,7 +124,7 @@ def _apply(db: Session, q: Question, action: str, module_id: int | None, opts: d
             return f"Cannot approve a {q.status} question"
         if option_problems(q.qtype, opts.get(q.id, [])):
             return "Answer options need fixing first"
-        q.status = "active"
+        q.status, q.reviewed_at = "active", clock.now()
     elif action == "reject":
         if q.status != "draft":
             return "Only drafts can be rejected"

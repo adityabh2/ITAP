@@ -29,7 +29,7 @@ from ..question_allocation.service import _manager_ids as manager_ids
 from .schemas import NoticesIn, RuleIn, SkipIn, WhenIn
 
 log = logging.getLogger("itap.rules")
-MANAGE, ADMIN = "assessments.manage", "settings.manage"
+MANAGE = "assessments.manage"
 WAITING = ("needs_approval", "short", "failed")
 CHECK_AGAIN = timedelta(hours=1)
 MAX_TRIES = 5
@@ -69,8 +69,6 @@ def _check_rule(db: Session, cu: CurrentUser, body: RuleIn) -> None:
     if len(set(db.scalars(select(Skill.id).where(Skill.id.in_(body.skill_ids or [-1]), Skill.is_active.is_(True))))) != len(set(body.skill_ids)):
         raise HTTPException(422, "Unknown skill")
     ensure_exists(db, body.exam_campaign_id)
-    if not body.needs_approval and not cu.has(ADMIN):
-        raise HTTPException(403, "Only an administrator can let a rule publish without approval")
 
 
 def _store(rule: AssessmentRule, body: RuleIn) -> None:
@@ -105,8 +103,6 @@ def edit_rule(db: Session, cu: CurrentUser, rule_id: int, body: RuleIn) -> dict:
 
 def set_active(db: Session, cu: CurrentUser, rule_id: int, active: bool) -> dict:
     rule = get_or_404(db, AssessmentRule, rule_id, "Rule")
-    if active and not rule.needs_approval and not cu.has(ADMIN):
-        raise HTTPException(403, "Only an administrator can switch on a rule that publishes without approval")
     if active and not rule.is_active:
         rule.active_from = clock.now()  # nothing is caught up for the time it was off
     rule.is_active = active

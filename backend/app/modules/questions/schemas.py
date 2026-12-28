@@ -69,6 +69,8 @@ class QuestionOut(ApiModel):
     source: str | None
     options: list[OptionOut]
     usage_count: int
+    last_used_at: str | None = None
+    reviewed_at: str | None = None
 
 
 class QuestionList(ApiModel):

@@ -106,17 +106,16 @@ def test_a_shortage_is_reported_drafts_stay_drafts_and_it_recovers(f, admin, db,
     assert db.scalar(select(AssessmentRun.status)) == "needs_approval"
 
 
-def test_only_an_administrator_may_let_a_rule_publish_by_itself(f, admin, db, team):
+def test_whoever_runs_examinations_may_let_a_rule_publish_by_itself(f, admin, db, team):
     _questions(f, admin, team["skill"], 6)
     maker = f.user("maker@test.local", roles=("assessment_manager",))
-    _rule(f, maker, team, expect=403, needs_approval=False)
-    rule = _rule(f, admin, team, needs_approval=False)
-    f.api("PUT", "/assessment-automation/notices", maker, 403, json={"notify_open": False})
+    rule = _rule(f, maker, team, needs_approval=False)
+    f.api("PUT", "/assessment-automation/notices", maker, 403, json={"notify_open": False})  # organisation settings stay with administrators
     service.prepare_due(db)
     db.expire_all()
     assert db.scalar(select(AssessmentRun.status)) == "published" and db.scalar(select(func.count()).select_from(Assessment)) == 1
-    f.api("POST", f"/assessment-automation/rules/{rule['id']}/active", maker, 200, json={"is_active": False})
-    f.api("POST", f"/assessment-automation/rules/{rule['id']}/active", maker, 403, json={"is_active": True})
+    for on in (False, True):
+        f.api("POST", f"/assessment-automation/rules/{rule['id']}/active", maker, 200, json={"is_active": on})
 
 
 def test_a_joining_rule_takes_only_new_people_and_each_of_them_once(f, admin, db, team):

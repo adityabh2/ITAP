@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
 /** The recruiter's and the candidate's screens, rendered against recorded answers of the API. */
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import { Suspense, type ReactNode } from "react";
 import { AuthProvider } from "@/contexts/AuthContext";
 import AppRoutes from "@/app/routes";
+import { preloadPage } from "@/app/navigation";
 import { problem } from "./AssessmentBuilder";
 
 type Call = { method: string; path: string; body: any };
@@ -66,6 +67,9 @@ function open(path: string) {
 }
 const menu = () => within(screen.getAllByRole("navigation", { name: "Main" })[0]).getAllByRole("link").map((a) => a.textContent);
 const slow = { timeout: 15000 };
+
+// Compiling the first page takes long on a busy computer; that is not what these tests measure.
+beforeAll(() => preloadPage("/admin/recruitment/overview"), 90000);
 
 describe("menus", () => {
   it("a recruiter gets the recruitment workspace only, without a switch", async () => {

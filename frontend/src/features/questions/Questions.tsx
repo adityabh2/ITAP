@@ -10,7 +10,7 @@ import {
 import { ApiError, api, get, post, put, qs } from "@/services/api-client";
 import { useAction, useQuestionCategories, useSkills } from "@/hooks/useApi";
 import { useAuth } from "@/contexts/AuthContext";
-import { fmtDateTime, pct } from "@/utils";
+import { fmtDate, fmtDateTime, pct } from "@/utils";
 import { DIFFICULTIES, DIFF_TONE, QTYPES, QUESTION_STATUSES, qtypeLabel, questionStatusLabel } from "@/components/shared/assessment";
 import { useListParams, useSearchParam } from "@/hooks/useListParams";
 import { QualityView } from "@/features/questions/QualityView";
@@ -19,11 +19,13 @@ import { BulkBar, BulkSummary, type BulkResult } from "./BulkBar";
 import { QuestionDialog, numOrNull } from "./QuestionDialog";
 import { bulkBody, emptySelection, headerState, isSelected, selectAllMatching, selectedCount, syncFilter, togglePage, toggleOne, type Selection } from "./selection";
 
-function HistoryDialog({ id, onClose }: { id: number | null; onClose: () => void }) {
+function HistoryDialog({ id, onClose, canManage }: { id: number | null; onClose: () => void; canManage: boolean }) {
+  const review = useAction(() => post(`/questions/${id}/reviewed`), { success: "Marked as reviewed today", invalidate: [["questions"]] });
   const q = useQuery({ queryKey: ["questions", "history", id], queryFn: () => get<any[]>(`/questions/${id}/history`), enabled: !!id });
   return (
     <Dialog open={!!id} onOpenChange={(o) => !o && onClose()} wide title="Version history"
-      description="Each version is kept intact. Attempts reference the exact version they were served.">
+      description="Each version is kept intact. Attempts reference the exact version they were served."
+      footer={<><Button variant="secondary" onClick={onClose}>Close</Button>{canManage && q.data?.some((v) => v.id === id && v.status === "active") && <Button loading={review.isPending} onClick={() => review.mutate(undefined)}>Mark as reviewed</Button>}</>}>
       {q.isLoading ? <Loading /> : q.error ? <ErrorBox error={q.error} /> : !q.data?.length ? <EmptyState icon={<History />} title="No versions" /> : (
         <div className="space-y-3">
           {[...q.data].reverse().map((v) => (
@@ -176,8 +178,8 @@ function BankTab({ onEdit, canManage }: { onEdit: (q: any | null) => void; canMa
                   <Td>{skillName.get(q.skill_id) ?? <span className="text-slate-400">None</span>}</Td>
                   <Td>{q.module_name ?? <span className="text-slate-400">None</span>}</Td>
                   <Td><Badge tone={DIFF_TONE[q.difficulty]}>{q.difficulty[0].toUpperCase() + q.difficulty.slice(1)}</Badge></Td>
-                  <Td>{q.status === "draft" ? <Badge tone="amber">Waiting for approval</Badge> : <StatusBadge status={q.status} label={questionStatusLabel(q.status)} />}</Td>
-                  <Td className="text-right tabular-nums">{q.usage_count}</Td>
+                  <Td>{q.status === "draft" ? <Badge tone="amber">Waiting for approval</Badge> : <StatusBadge status={q.status} label={questionStatusLabel(q.status)} />}{q.reviewed_at && <span className="mt-1 block whitespace-nowrap text-xs text-slate-500">reviewed {fmtDate(q.reviewed_at)}</span>}</Td>
+                  <Td className="text-right tabular-nums">{q.usage_count}{q.last_used_at && <span className="block whitespace-nowrap text-xs text-slate-500">last {fmtDate(q.last_used_at)}</span>}</Td>
                   <Td className="whitespace-nowrap text-right">
                     {canManage && q.status === "active" && <Button size="sm" variant="ghost" onClick={() => onEdit(q)}><Pencil className="h-3.5 w-3.5" /> Edit</Button>}
                     {canManage && (q.status === "archived" || q.status === "blocked") && (
@@ -192,7 +194,7 @@ function BankTab({ onEdit, canManage }: { onEdit: (q: any | null) => void; canMa
           <DataPagination {...lp.pager(list.data.total)} noun="questions" />
         </>
       )}
-      <HistoryDialog id={historyId} onClose={() => setHistoryId(null)} />
+      <HistoryDialog canManage={canManage} id={historyId} onClose={() => setHistoryId(null)} />
     </Card>
   );
 }

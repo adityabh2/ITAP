@@ -1,5 +1,6 @@
 /**
- * Dashboard for administrators, HR and team leads: employees only (candidates have their own Recruitment Dashboard),
+ * The start page. Whoever runs examinations gets the Examination Control Centre (ControlCentre.tsx) and can switch to the view of their
+ * people; HR, department heads and team leads get the view of their people: employees only (candidates have their own Recruitment Dashboard),
  * within what the caller may see. In order: six figures, what happened this week beside what needs a person, scores
  * and completion, departments and skills, progress and integrity, then the employee table. Filters live in the
  * address bar and reach every figure except the to-do list, which always shows everything that is waiting. The page
@@ -7,6 +8,7 @@
  */
 import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, CalendarClock, CheckCircle2, ClipboardCheck, ClipboardList, FileSearch, RefreshCw, Target, UserCheck, Users } from "lucide-react";
+import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { ChartCard, FilterBar, Hero3D, KpiTile, RangeChips, SkillBars, useDateRange, useUrlFilters, type FilterDef } from "@/components/dashboard";
 import { DistributionBars, Donut, TrendArea } from "@/components/charts";
@@ -15,23 +17,22 @@ import { PendingRegistrationsCard } from "@/features/employees/PendingRegistrati
 import { pct } from "@/features/performance-centre/centre";
 import { useSetupStatus } from "@/features/setup/api";
 import { isEmptyOrganisation, needsSetup } from "@/features/setup/model";
-import type { Overview as Automation } from "@/features/assessment-automation/model";
 import { useAuth } from "@/contexts/AuthContext";
 import { get, qs } from "@/services/api-client";
 import { cn, fmtDateTime } from "@/utils";
+import { ControlCentre } from "./ControlCentre";
 import { PeriodBars, SkillBands, StatusSplit, type Series } from "./charts";
 import { EmployeeTable } from "./EmployeeTable";
-import { DepartmentGapsCard, PeopleAttentionCard, REVIEW_LABELS, SkillGapsCard, type Overview } from "./parts";
-import { OnboardingPanel, useOnboarding } from "./OnboardingPanel";
+import { DepartmentGapsCard, PeopleAttentionCard, SkillGapsCard, type Overview } from "./parts";
+import { OnboardingPanel } from "./OnboardingPanel";
+import { FLAGS, OUTCOME, ToDo } from "./shared";
 import { SetupChecklist } from "./SetupChecklist";
 import { change, completionOf, homeQuery, openOf, type BasicKpis, type Filters, type Summary } from "./summary";
 
 /** GET /dashboard/home: a section the caller may not see, or did not ask for, is null. */
 type Home = { overview: Overview | null; analytics: { kpis: BasicKpis } | null; summary: Summary | null };
 
-const OUTCOME: Series[] = [{ key: "completed", label: "Completed", tone: "good" }, { key: "open", label: "Not finished yet", tone: "open" }, { key: "missed", label: "Missed", tone: "look" }];
 const PROGRESS: Series[] = [{ key: "improved", label: "Improved", tone: "good" }, { key: "steady", label: "About the same", tone: "open" }, { key: "fell", label: "Fell", tone: "look" }];
-const FLAGS: Series[] = [{ key: "reviewed", label: "Reviewed", tone: "good" }, { key: "waiting", label: "Waiting for review", tone: "look" }];
 
 function greeting() {
   const h = new Date().getHours();
@@ -54,7 +55,20 @@ function useFilterOptions(withSkills: boolean) {
   };
 }
 
+const VIEWS = [["exams", "Examinations"], ["people", "People"]] as const;
+
 export default function Dashboard() {
+  const { can } = useAuth();
+  const [v, setV] = useUrlFilters(["view"] as const);
+  const runs = can("assessments.manage");
+  const view = runs && v.view !== "people" ? "exams" : "people";
+  const switcher = runs && can("employees.view") ? (
+    <span className="seg" role="group" aria-label="Dashboard view">{VIEWS.map(([key, label]) => (
+      <button key={key} type="button" className="seg-btn" aria-pressed={view === key} data-active={view === key || undefined} onClick={() => setV({ view: key === "people" ? key : undefined })}>{label}</button>))}</span>) : null;
+  return view === "exams" ? <ControlCentre switcher={switcher} notices={can("registrations.approve") ? <PendingRegistrationsCard /> : undefined} /> : <PeopleDashboard switcher={switcher} />;
+}
+
+function PeopleDashboard({ switcher }: { switcher: ReactNode }) {
   const { me, can } = useAuth();
   const range = useDateRange("quarter");
   const [f, setF] = useUrlFilters(["department_id", "designation_id", "user_id", "skill_id"] as const);
@@ -87,6 +101,7 @@ export default function Dashboard() {
         </>}
         ring={results ? { value: s?.kpis.completion_rate, label: "examinations completed" } : { value: home.data?.analytics?.kpis.average_percent, label: "average score" }}
         facts={o?.sessions ? [{ label: "open now", value: o.sessions.running.length, to: "/admin/exams/calendar" }, { label: "in the next 14 days", value: o.sessions.upcoming.length, to: "/admin/exams/calendar" }] : []} />
+      {switcher && <div className="flex justify-end">{switcher}</div>}
 
       {can("registrations.approve") && <PendingRegistrationsCard />}
       {!team && (can("org.manage") || can("settings.manage")) && needsSetup(setup.data) && setup.data && <SetupChecklist status={setup.data} />}
@@ -194,46 +209,6 @@ function Figures({ s, o, loading, filters, canBuild }: { s?: Summary; o?: Overvi
       <Upcoming o={o} loading={loading} canBuild={canBuild} />
     </div>
   </>;
-}
-
-/** Everything waiting for a decision, in one list. Independent of the filters. */
-function ToDo({ o, loading }: { o?: Overview; loading: boolean }) {
-  const { can } = useAuth();
-  const onb = useOnboarding(can("onboarding.manage") || can("onboarding.approve")).data;
-  const auto = useQuery({ queryKey: ["assessment-automation", "overview"], queryFn: () => get<Automation>("/assessment-automation/overview"), enabled: can("assessments.manage"), refetchInterval: 60_000 }).data;
-  if (loading) return <SkeletonCard lines={6} />;
-  const st = onb?.counts.stages ?? {};
-  const mine = [
-    { key: "invite_failed", title: "Invitations that were not delivered", count: st.invite_failed ?? 0, link: "/admin/onboarding?group=failed", urgent: true },
-    { key: "account_failed", title: "Accounts that could not be created", count: st.account_failed ?? 0, link: "/admin/onboarding?group=failed", urgent: true },
-    { key: "short", title: "Prepared examinations that are not ready", count: (auto?.short ?? 0) + (auto?.failed ?? 0), link: "/admin/exams/automation?view=prepared", urgent: true },
-    { key: "approval", title: "New employees waiting for approval", count: onb?.counts.approval ?? 0, link: "/admin/onboarding?group=approval", urgent: false },
-    { key: "runs", title: "Prepared examinations waiting for approval", count: auto?.needs_approval ?? 0, link: "/admin/exams/automation?view=prepared", urgent: false },
-    { key: "unread", title: "Resumes that could not be read", count: st.failed ?? 0, link: "/admin/onboarding?group=failed", urgent: false },
-    { key: "missing", title: "New employees with missing details", count: onb?.incomplete ?? 0, link: "/admin/onboarding?missing=true", urgent: false },
-    { key: "unmatched", title: "Resume skills not in the catalogue", count: onb?.unmatched_skills ?? 0, link: "/admin/onboarding?group=review", urgent: false },
-  ].filter((x) => x.count > 0);
-  const items = [
-    ...mine,
-    ...(o?.attention ?? []).map((a) => ({ key: a.key, title: a.title, count: a.count, link: a.link, urgent: a.severity === "high" })),
-    ...Object.entries(o?.reviews ?? {}).filter(([, r]) => r.count > 0).map(([key, r]) => ({ key, title: REVIEW_LABELS[key] ?? key, count: r.count, link: r.link, urgent: false })),
-  ].sort((a, b) => Number(b.urgent) - Number(a.urgent));
-  return (
-    <Card className="flex flex-col">
-      <CardHeader title="Waiting for you" description="Open problems and decisions, most urgent first." />
-      {!items.length ? <EmptyState icon={<CheckCircle2 />} title="Nothing is waiting" description="New reviews and problems appear here." /> : (
-        <ul className="divide-y divide-slate-100">
-          {items.slice(0, 9).map((i) => (
-            <li key={i.key}><Link to={i.link} className="flex items-center gap-3 px-5 py-3 text-sm transition-colors hover:bg-slate-50">
-              <AlertTriangle aria-hidden className={cn("h-4 w-4 shrink-0", i.urgent ? "text-red-600" : "text-amber-600")} />
-              <span className="min-w-0 flex-1 text-slate-800">{i.title}{i.urgent && <span className="ml-1.5 text-xs font-semibold text-red-700">Urgent</span>}</span>
-              <b className="tabular-nums text-slate-900">{i.count}</b>
-            </Link></li>
-          ))}
-        </ul>
-      )}
-    </Card>
-  );
 }
 
 function Upcoming({ o, loading, canBuild }: { o?: Overview; loading: boolean; canBuild: boolean }) {

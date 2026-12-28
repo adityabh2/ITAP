@@ -99,3 +99,24 @@ a.kpi:hover { box-shadow: 0 22px 34px -26px color-mix(in srgb, var(--kpi-c, var(
 .scene-paper { position: relative; }
 .scene-cam { transform: translate3d(0, 0, 85px); animation-name: scene-float3d; }
 @keyframes scene-float3d { from { transform: translate3d(0, 3px, 85px); } to { transform: translate3d(0, -8px, 85px); } }
+
+/* ---- Examination Control Centre and the review before publishing */
+.live-dot { width: 9px; height: 9px; border-radius: 50%; background: #16a34a; box-shadow: 0 0 0 0 rgb(22 163 74 / 0.5); animation: live-pulse 2s ease-out infinite; }
+@keyframes live-pulse { to { box-shadow: 0 0 0 9px rgb(22 163 74 / 0); } }
+.live-bar { display: flex; gap: 2px; height: 8px; overflow: hidden; border-radius: 5px; background: var(--hov); }
+.live-bar > span { height: 100%; border-radius: 3px; transition: width 0.7s var(--ease-standard); }
+.live-bar > [data-part="done"] { background: var(--c1); } .live-bar > [data-part="now"] { background: color-mix(in srgb, var(--c1) 45%, transparent); }
+.seg-btn[data-active] { color: var(--ink); background: var(--card-solid); box-shadow: 0 1px 3px rgb(15 23 42 / 0.14); }
+.review-part { display: grid; grid-template-columns: 9rem minmax(0, 1fr) auto; align-items: start; gap: 6px 20px; padding: 18px 0; animation: review-in 0.45s var(--ease-standard) backwards; }
+.review-part:nth-child(2) { animation-delay: 70ms; } .review-part:nth-child(3) { animation-delay: 140ms; } .review-part:nth-child(4) { animation-delay: 210ms; }
+@keyframes review-in { from { opacity: 0; transform: translateY(8px); } }
+.review-part dt { display: flex; align-items: center; gap: 10px; font-size: 14px; font-weight: 600; color: var(--ink); }
+.review-icon { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 9px; color: var(--accent-indigo); background: var(--tint-indigo); } .review-icon svg { width: 16px; height: 16px; }
+.review-part dd { display: flex; flex-direction: column; gap: 3px; min-width: 0; padding-top: 4px; font-size: 14px; color: var(--mut); overflow-wrap: anywhere; } .review-part dd b { font-weight: 600; color: var(--ink); }
+@media (max-width: 640px) { .review-part { grid-template-columns: 1fr auto; } .review-part dd { grid-column: 1 / -1; grid-row: 2; } }
+@media (prefers-reduced-motion: reduce) { .live-dot, .review-part { animation: none; } .live-bar > span { transition: none; } }
+
+/* Templates on the creation page. */
+.template-start { display: flex; align-items: center; gap: 12px; height: 100%; padding: 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--card-solid); transition: transform 0.2s var(--ease-standard), border-color 0.2s, box-shadow 0.2s; }
+.template-start:hover, .template-start:focus-visible { transform: translateY(-2px); border-color: var(--brand-bright); box-shadow: 0 14px 28px -18px rgb(30 58 138 / 0.45); }
+@media (prefers-reduced-motion: reduce) { .template-start, .template-start:hover { transform: none; transition: none; } }

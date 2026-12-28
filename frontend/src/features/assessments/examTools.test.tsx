@@ -88,10 +88,36 @@ describe("creating an examination", () => {
     fireEvent.click(screen.getByRole("button", { name: /Continue/ }));
     fireEvent.click(await screen.findByRole("radio", { name: "As soon as it is published" }));
     expect((screen.getByRole("radio", { name: "Every week" }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: /^Review/ }));
+    await screen.findByText("Your own questions, the same for everyone");                     // everything is shown once more, and nothing is sent yet
+    expect(sent("POST", "/assessments/quick-create")).toBeUndefined();
     fireEvent.click(screen.getByRole("button", { name: /Publish/ }));
     await waitFor(() => expect(sent("POST", "/assessments/quick-create")).toMatchObject({ exam_campaign_id: 4, question_ids: [77], unique_papers: false, department_ids: [2], skill_ids: [] }), slow);
     expect(sent("POST", "/assessments/quick-create").personal_topics).toBeUndefined();
   });
+  it("starts from a template, repeats, and keeps the settings as a new template", async () => {
+    answers["/assessment-templates"] = [template, { ...template, id: 2, key: "devops", name: "DevOps", standard: false, questions: 12, skill_ids: [1] }];
+    answers["POST /assessment-templates"] = { ...template, id: 3, key: "x", name: "Containers weekly" };
+    answers["POST /assessment-automation/rules"] = { id: 1 };
+    answers["/assessment-automation/upcoming"] = { upcoming: [], timezone: "UTC" };
+    open("/admin/assess/quick?campaign=4&template=devops&often=weekly");
+    await screen.findByLabelText("Remove DevOps", {}, slow);
+    await screen.findByText("3", { selector: "b" });
+    fireEvent.click(screen.getByRole("button", { name: /Continue/ }));
+    expect((await screen.findByLabelText("Template") as HTMLSelectElement).value).toBe("devops");
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Containers weekly" } });
+    fireEvent.click(screen.getByRole("button", { name: /Continue/ }));
+    expect((await screen.findByRole("radio", { name: "Every week" })).getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(screen.getByRole("button", { name: /^Review/ }));
+    await screen.findByText(/12 questions in 30 minutes/);
+    fireEvent.click(screen.getByRole("button", { name: /Save as template/ }));
+    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Save template" }));
+    await waitFor(() => expect(sent("POST", "/assessment-templates")).toMatchObject({ name: "Containers weekly", copy_from: "devops", skill_ids: [1], questions: 12 }));
+    expect(sent("POST", "/assessment-templates").department_ids).toBeUndefined();             // never the people
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    fireEvent.click(screen.getByRole("button", { name: /Start automation/ }));
+    await waitFor(() => expect(sent("POST", "/assessment-automation/rules")).toMatchObject({ trigger: "weekly", template: "devops", skill_ids: [1], questions: 12, department_ids: [2], is_active: true }), slow);
+  }, 40000);
   it("makes a campaign without leaving the page", async () => {
     open("/admin/assess/quick");
     fireEvent.click(await screen.findByRole("button", { name: "New campaign" }, slow));

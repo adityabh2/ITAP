@@ -32,8 +32,10 @@ def test_profile_flags_hidden_without_integrity_view(f, admin, world):  # noqa: 
     uid = world["ea"].id
     full = _perf(f, admin, uid)["flags"]
     assert len(full) == 1 and full[0]["stage"] == "new" and "severity" in full[0] and "evidence" not in full[0]
-    qm = f.user("qm2@test.local", "Quinn Two", roles=("assessment_manager",))
-    assert _perf(f, qm, uid)["flags"] is None  # assessment manager: no integrity.view
+    pr = f.user("pr2@test.local", "Quinn Two", roles=("performance_reviewer",))
+    assert _perf(f, pr, uid)["flags"] is None  # performance reviewer: no integrity.view
+    ea = f.user("ea2@test.local", "Exa Min", roles=("assessment_manager",))
+    assert len(_perf(f, ea, uid)["flags"]) == 1  # the examination administrator watches integrity
     assert _perf(f, world["head"], uid)["flags"][0]["id"] == world["inc"][uid]
 
 

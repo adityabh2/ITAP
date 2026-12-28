@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { CheckCircle2, TriangleAlert } from "lucide-react";
-import { Badge, Button, Card, CardHeader, ConfirmButton, ErrorBox, Field, Input, KeyValue, Loading, PageHeader } from "@/components/ui";
+import { Badge, Button, Card, CardHeader, ConfirmButton, ErrorBox, Field, Input, KeyValue, Loading, PageHeader, Table, TBody, Td, Th, THead } from "@/components/ui";
 import { del, get, post, put } from "@/services/api-client";
 import { useAction } from "@/hooks/useApi";
 import { fmtDateTime } from "@/utils";
@@ -18,7 +18,7 @@ export default function AiSettings() {
   const [result, setResult] = useState<Check | null>(null);
   const s = q.data;
   useEffect(() => { if (s) setModel(s.saved && s.model !== s.default_model ? s.model ?? "" : ""); }, [s]);
-  const invalidate = [["ai-settings"]];
+  const invalidate = [["ai-settings"], ["ai-usage"]];
   const save = useAction((b: { key: string | null; model: string | null }) => put<AiState>("/ai/settings", b), {
     success: "Saved. It is used from now on", invalidate, onSuccess: (r: AiState) => { setKey(""); setResult(r.check ?? null); } });
   const test = useAction(() => post<Check>("/ai/settings/test"), { onSuccess: setResult });
@@ -57,7 +57,29 @@ export default function AiSettings() {
             ...(s.saved ? [["Saved", `${fmtDateTime(s.saved_at)}${s.saved_by ? ` by ${s.saved_by}` : ""}`] as [string, string]] : []),
           ]} /></div>
         </Card>
+        <AiUsage />
       </div>
     </div>
+  );
+}
+
+type Usage = { days: number; last: { at: string; purpose: string; ok: boolean; error: string | null } | null; last_error: { at: string; purpose: string; error: string | null } | null;
+  purposes: { purpose: string; label: string; calls: number; failed: number; average_ms: number | null; tokens: number }[] };
+
+/** What the AI was really asked and whether it answered. */
+function AiUsage() {
+  const q = useQuery({ queryKey: ["ai-usage"], queryFn: () => get<Usage>("/ai/usage"), refetchInterval: 60_000 });
+  const u = q.data;
+  return (
+    <Card className="lg:col-span-3">
+      <CardHeader title="Use and errors" description={u ? `Real requests in the last ${u.days} days. What was sent is never stored.` : undefined}
+        actions={u?.last && <Badge tone={u.last.ok ? "green" : "red"}>{u.last.ok ? "Last request worked" : "Last request failed"}</Badge>} />
+      {q.error ? <div className="p-5"><ErrorBox error={q.error} onRetry={() => q.refetch()} /></div> : !u ? <Loading /> : !u.last ? <p className="px-5 py-5 text-sm text-slate-600">No request has been made yet, so it is not known whether the AI works. Save a key, then draft a question or upload a resume.</p> : <>
+        <Table><THead><Th>For</Th><Th className="text-right">Requests</Th><Th className="text-right">Failed</Th><Th className="text-right">Average time</Th><Th className="text-right">Tokens</Th></THead>
+          <TBody>{u.purposes.map((p) => <tr key={p.purpose}><Td className="font-medium text-slate-900">{p.label}</Td><Td className="text-right tabular-nums">{p.calls}</Td>
+            <Td className={`text-right tabular-nums ${p.failed ? "font-semibold text-red-700" : ""}`}>{p.failed}</Td><Td className="text-right tabular-nums">{p.average_ms == null ? "—" : `${(p.average_ms / 1000).toFixed(1)} s`}</Td><Td className="text-right tabular-nums">{p.tokens.toLocaleString()}</Td></tr>)}</TBody></Table>
+        {u.last_error && <p className="px-5 py-4 text-sm text-slate-600">Last error: {u.last_error.error} while {u.last_error.purpose.toLowerCase()}, {fmtDateTime(u.last_error.at)}. TALVO carried on without AI.</p>}
+      </>}
+    </Card>
   );
 }

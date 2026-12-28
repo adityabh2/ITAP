@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
 from ...api.dependencies import CurrentUser, get_db, require
+from ...integrations.ai import usage as ai_usage_log
 from . import ai_settings, automation, service
 from .schemas import AttentionOut, EnabledIn, RetryIn, SmtpIn, TemplateIn, TestSendIn
 
@@ -35,6 +36,12 @@ def test_send(body: TestSendIn, cu: CurrentUser = Depends(require("email.manage"
 def ai_key(cu: CurrentUser = Depends(require("settings.manage")), db: Session = Depends(get_db)):
     """Which AI is used and whether a key is saved here. The key itself is never returned."""
     return ai_settings.get(db)
+
+
+@router.get("/ai/usage")
+def ai_usage(cu: CurrentUser = Depends(require("settings.manage")), db: Session = Depends(get_db)):
+    """The last 30 days per purpose: calls, failures, average time, tokens; and the last call and the last error."""
+    return ai_usage_log.report(db)
 
 
 @router.put("/ai/settings")

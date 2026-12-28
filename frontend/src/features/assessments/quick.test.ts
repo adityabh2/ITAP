@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { audienceTargets, newQuick, pickOf, quickProblem, ruleBody, whenOf, type Quick } from "./quick";
+import { whenText } from "@/features/assessment-automation/model";
+import { audienceTargets, endsMonth, newQuick, pickOf, quickProblem, ruleBody, whenOf, type Quick } from "./quick";
 
 const ok = { total: 4, bare: 0, short: null, minutes: 30, questions: 20 };
 const q = (o: Partial<Quick> = {}): Quick => ({ ...newQuick(), department_ids: [1], name: "Check", date: "2027-01-31", ...o });
@@ -9,6 +10,21 @@ describe("Quick Create", () => {
     expect(whenOf(q({ often: "once" }))).toBeNull();
     expect(whenOf(q({ often: "weekly" }))).toMatchObject({ trigger: "weekly", weekday: 6, starts_on: "2027-01-31", ends_on: null });  // a Sunday
     expect(whenOf(q({ often: "monthly", until: "2027-12-31" }))).toMatchObject({ month_day: 31, ends_on: "2027-12-31" });
+  });
+  it("can always mean the last day of the month", () => {
+    expect(endsMonth("2027-04-30") && endsMonth("2027-02-28")).toBe(true);
+    expect(endsMonth("2027-01-31") || endsMonth("2027-04-29")).toBe(false);   // the 31st means the last day already
+    expect(whenOf(q({ often: "monthly", date: "2027-04-30", last_day: true }))?.month_day).toBe(31);
+    expect(whenOf(q({ often: "monthly", date: "2027-04-30" }))?.month_day).toBe(30);
+    expect(whenOf(q({ often: "monthly", date: "2027-04-12", last_day: true }))?.month_day).toBe(12);  // the date was changed afterwards
+  });
+  it("is described in words", () => {
+    const say = (month_day: number) => whenText("monthly", { month_day, weekday: 0, open_after_days: 0, time: "10:00" });
+    expect([say(5), say(30), say(31)]).toEqual(["The 5th of every month at 10:00", "The 30th (or last day) of every month at 10:00", "The last day of every month at 10:00"]);
+  });
+  it("needs a shared template to repeat", () => {
+    expect(quickProblem(2, q({ often: "weekly" }), { ...ok, mine: true })).toMatch(/only yours/);
+    expect(quickProblem(2, q(), { ...ok, mine: true })).toBeNull();
   });
   it("says what is missing, step by step", () => {
     expect(quickProblem(0, q({ department_ids: [] }), ok)).toBe("Choose at least one department");

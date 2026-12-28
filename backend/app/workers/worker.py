@@ -28,6 +28,7 @@ from ..core import clock
 from ..core.config import settings
 from ..core.logging import configure_logging
 from ..database import session as db_session
+from ..integrations.ai import usage as ai_usage
 from ..models import JobRun, SystemState
 from . import jobs
 
@@ -151,6 +152,7 @@ def tick(db: Session, slow: bool) -> dict[str, int | None]:
         fn = registry.get(name)
         if fn is not None:
             out[name] = run_job(db, name, fn, trigger="manual", requested_by=requested_by)
+    ai_usage.flush(db)
     heartbeat(db, slow, out)
     return out
 

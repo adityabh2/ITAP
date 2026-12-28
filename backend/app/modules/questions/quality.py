@@ -222,6 +222,8 @@ def quality_action(db: Session, cu: CurrentUser, qid: int, action: str, note: st
         raise HTTPException(409, "Fix the answer options before approving this question")
     old = q.status
     q.status = QUALITY_ACTIONS[action]
+    if action == "approve":
+        q.reviewed_at = clock.now()
     resolved = resolve_flags(db, cu, q, {"approve": "approved", "block": "blocked", "archive": "archived"}[action])
     audit(db, cu.id, f"question.quality_{action}", "question", q.id, {"status": old},
           {"status": q.status, "note": note, "flags_resolved": resolved})

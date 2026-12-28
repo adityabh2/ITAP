@@ -1,5 +1,30 @@
 # TALVO: Acceptance Report
 
+## Examination Control Centre, review step, automation (28 Dec 2026)
+
+On the local `main` branch, not on the live server. What was found and changed is in `IMPLEMENTATION_AUDIT.md`.
+
+| What | Result |
+|---|---|
+| Examination Administrator: all rights over internal examinations, no system settings | Tested. Signed in with that role in the browser |
+| Control centre: figures, live progress, decisions, charts | Tested. In the browser with one open examination that nobody was writing; progress while people write is covered by automated tests only |
+| Quick Create with review, templates, saving a template | Tested. In the browser a weekly rule was made from the DevOps template; saving a template was not pressed there |
+| Automation: preparing, missing questions, no duplicates | Tested. In the browser an examination that lacked 40 questions waited; a second run of the job prepared nothing twice |
+| "Try again" for a failed run | Server part covered by automated tests; the button was not pressed in the browser |
+| Question review dates | Tested, pressed in the browser |
+| AI use and errors | Tested with a stand-in service. In the browser only the empty state was seen. **No real key was used, so it is not known whether the AI works** |
+| Pages at 375 px | 36 administrator pages, 5 recruiter, 4 HR and 7 employee addresses: no error text and no sideways scrolling |
+| Dark theme | Looked at on the control centre only |
+| Migration 0034 on PostgreSQL 17 | Up, down and up again with rows present; every row kept; no difference between tables and models |
+| Automated tests | PostgreSQL 869 passed, 5 skipped, those 5 passed separately; SQLite 867 passed, 6 skipped, 1 failed: a test that expected the old permissions. It was corrected and passes; it also passed in the PostgreSQL run. Frontend 315 passed; build, type check and lint clean |
+
+Not tested: real camera and microphone, real e-mail, the real AI service, a screen reader, 1,000 people at once. The thirteen journeys of the
+brief are covered by server and screen tests, not by Playwright: it is not part of the project.
+
+**Going live.** Migration 0034 adds one table and one empty column, gives existing Assessment Managers four more permissions and renames three
+built-in roles. The pipeline makes no database backup: make one first. **Going back:** deploy commit `05ddb1e` again after
+`alembic downgrade 0033`, which removes only the AI call counts and review dates and restores the earlier names and permissions.
+
 ## Revoking for several people, Gemini key, campaigns, own questions (25 Dec 2026, evening)
 
 | What | Result |

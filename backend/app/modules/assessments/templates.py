@@ -100,6 +100,17 @@ SYSTEM: list[dict] = [
     _sys("department_knowledge", "Department Knowledge Test", "knowledge", "building",
          "Processes, tools and know-how every member of a department should have.",
          15, 20, 60, "intermediate", "Everyone in one department"),
+    _sys("fortnightly_department", "Fortnightly Department Assessment", "knowledge", "building",
+         "A regular check of what a department works with. Start it as a recurring test to repeat it every two weeks.",
+         15, 20, 60, "intermediate", "One department, every two weeks", kind="department"),
+    _sys("networking", "Networking Assessment", "technical", "cpu",
+         "Addressing, routing, switching and fault finding.", 20, 30, 60, "intermediate", "Network and support engineers", result_policy="after_close"),
+    _sys("devops", "DevOps Assessment", "technical", "cpu",
+         "Deployment, containers, automation and monitoring.", 20, 30, 60, "intermediate", "DevOps and platform engineers", result_policy="after_close"),
+    _sys("application_testing", "Application Testing Assessment", "technical", "target",
+         "Test design, defect reporting and release checks.", 20, 30, 60, "intermediate", "Quality and application support teams", result_policy="after_close"),
+    _sys("cctv_technical", "CCTV Technical Assessment", "technical", "cpu",
+         "Cameras, recorders, cabling, streaming and maintenance.", 20, 30, 60, "intermediate", "CCTV and field engineers", result_policy="after_close"),
     _sys("scenario", "Scenario-Based Assessment", "skills", "route",
          "Real-world scenarios and situations that test judgement, not recall.",
          12, 30, 60, "advanced", "Experienced staff and team leads", qtypes=["scenario", "situation"]),
@@ -112,6 +123,9 @@ SYSTEM: list[dict] = [
          20, 30, 60, "intermediate", "Anything the other templates do not cover"),
 ]
 SYSTEM_BY_KEY = {t["key"]: t for t in SYSTEM}
+# Skills these start with, when the organisation's catalogue has them under one of these names. They can be changed like any other setting.
+STARTS_WITH = {"networking": ("networking", "computer networking", "tcp/ip"), "devops": ("devops", "docker", "kubernetes", "ci/cd"),
+               "application_testing": ("application testing", "software testing", "testing", "qa"), "cctv_technical": ("cctv", "vms", "rtsp", "onvif")}
 # The difficulty mixes shipped before templates had a level: a system row still on its old mix moves to its level's mix.
 _OLD_SYSTEM_MIX = {"weekly_knowledge": (0.4, 0.4, 0.2), "technical": (0.2, 0.5, 0.3), "onboarding": (0.5, 0.4, 0.1),
                    "scenario": (0.1, 0.5, 0.4)}
@@ -242,6 +256,8 @@ def _ensure_system(db: Session) -> None:
         cfg = {**t["config"], **{k: v for k, v in old.items() if k in t["config"] and k != "security"}}
         cfg["security"] = {**t["config"]["security"], **(old.get("security") or {})}
         cfg["unique_papers"] = old.get("unique_papers", allocation.unique_by_default(db))
+        if names := STARTS_WITH.get(t["key"]):
+            cfg["skill_ids"] = list(db.scalars(select(Skill.id).where(func.lower(Skill.name).in_(names), Skill.is_active.is_(True)).order_by(Skill.id)))
         row = ExamTemplate(key=t["key"], scope="system", name=old.get("name") or t["name"], category=t["category"],
                            icon=t["icon"], description=old.get("description") or t["description"],
                            config=_fix(cfg), version=1)

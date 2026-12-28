@@ -9,11 +9,12 @@ from fastapi import HTTPException
 from sqlalchemy import String, case, cast, func, or_, select
 from sqlalchemy.orm import Session
 
+from ...core import clock
 from ...core.security import CurrentUser
-from ...models import (QUESTION_TYPES, AttemptQuestion, EvaluationResult, Question, QuestionCategory, QuestionFlag,
+from ...models import (QUESTION_TYPES, Attempt, AttemptQuestion, EvaluationResult, Question, QuestionCategory, QuestionFlag,
                        QuestionOption, ReviewQueueItem, Skill, WorkModule)
 from ...services.audit import audit
-from ...utils import get_or_404, row, rows
+from ...utils import get_or_404, iso, row, rows
 from ...utils.pagination import MAX_PAGE_SIZE, PageParams, envelope, fetch
 from ...utils.tables import parse_table
 # One fingerprint shared with unique allocation and module exams (see question_allocation/identity.py).
@@ -108,9 +109,11 @@ def q_list(db: Session, qs: list[Question]) -> list[dict]:
             {"id": o.id, "text": o.text, "is_correct": o.is_correct, "position": o.position})
     used = dict(db.execute(select(AttemptQuestion.question_id, func.count()).where(
         AttemptQuestion.question_id.in_(ids)).group_by(AttemptQuestion.question_id)).all())
+    last = dict(db.execute(select(AttemptQuestion.question_id, func.max(Attempt.started_at)).join(Attempt, Attempt.id == AttemptQuestion.attempt_id)
+                           .where(AttemptQuestion.question_id.in_(ids)).group_by(AttemptQuestion.question_id)).all())
     names = dict(db.execute(select(WorkModule.id, WorkModule.name).where(
         WorkModule.id.in_({q.module_id for q in qs if q.module_id} or {-1}))).all())
-    return [{**row(q), "options": options.get(q.id, []), "usage_count": used.get(q.id, 0),
+    return [{**row(q), "options": options.get(q.id, []), "usage_count": used.get(q.id, 0), "last_used_at": iso(last.get(q.id)),
              "module_name": names.get(q.module_id)} for q in qs]
 
 
@@ -123,7 +126,7 @@ def create_question_row(db: Session, cu: CurrentUser, body: QuestionIn, root_id:
         if dup:
             raise HTTPException(409, f"Duplicate of active question #{dup}")
     q = Question(**body.model_dump(exclude={"options", "allow_duplicate"}), fingerprint=fp, created_by=cu.id,
-                 root_id=root_id, version=version, source=source, module_id=module_id)
+                 root_id=root_id, version=version, source=source, module_id=module_id, reviewed_at=clock.now() if source == "manual" else None)
     db.add(q)
     db.flush()
     if root_id is None:
@@ -284,7 +287,7 @@ def update_question(db: Session, cu: CurrentUser, qid: int, body: QuestionIn) ->
     fp = fingerprint(body.title, _texts(body))
     for k, v in body.model_dump(exclude={"options", "allow_duplicate"}).items():
         setattr(q, k, v)
-    q.fingerprint = fp
+    q.fingerprint, q.reviewed_at = fp, clock.now()
     db.query(QuestionOption).filter(QuestionOption.question_id == q.id).delete()
     for i, o in enumerate(body.options):
         db.add(QuestionOption(question_id=q.id, position=i, text=o.text.strip(), is_correct=o.is_correct))
@@ -308,7 +311,11 @@ def question_action(db: Session, cu: CurrentUser, qid: int, action: str) -> dict
     elif action in ("restore", "unblock"):
         if q.status not in ("archived", "blocked"):
             raise HTTPException(409, "Only archived or blocked questions can be restored")
-        q.status = "active"
+        q.status, q.reviewed_at = "active", clock.now()
+    elif action == "reviewed":
+        if q.status != "active":
+            raise HTTPException(409, "Only questions in use can be confirmed. Approve this one first")
+        q.reviewed_at = clock.now()
     else:
         raise HTTPException(404, "Unknown action")
     audit(db, cu.id, f"question.{action}", "question", q.id, new={"status": q.status})

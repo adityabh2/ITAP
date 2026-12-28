@@ -5,63 +5,79 @@ Source of truth: `backend/app/core/permissions.py` (`PERMISSIONS`, `ROLE_DEFS`, 
 (`CurrentUser.has`, `org_wide_for`). Built-in roles are seeded by `backend/app/services/bootstrap.py` **only when
 the role does not exist yet**; afterwards an administrator can change a role's permissions under
 *Settings → General → Roles* (`PUT /api/roles/{id}/permissions`, `roles.manage`, audited as `role.permissions`).
-This document describes the **defaults**. Updated 2026-12-03 for the final merged code (Alembic head 0009): D-003
-(role matrix admin-only) and D-009 (Assessment Reviewer restricted to assigned cases) are in place and verified
-(§ 5).
+This document describes the **defaults**. Every user also holds `employee`; roles add up.
 
-Role codes → display names: `super_admin` Super Administrator · `org_admin` Administrator · `department_head`
-Department Head · `team_lead` Manager · `exam_reviewer` Assessment Reviewer · `employee` Employee. Two additional
-built-in roles exist: `assessment_manager` Assessment Manager and `performance_reviewer` Performance Reviewer.
-Every user also holds `employee`; roles are additive (a user's permissions are the union of their roles).
+## 1. Roles and permissions (defaults)
 
-## 1. Permission × role (defaults)
+### 1.1 Roles for daily use
 
-✔ = granted by default. Super Administrator always passes every check (`CurrentUser.has` returns true for
-`super_admin` regardless of stored permissions; it cannot be reduced).
+| Role | Code | What the person does |
+|---|---|---|
+| System Owner | `super_admin` | Everything, including roles, settings and deleting |
+| Examination Administrator | `assessment_manager` | Creates, automates and watches every internal examination, its results and its incidents. No system settings. Own employee pages only when marked as taking part in examinations |
+| HR Administrator | `hr_manager` | Employees, onboarding and enrollment requests; hired candidates become employees |
+| Recruiter | `recruiter` | Jobs, candidates, resumes, recruitment assessments, sign-in details |
+| Department Manager | `department_head` | People, work, results and reviews of their own department |
+| Reviewer / Proctor | `exam_reviewer` | Only the incidents and attempts assigned to them, with the evidence |
+| Employee | `employee` | Own skills, examinations, results and learning |
+| Candidate | none | One examination, through a sign-in issued for one application |
 
-| Permission | Meaning | Super Admin | Administrator | Department Head | Manager | Assessment Reviewer | Employee | Assessment Mgr* | Perf. Reviewer* |
-|---|---|---|---|---|---|---|---|---|---|
-| `org.manage` | Organisation profile | ✔ | ✔ | | | | | | |
-| `settings.manage` | System settings, automation jobs | ✔ | ✔ | | | | | | |
-| `departments.manage` | Create/edit departments | ✔ | ✔ | | | | | | |
-| `designations.manage` | Create/edit designations | ✔ | ✔ | | | | | | |
-| `employees.view` | View employees in scope | ✔ | ✔ | ✔ | ✔ | | | ✔ | ✔ |
-| `employees.manage` | Create/edit/deactivate employees | ✔ | ✔ | | | | | | |
-| `registrations.approve` | Approve self-registrations | ✔ | ✔ | ✔ | | | | | |
-| `roles.manage` | Assign roles, edit role permissions | ✔ | ✔ | | | | | | |
-| `skills.manage` | Skill & competency framework | ✔ | ✔ | | | | | | |
-| `skills.rate` | Manager skill ratings in scope | ✔ | | ✔ | ✔ | | | | ✔ |
-| `work.manage` | Assign/manage work | ✔ | | ✔ | ✔ | | | | |
-| `work.verify` | Verify work, rate quality | ✔ | | ✔ | ✔ | | | | |
-| `goals.manage` | Assign/verify goals | ✔ | | ✔ | ✔ | | | | |
-| `questions.manage` | Question bank (incl. answer keys) | ✔ | | | | | | ✔ | |
-| `modules.manage` | Manage/approve work & learning modules, generate questions | ✔ | | ✔ | ✔ | | | ✔ | |
-| `assessments.manage` | Create/publish/schedule assessments | ✔ | | | | | | ✔ | |
-| `assessments.results` | View results in scope | ✔ | ✔ | ✔ | ✔ | ✔ | | ✔ | ✔ |
-| `exams.review` | Review exams, flags, adjust scores | ✔ | | | | ✔ | | | |
-| `evidence.view` | View proctoring evidence | ✔ | | | | ✔ | | | |
-| `performance.cycles` | Review cycles and weights | ✔ | ✔ | | | | | | |
-| `performance.review` | Conduct monthly reviews | ✔ | | ✔ | | | | | ✔ |
-| `performance.approve` | Approve/publish ratings | ✔ | | ✔ | | | | | |
-| `development.manage` | Development plans | ✔ | | ✔ | ✔ | | | | ✔ |
-| `reports.view` | Analytics and exports | ✔ | ✔ | ✔ | | | | ✔ | |
-| `email.manage` | SMTP and e-mail templates | ✔ | ✔ | | | | | | |
-| `audit.view` | Audit history | ✔ | ✔ | | | | | | |
+`org_admin`, `team_lead`, `hiring_manager` and `performance_reviewer` also exist, for finer division of the work.
 
-\* additional built-in roles, not among the six main roles.
+### 1.2 Permission by role
 
-Permission counts per role (measured by code after migration 0009): Super Admin 26 · Administrator 14 · Department
-Head 12 · Manager 8 · Assessment Manager 6 · Performance Reviewer 5 · **Assessment Reviewer 3** (exactly
-`assessments.results`, `exams.review`, `evidence.view`) · Employee 0. Migration 0008b removed `employees.view` from
-existing `exam_reviewer` roles (role_permissions 75 → 74).
+Generated from `core/permissions.py` on 28 Dec 2026. ✔ = granted by default. The Super Administrator passes every check, whatever is stored.
+
+| Permission | Meaning | Super Administrator | Administrator | HR Administrator | Recruiter | Hiring Manager | Examination Administrator | Department Head | Manager | Performance Reviewer | Reviewer / Proctor | External Candidate |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| `org.manage` | Manage organization profile | ✔ | ✔ |  |  |  |  |  |  |  |  |  |
+| `settings.manage` | Manage system settings | ✔ | ✔ |  |  |  |  |  |  |  |  |  |
+| `departments.manage` | Create and edit departments | ✔ | ✔ |  |  |  |  |  |  |  |  |  |
+| `designations.manage` | Create and edit designations | ✔ | ✔ |  |  |  |  |  |  |  |  |  |
+| `employees.view` | View employees in scope | ✔ | ✔ | ✔ |  |  | ✔ | ✔ | ✔ | ✔ |  |  |
+| `employees.manage` | Create, edit and deactivate employees | ✔ | ✔ | ✔ |  |  |  |  |  |  |  |  |
+| `employees.delete` | Delete people permanently (their results and history stay, anonymised) | ✔ | ✔ |  |  |  |  |  |  |  |  |  |
+| `registrations.approve` | Approve self-registrations | ✔ | ✔ | ✔ |  |  |  | ✔ |  |  |  |  |
+| `onboarding.manage` | Upload employees' resumes, review what was read from them and send people for approval | ✔ | ✔ | ✔ |  |  |  |  |  |  |  |  |
+| `onboarding.approve` | Approve new employees, which creates their account and sends their sign-in details | ✔ | ✔ | ✔ |  |  |  |  |  |  |  |  |
+| `roles.manage` | Assign roles and configure permissions | ✔ | ✔ |  |  |  |  |  |  |  |  |  |
+| `skills.manage` | Manage the skill and competency framework | ✔ | ✔ |  |  |  |  |  |  |  |  |  |
+| `skills.rate` | Record manager skill ratings for employees in scope | ✔ |  |  |  |  |  | ✔ | ✔ | ✔ |  |  |
+| `work.manage` | Assign and manage work items | ✔ |  |  |  |  |  | ✔ | ✔ |  |  |  |
+| `work.verify` | Verify completed work and rate quality | ✔ |  |  |  |  |  | ✔ | ✔ |  |  |  |
+| `goals.manage` | Assign and verify goals | ✔ |  |  |  |  |  | ✔ | ✔ |  |  |  |
+| `questions.manage` | Manage the question bank | ✔ |  |  |  |  | ✔ |  |  |  |  |  |
+| `modules.manage` | Manage and approve work modules and generate questions from them | ✔ |  |  |  |  | ✔ | ✔ | ✔ |  |  |  |
+| `assessments.manage` | Create, publish and schedule assessments | ✔ |  |  |  |  | ✔ |  |  |  |  |  |
+| `assessments.results` | View assessment results in scope | ✔ | ✔ |  |  |  | ✔ | ✔ | ✔ | ✔ | ✔ |  |
+| `exams.review` | Review examinations, flags and adjust scores | ✔ |  |  |  |  | ✔ |  |  |  | ✔ |  |
+| `evidence.view` | View proctoring evidence | ✔ |  |  |  |  | ✔ |  |  |  | ✔ |  |
+| `performance.cycles` | Configure monthly review cycles and weights | ✔ | ✔ |  |  |  |  |  |  |  |  |  |
+| `performance.review` | Conduct manager monthly reviews | ✔ |  |  |  |  |  | ✔ |  | ✔ |  |  |
+| `performance.approve` | Approve and publish monthly ratings | ✔ |  |  |  |  |  | ✔ |  |  |  |  |
+| `development.manage` | Manage development plans | ✔ |  |  |  |  |  | ✔ | ✔ | ✔ |  |  |
+| `reports.view` | View analytics and export reports | ✔ | ✔ | ✔ |  |  | ✔ | ✔ |  |  |  |  |
+| `email.manage` | Configure SMTP and email templates | ✔ | ✔ |  |  |  |  |  |  |  |  |  |
+| `audit.view` | View audit history | ✔ | ✔ |  |  |  |  |  |  |  |  |  |
+| `integrity.view` | View exam integrity: security dashboard, live monitor, incidents and reports (in scope) | ✔ | ✔ |  |  |  | ✔ | ✔ | ✔ |  | ✔ |  |
+| `integrity.manage` | Resolve and assign integrity incidents, force-submit attempts and edit integrity policies | ✔ | ✔ |  |  |  | ✔ |  |  |  |  |  |
+| `recruitment.manage` | Manage job openings, candidates and the recruitment pipeline | ✔ | ✔ |  | ✔ |  |  |  |  |  |  |  |
+| `recruitment.review` | View candidates and record review comments and recommendations | ✔ | ✔ |  | ✔ | ✔ |  |  |  |  |  |  |
+
+Employees hold no permission: everything they do goes through pages that check ownership.
+
+### 1.3 Changed by migration 0034
+
+- The built-in Assessment Manager is now called **Examination Administrator** and also holds `integrity.view`, `integrity.manage`, `exams.review` and `evidence.view`. People who already have the role get them too.
+- Whoever holds `assessments.manage` may let a rule publish by itself. Before, only a holder of `settings.manage` could.
+- HR Manager is now **HR Administrator**, Assessment Reviewer is **Reviewer / Proctor**. A role somebody renamed keeps its name.
 
 Notable consequences of the defaults:
-- **Assessment Reviewer** is **assignment-scoped, not organisation-wide**: it sees only the review cases assigned to
+- **Reviewer / Proctor** is **assignment-scoped, not organisation-wide**: it sees only the review cases assigned to
   it (and their attempts/evidence), has no employee directory, skills matrix or organisation dashboard, and cannot
   assign cases to itself.
 - **Administrator** cannot create questions or assessments, review exams or view evidence unless also given
-  Assessment Manager / Assessment Reviewer (the demo director holds Administrator + Assessment Manager +
-  Assessment Reviewer + Department Head).
+  Examination Administrator or Reviewer / Proctor.
 - **Employee** has no permissions: everything an employee does goes through self-service endpoints that check
   ownership (`user_id == current user`).
 - **Manager** (`team_lead`) cannot approve monthly ratings and has no reports permission.
@@ -86,7 +102,7 @@ approves. New installations start with automatic approval on; existing organisat
 
 | Rule | Implementation |
 |---|---|
-| **Organisation-wide** roles: `super_admin`, `org_admin`, `assessment_manager`, `performance_reviewer` | `ORG_WIDE_ROLES`; `scoped_user_ids()` returns *None* = everyone |
+| **Organisation-wide** roles: `super_admin`, `org_admin`, `hr_manager`, `assessment_manager`, `performance_reviewer` | `ORG_WIDE_ROLES`; `scoped_user_ids()` returns *None* = everyone |
 | **Assignment-scoped** role: `exam_reviewer` (Assessment Reviewer) | `ASSIGNMENT_SCOPED_ROLES`: data scope = review-queue items assigned to the user (`assign`, `reassign`, `unassign`, single and bulk; tested with Super Admin assigning — a reviewer assigning itself gets 403); reassignment removes access at once, also for an already-open session; every assignment audited `review.assign` |
 | Org-wide scope applies **only to permissions granted by an org-wide role** | `CurrentUser.org_wide_for(perm)`: a Manager who is also Assessment Manager sees every exam result (`assessments.results` comes from an org-wide role) but can still assign work only to their own team (`work.manage` comes from `team_lead`) |
 | **Department scope** (Department Head, Manager) | Members of every department where the user is `head_user_id` or `manager_user_id` |
@@ -100,6 +116,9 @@ approves. New installations start with automatic approval on; existing organisat
 | **Reports** | Every report and dashboard is limited to the caller's people (`reports.service._people`); the automation report is org-wide only |
 
 ## 3. Sensitive endpoints
+
+Examination Administrators (`assessment_manager`) also pass every row below that names `assessments.manage`,
+`assessments.results`, `questions.manage`, `exams.review` or `evidence.view`, for the whole organisation.
 
 "Guard" is the `require(...)` dependency (caller needs **any one** of the listed permissions); "in-service" means the
 endpoint only requires sign-in and the service checks ownership/scope. Roles column = which of the six main roles

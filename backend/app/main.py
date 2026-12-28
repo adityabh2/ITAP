@@ -35,6 +35,9 @@ async def lifespan(_app: FastAPI):
     with db_session.SessionLocal() as db:
         startup_check(db)
     yield
+    from .integrations.ai import usage
+    with db_session.SessionLocal() as db:
+        usage.flush(db)
 
 
 def create_app() -> FastAPI:

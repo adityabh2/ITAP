@@ -84,10 +84,11 @@ def test_validation_returns_field_errors(f, admin, setup):
 def test_permissions(f, admin, setup):
     url = f"/assessments/{setup['a']['id']}/integrity-policy"
     oadmin = f.user("oa@test.local", roles=("org_admin",))  # integrity.manage, not assessments.manage
-    am = f.user("am@test.local", roles=("assessment_manager",))  # assessments.manage, not integrity.manage
+    am = f.user("am@test.local", roles=("assessment_manager",))  # both: runs examinations from start to finish
     head = f.user("hd@test.local", roles=("department_head",))
-    for u in (oadmin, am, head, setup["e1"]):
+    for u in (oadmin, head, setup["e1"]):
         f.api("PUT", url, u, 403, json=_policy())
+    f.api("PUT", url, am, 200, json=_policy())
     f.api("GET", url, am, 200)
     f.api("GET", url, head, 200)  # integrity.view
     f.api("GET", url, setup["e1"], 403)

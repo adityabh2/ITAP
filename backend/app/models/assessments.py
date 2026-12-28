@@ -39,6 +39,8 @@ class Question(IdMixin, TimestampMixin, Base):
     # Where a generated question came from: {"material_id", "material", "excerpt", "relevance"} for source-based
     # generation, {"generator": "template", "topic"} for templates. Null for manual questions.
     source_ref: Mapped[dict | None] = mapped_column(JSON)
+    # When a person last wrote, approved or confirmed it. Null: not since this was recorded (migration 0034).
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class QuestionOption(IdMixin, Base):

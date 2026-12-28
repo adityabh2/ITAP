@@ -5,7 +5,7 @@ import json
 import logging
 
 from ...core.config import settings
-from . import gemini, provider
+from . import gemini, provider, usage
 
 log = logging.getLogger("itap.resume_ai")
 MAX_CHARS = 30_000
@@ -28,13 +28,15 @@ def find(text: str) -> list[dict] | None:
         return None
     prompt = "Resume:\n<resume>\n" + text[:MAX_CHARS] + "\n</resume>"
     if which == "gemini":
-        raw = gemini.complete(SYSTEM, prompt, max_tokens=4000, timeout=60, schema=SCHEMA)
+        raw = gemini.complete(SYSTEM, prompt, max_tokens=4000, timeout=60, schema=SCHEMA, purpose="resume")
     else:
         try:
             import anthropic
-            r = anthropic.Anthropic(api_key=settings.anthropic_api_key, timeout=60, max_retries=1).messages.create(
-                model=settings.question_gen_model, max_tokens=4000, system=SYSTEM, messages=[{"role": "user", "content": prompt}],
-                output_config={"format": {"type": "json_schema", "schema": SCHEMA}})
+            with usage.track("resume", "anthropic", settings.question_gen_model) as call:
+                r = anthropic.Anthropic(api_key=settings.anthropic_api_key, timeout=60, max_retries=1).messages.create(
+                    model=settings.question_gen_model, max_tokens=4000, system=SYSTEM, messages=[{"role": "user", "content": prompt}],
+                    output_config={"format": {"type": "json_schema", "schema": SCHEMA}})
+                call.answered(r)
             raw = "".join(getattr(b, "text", "") for b in r.content if getattr(b, "type", None) == "text")
         except Exception as e:  # noqa: BLE001 - reading a resume must never depend on the provider
             log.warning("Resume reading: the AI call failed (%s); using the rules only", type(e).__name__)

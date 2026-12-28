@@ -149,7 +149,7 @@ export function TemplateGrid({ scope, limit, showArchived, extra }: { scope?: st
   const [preview, setPreview] = useState<string | null>(null);
   const [edit, setEdit] = useState<string | null>(null);
   const items = limit ? (list.data ?? []).slice(0, limit) : list.data ?? [];
-  const use = (key: string) => nav(`/admin/assess/create?template=${encodeURIComponent(key)}`);
+  const use = (key: string) => nav(`/admin/assess/quick?template=${encodeURIComponent(key)}`);
   return (
     <div>
       <div className="mb-4 flex flex-col gap-3 md:flex-row md:items-center">

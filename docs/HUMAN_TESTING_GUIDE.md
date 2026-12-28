@@ -62,7 +62,7 @@ these names, and the password each person chose when activating the account.
 
 | Person | Name used in the tests | Department | Roles | Use for |
 |---|---|---|---|---|
-| Vikram Malhotra | `vikram.malhotra` | — (Director of Engineering) | Administrator, Assessment Manager, Assessment Reviewer, Department Head (+ Employee) | Administrator, assessment manager, reviewer days |
+| Vikram Malhotra | `vikram.malhotra` | — (Director of Engineering) | Administrator, Examination Administrator, Reviewer / Proctor, Department Head (+ Employee) | Administrator, assessment manager, reviewer days |
 | Ananya Iyer | `ananya.iyer` | DevOps (head) | Department Head | Department manager (DevOps) |
 | Rahul Verma | `rahul.verma` | DevOps (lead) | Manager (team lead) | Line manager |
 | Priya Nair, Arjun Menon, Sneha Kulkarni, Karan Mehta, Divya Pillai, Aditya Joshi, Neha Gupta, Siddharth Rao | `priya.nair` … | DevOps | Employee | Employees |
@@ -320,7 +320,7 @@ Login: **Vikram Malhotra** (Assessment Manager) unless stated.
 ### D2-01 Question bank browse and pagination
 | | |
 |---|---|
-| Role | Assessment Manager |
+| Role | Examination Administrator |
 | Start page | `/admin/assess/questions` |
 | Login | Vikram |
 | Data needed | Demo data (358+ questions) |
@@ -334,7 +334,7 @@ Login: **Vikram Malhotra** (Assessment Manager) unless stated.
 ### D2-02 Create one question of every objective type
 | | |
 |---|---|
-| Role | Assessment Manager |
+| Role | Examination Administrator |
 | Start page | `/admin/assess/questions` → New question |
 | Login | Vikram |
 | Data needed | — |
@@ -348,7 +348,7 @@ Login: **Vikram Malhotra** (Assessment Manager) unless stated.
 ### D2-03 Duplicate and reordered-option detection
 | | |
 |---|---|
-| Role | Assessment Manager |
+| Role | Examination Administrator |
 | Start page | New question |
 | Login | Vikram |
 | Data needed | D2-02 question 1 |
@@ -362,7 +362,7 @@ Login: **Vikram Malhotra** (Assessment Manager) unless stated.
 ### D2-04 Question import (CSV/XLSX)
 | | |
 |---|---|
-| Role | Assessment Manager |
+| Role | Examination Administrator |
 | Start page | Question bank → Import |
 | Login | Vikram |
 | Data needed | Download the template from the import dialog; add 3 valid rows and 1 row with no correct answer |
@@ -376,7 +376,7 @@ Login: **Vikram Malhotra** (Assessment Manager) unless stated.
 ### D2-05 Question generation — no AI key (fallback)
 | | |
 |---|---|
-| Role | Assessment Manager |
+| Role | Examination Administrator |
 | Start page | `/admin/growth/modules` → "Linux Basics for Test" → Generate questions |
 | Login | Vikram |
 | Data needed | `ANTHROPIC_API_KEY` **empty** in `.env` (ask the developer) |
@@ -390,7 +390,7 @@ Login: **Vikram Malhotra** (Assessment Manager) unless stated.
 ### D2-06 Question generation — with AI key (optional)
 | | |
 |---|---|
-| Role | Assessment Manager |
+| Role | Examination Administrator |
 | Start page | As D2-05 |
 | Login | Vikram |
 | Data needed | A valid `ANTHROPIC_API_KEY` configured by the developer; module with an uploaded PDF/TXT (D1-09) |
@@ -404,7 +404,7 @@ Login: **Vikram Malhotra** (Assessment Manager) unless stated.
 ### D2-07 Hybrid assessment (bank + inline + generated)
 | | |
 |---|---|
-| Role | Assessment Manager |
+| Role | Examination Administrator |
 | Start page | `/admin/assess/assessments` → **New assessment** (opens the Assessment Studio `/admin/assess/new`; questions are chosen at step 4). The Hybrid builder tab is on the assessment's detail page `/admin/assessments/<id>` |
 | Login | Vikram |
 | Data needed | D2-02, D2-05 |
@@ -418,7 +418,7 @@ Login: **Vikram Malhotra** (Assessment Manager) unless stated.
 ### D2-08 Zero-overlap (unique paper) allocation
 | | |
 |---|---|
-| Role | Assessment Manager |
+| Role | Examination Administrator |
 | Start page | `/admin/assess/allocation` |
 | Login | Vikram |
 | Data needed | Demo "Platform Weekly Unique Paper" |
@@ -432,7 +432,7 @@ Login: **Vikram Malhotra** (Assessment Manager) unless stated.
 ### D2-09 Allocation with an insufficient pool
 | | |
 |---|---|
-| Role | Assessment Manager |
+| Role | Examination Administrator |
 | Start page | New assessment |
 | Login | Vikram |
 | Data needed | Skill "Test Skill" has only ~5–10 questions |
@@ -460,7 +460,7 @@ Login: **Vikram Malhotra** (Assessment Manager) unless stated.
 ### D2-11 Invitation and reminder e-mails
 | | |
 |---|---|
-| Role | Assessment Manager |
+| Role | Examination Administrator |
 | Start page | Mailpit |
 | Login | — |
 | Data needed | D2-10 with tester1 (real address), worker running |
@@ -474,12 +474,66 @@ Login: **Vikram Malhotra** (Assessment Manager) unless stated.
 ### D2-12 Assessment calendar
 | | |
 |---|---|
-| Role | Assessment Manager |
+| Role | Examination Administrator |
 | Start page | `/admin/assess/calendar` |
 | Login | Vikram |
 | Data needed | Demo schedules |
 | Steps | Browse this month and next; open a session; reschedule one future session by 1 hour. |
 | Expected result | Weekly/monthly demo sessions shown in Asia/Kolkata time; reschedule saved and audited (`instance.reschedule`). |
+| Actual result | |
+| Pass/Fail | |
+| Evidence | |
+| Notes | |
+
+---
+
+### D2-13 Examination Control Centre
+| | |
+|---|---|
+| Role | Examination Administrator |
+| Start page | `/admin` |
+| Data needed | One examination open now, one for tomorrow |
+| Steps | Sign in with only this role. Compare the figures with *Examination Campaigns*. Start the open examination as an employee in another browser and wait 20 seconds. Open *People*, then go back. |
+| Expected result | The employee appears as writing without a reload. An alert links to the live monitor. The menu shows no *My Skills* or *My Examinations* unless this person takes part in examinations, and no system settings. |
+| Actual result | |
+| Pass/Fail | |
+| Evidence | |
+| Notes | |
+
+### D2-14 Quick Create with the review step
+| | |
+|---|---|
+| Role | Examination Administrator |
+| Start page | `/admin/exams/create` |
+| Data needed | A department with people and enough approved questions |
+| Steps | Choose a template, then audience, skills and *One time*. On *Review*, press *Change* beside *When*, pick another date and go back. Save as a template, then publish. |
+| Expected result | The review shows the right people, questions, proctoring and date. Nothing is sent before *Publish*. The new template can be chosen next time and holds no people or dates. |
+| Actual result | |
+| Pass/Fail | |
+| Evidence | |
+| Notes | |
+
+### D2-15 A repeating test that lacks questions
+| | |
+|---|---|
+| Role | Examination Administrator |
+| Start page | `/admin/assess/quick?often=weekly` |
+| Data needed | A skill with too few approved questions |
+| Steps | Start a weekly automation for tomorrow and wait for the worker. Open *Automation*, *Prepared for you*. Add the missing questions and check again. |
+| Expected result | It says how many questions are missing and nobody is invited. After the questions are added it can be approved. Only one examination exists for each date, also after the worker is restarted. |
+| Actual result | |
+| Pass/Fail | |
+| Evidence | |
+| Notes | |
+
+### D2-16 Question review dates and AI use
+| | |
+|---|---|
+| Role | Examination Administrator |
+| Start page | `/admin/bank/questions` |
+| Data needed | An approved question; a Gemini key for the last part |
+| Steps | Open *History*, press *Mark as reviewed*. As System Owner open *AI Settings*, draft a question, and look at *Use and errors* after a minute. |
+| Expected result | The question shows today's review date. The request appears with its time; with a wrong key it is counted as failed with a reason. |
 | Actual result | |
 | Pass/Fail | |
 | Evidence | |
@@ -650,7 +704,7 @@ Login: **Vikram Malhotra** (Assessment Manager) unless stated.
 ### D4-01 Review desk
 | | |
 |---|---|
-| Role | Assessment Reviewer |
+| Role | Reviewer / Proctor |
 | Start page | `/admin/reviewer` |
 | Login | Vikram |
 | Data needed | D3-09 flags/disputes, demo proctoring incidents. **First, as the Super Administrator, assign the relevant review cases to Vikram** (the Assessment Reviewer role only sees assigned cases) |
@@ -664,7 +718,7 @@ Login: **Vikram Malhotra** (Assessment Manager) unless stated.
 ### D4-02 Evaluation edge cases
 | | |
 |---|---|
-| Role | Assessment Reviewer |
+| Role | Reviewer / Proctor |
 | Start page | `/admin/assess/review` and the attempt review page `/admin/attempts/<id>` |
 | Login | Vikram |
 | Data needed | Attempts from Day 3; a QA weekly attempt (multi-select partial marking) |
@@ -678,7 +732,7 @@ Login: **Vikram Malhotra** (Assessment Manager) unless stated.
 ### D4-03 Proctoring evidence access
 | | |
 |---|---|
-| Role | Assessment Reviewer |
+| Role | Reviewer / Proctor |
 | Start page | `/admin/assess/proctoring` |
 | Login | Vikram |
 | Data needed | D3-07 attempt or demo Security attempts, **assigned to Vikram** by the Super Administrator |
@@ -925,7 +979,7 @@ Login: **Vikram Malhotra** unless stated.
 
 | # | Check | Pass/Fail | Notes |
 |---|---|---|---|
-| 1 | All roles signed in successfully (Super Admin, Administrator, Assessment Manager, Assessment Reviewer, Department Head, Manager, Performance Reviewer, Employee) | | |
+| 1 | All roles signed in successfully (Super Admin, Administrator, Examination Administrator, Reviewer / Proctor, Department Head, Manager, Performance Reviewer, Employee) | | |
 | 2 | Deactivated and invited accounts could not sign in | | |
 | 3 | Every objective question type created; duplicates and reordered duplicates refused | | |
 | 4 | Question generation works without an AI key (template fallback) | | |

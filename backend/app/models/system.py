@@ -30,6 +30,21 @@ class IdempotencyKey(IdMixin, Base):
     response: Mapped[dict | None] = mapped_column(JSON)
 
 
+class AiCall(IdMixin, Base):
+    """One request to the AI provider: what for, how long, whether it worked. Never the text (integrations/ai/usage.py)."""
+    __tablename__ = "ai_calls"
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    purpose: Mapped[str] = mapped_column(String(40))
+    provider: Mapped[str] = mapped_column(String(20))
+    model: Mapped[str] = mapped_column(String(80))
+    ok: Mapped[bool] = mapped_column(Boolean)
+    error: Mapped[str | None] = mapped_column(String(60))
+    duration_ms: Mapped[int] = mapped_column(Integer)
+    tries: Mapped[int] = mapped_column(Integer, default=1)
+    tokens_in: Mapped[int | None] = mapped_column(Integer)
+    tokens_out: Mapped[int | None] = mapped_column(Integer)
+
+
 class Campaign(IdMixin, TimestampMixin, Base):
     """An examination being made for many people. The counts say what really exists so far; a campaign left unfinished
     by a restart is carried on by the worker (modules/campaigns)."""

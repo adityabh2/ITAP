@@ -106,7 +106,7 @@ describe("Assessment Automation", () => {
   it("says when a rule acts and what it still lacks", () => {
     expect(whenText("weekly", { ...NEW_RULE, weekday: 4 })).toBe("Every Friday at 10:00");
     expect(whenText("monthly", { ...NEW_RULE, month_day: 1 })).toBe("The 1st of every month at 10:00");
-    expect(whenText("monthly", { ...NEW_RULE, month_day: 31 })).toBe("The 31st (or last day) of every month at 10:00");
+    expect(whenText("monthly", { ...NEW_RULE, month_day: 31 })).toBe("The last day of every month at 10:00");
     expect(whenText("joining", { ...NEW_RULE, open_after_days: 1 })).toBe("1 day after joining, at 10:00");
     expect(ruleProblem(NEW_RULE)).toBe("Give the rule a name");
     expect(ruleProblem({ ...NEW_RULE, name: "A" })).toBe("Choose who this is for");

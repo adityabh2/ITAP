@@ -229,8 +229,8 @@ def test_role_display_names(f, admin):
     names = {r["code"]: r["name"] for r in f.api("GET", "/roles", admin, 200).json()}
     assert names["super_admin"] == "Super Administrator" and names["org_admin"] == "Administrator"
     assert names["department_head"] == "Department Head" and names["team_lead"] == "Manager"
-    assert names["exam_reviewer"] == "Assessment Reviewer" and names["employee"] == "Employee"
-    assert names["assessment_manager"] == "Assessment Manager" and names["performance_reviewer"] == "Performance Reviewer"
+    assert names["exam_reviewer"] == "Reviewer / Proctor" and names["employee"] == "Employee"
+    assert names["assessment_manager"] == "Examination Administrator" and names["performance_reviewer"] == "Performance Reviewer"
 
 
 def test_clock_is_reset():

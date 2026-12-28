@@ -11,6 +11,8 @@ export type Quick = AudiencePick & {
   /** own: everybody gets the questions in question_ids, written or picked by hand. */
   name: string; personal: boolean; skill_ids: number[]; own: boolean; question_ids: number[];
   often: Often; start: "date" | "now"; date: string; time: string; window_hours: number; until: string; approval: boolean;
+  /** Monthly, begun on the last day of a short month: 30 April then 31 May, not 30 May. */
+  last_day: boolean;
 };
 export const FREQUENCIES: { key: Often; label: string }[] = [{ key: "once", label: "One time" }, { key: "weekly", label: "Every week" }, { key: "fortnightly", label: "Every two weeks" }, { key: "monthly", label: "Every month" }];
 
@@ -37,14 +39,20 @@ export function audienceProblem(q: AudiencePick): string | null {
 
 export function newQuick(): Quick {
   const d = new Date(); d.setDate(d.getDate() + 1);
-  return { ...emptyAudience(), campaign_id: null, name: "", personal: true, skill_ids: [], own: false, question_ids: [], often: "once", start: "date", date: isoDay(d), time: "10:00", window_hours: 48, until: "", approval: true };
+  return { ...emptyAudience(), campaign_id: null, name: "", personal: true, skill_ids: [], own: false, question_ids: [], often: "once", start: "date", date: isoDay(d), time: "10:00", window_hours: 48, until: "", approval: true, last_day: false };
+}
+
+/** The last day of a month that has fewer than 31 days; with 31 the rule already means the last day. */
+export function endsMonth(day: string): boolean {
+  const d = new Date(`${day}T12:00:00Z`), next = new Date(d.getTime() + 86_400_000);
+  return next.getUTCDate() === 1 && d.getUTCDate() < 31;
 }
 
 /** The first date decides the weekday, the day of the month and the two-week rhythm. */
-export function whenOf(q: Pick<Quick, "often" | "date" | "time" | "until">): When | null {
+export function whenOf(q: Pick<Quick, "often" | "date" | "time" | "until" | "last_day">): When | null {
   if (q.often === "once" || !q.date) return null;
   const d = new Date(`${q.date}T12:00:00Z`);
-  return { trigger: q.often, weekday: (d.getUTCDay() + 6) % 7, month_day: d.getUTCDate(), time: q.time, starts_on: q.date, ends_on: q.until || null };
+  return { trigger: q.often, weekday: (d.getUTCDay() + 6) % 7, month_day: q.last_day && endsMonth(q.date) ? 31 : d.getUTCDate(), time: q.time, starts_on: q.date, ends_on: q.until || null };
 }
 
 export function ruleBody(q: Quick, cfg: Cfg, template: string) {
@@ -52,7 +60,7 @@ export function ruleBody(q: Quick, cfg: Cfg, template: string) {
     window_hours: q.window_hours, prepare_days: 3, reminders_minutes: [1440, 60], needs_approval: q.approval, ...(q.campaign_id ? { exam_campaign_id: q.campaign_id } : {}) };
 }
 
-export function quickProblem(step: number, q: Quick, x: { total: number | null; bare: number; short: string | null; minutes: number; questions: number }, now = Date.now()): string | null {
+export function quickProblem(step: number, q: Quick, x: { total: number | null; bare: number; short: string | null; minutes: number; questions: number; mine?: boolean }, now = Date.now()): string | null {
   if (step === 0) {
     const missing = audienceProblem(q);
     if (missing) return missing;
@@ -68,6 +76,7 @@ export function quickProblem(step: number, q: Quick, x: { total: number | null; 
     return null;
   }
   if (q.own && q.often !== "once") return "Your own questions can be given one time only. Choose “One time”.";
+  if (x.mine && q.often !== "once") return "This template is only yours. Choose a shared one for a repeating examination.";
   // A repeating examination is prepared later, against the questions there are then; it waits and says so when they are missing.
   if (q.often === "once" && x.short) return x.short;
   if (q.start === "now" && q.often === "once") return null;

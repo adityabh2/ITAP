@@ -287,3 +287,7 @@ Still open: D-015, D-062, D-079, R-011, T-009, T-014, as described above.
 ## Ultimate final product (2026-12-25)
 
 A-01 to A-11 are listed with their files in `IMPLEMENTATION_AUDIT.md`; all are fixed. Still open: D-015, D-062, D-079, R-011, T-009, T-014.
+
+## Final master prompt (2026-12-28)
+
+B-01 to B-08 are listed in `IMPLEMENTATION_AUDIT.md`; all are fixed. Still open: D-015, D-062, D-079, R-011, T-009, T-014.

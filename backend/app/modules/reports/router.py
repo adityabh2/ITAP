@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from ...api.dependencies import CurrentUser, get_current_user, get_db, require
 from ...utils.pagination import PageParams
-from . import activity, analytics, centre, kpis, org_analytics, overview, personal, service
+from . import activity, analytics, centre, control, kpis, org_analytics, overview, personal, service
 from .schemas import AssessmentDashboard, DepartmentDashboard, MyDashboard, OrgDashboard, PerformanceDashboard
 
 router = APIRouter(tags=["reports"])
@@ -147,6 +147,7 @@ HOME_SECTIONS = {  # section -> the permissions its own endpoint accepts
     "analytics": ("reports.view", "employees.view", "assessments.manage"),
     "activity": ("reports.view", "employees.view", "integrity.view"),
     "summary": centre.PERMS,
+    "control": (control.PERM,),
 }
 
 
@@ -158,7 +159,7 @@ def dashboard_home(start: str | None = None, end: str | None = None, department_
                    cu: CurrentUser = Depends(require("reports.view", "employees.view", "assessments.manage",
                                                      "assessments.results")),
                    db: Session = Depends(get_db)):
-    """The admin dashboard's first screen in one request: {overview, analytics, activity, summary}, each exactly what
+    """The admin dashboard's first screen in one request: {overview, analytics, activity, summary, control}, each exactly what
     its own endpoint returns for these filters (/dashboard/overview, /dashboard/analytics, /dashboard/activity with
     six items, /performance-centre/summary). A section the caller may not see is null, and so is one left out of
     `sections` (comma-separated; default: all), so a page asks only for what it draws."""
@@ -179,6 +180,7 @@ def dashboard_home(start: str | None = None, end: str | None = None, department_
             db, cu, start, end, department_id, designation_id, user_id, module_id, assessment_id)),
         "activity": section("activity", lambda: activity.org_activity(
             db, cu, start, end, department_id, designation_id, user_id, module_id, assessment_id, None, None, 6)),
+        "control": section("control", lambda: control.control(db, cu, start, end, department_id)),
         "summary": section("summary", lambda: centre.summary(
             db, cu, start=start, end=end, department_id=department_id, user_id=user_id, module_id=module_id,
             assessment_id=assessment_id, designation_id=designation_id, skill_id=skill_id)),
