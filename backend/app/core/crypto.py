@@ -1,4 +1,4 @@
-"""Encryption at rest (Fernet): SMTP password, proctoring evidence and learning-material files.
+"""Encryption at rest (Fernet): SMTP password, the saved AI key, proctoring evidence and learning-material files.
 
 Key policy (S-005):
 * ENCRYPTION_KEY must be set explicitly for new installations. `startup_check` refuses to boot a fresh install
@@ -71,10 +71,20 @@ def _encrypted_files() -> list[Path]:
     return [p for p in root.rglob("*.bin") if p.is_file()] if root.exists() else []
 
 
+def _saved_ai_key(db):
+    """The settings row that holds the AI key an administrator saved, if there is one."""
+    from ..integrations.ai.saved_key import SETTING
+    from ..models import SystemSetting
+    from sqlalchemy import select
+    return db.scalar(select(SystemSetting).where(SystemSetting.key == SETTING))
+
+
 def encrypted_data_exists(db) -> bool:
     from ..models import EmailProviderSettings
     from sqlalchemy import select
     if db.scalar(select(EmailProviderSettings.id).where(EmailProviderSettings.password_encrypted.is_not(None)).limit(1)):
+        return True
+    if _saved_ai_key(db) is not None:
         return True
     root = _storage_root()
     return root.exists() and any(p.is_file() for p in root.rglob("*.bin"))
@@ -135,13 +145,19 @@ def rotate_encryption_key(db, old_key: str, new_key: str, dry_run: bool = True) 
             db_plain.append((s, old.decrypt(s.password_encrypted.encode())))
         except InvalidToken:
             rep.failures.append(f"email_provider_settings#{s.id}")
+    ai_row, ai_plain = _saved_ai_key(db), None
+    if ai_row is not None:
+        try:
+            ai_plain = old.decrypt(ai_row.value["key_encrypted"].encode())
+        except InvalidToken:
+            rep.failures.append("system_settings#ai.gemini")
     file_plain: list[tuple[Path, bytes]] = []
     for p in _encrypted_files():
         try:
             file_plain.append((p, old.decrypt(p.read_bytes())))
         except InvalidToken:
             rep.failures.append(str(p.relative_to(_storage_root())))
-    rep.db_values, rep.files = len(db_plain), len(file_plain)
+    rep.db_values, rep.files = len(db_plain) + (ai_plain is not None), len(file_plain)
     if dry_run or rep.failures:
         db.rollback()
         return rep
@@ -153,6 +169,8 @@ def rotate_encryption_key(db, old_key: str, new_key: str, dry_run: bool = True) 
             tmp.append((t, p))
         for s, data in db_plain:
             s.password_encrypted = new.encrypt(data).decode()
+        if ai_plain is not None:
+            ai_row.value = {**ai_row.value, "key_encrypted": new.encrypt(ai_plain).decode()}
         db.commit()
     except Exception:
         db.rollback()

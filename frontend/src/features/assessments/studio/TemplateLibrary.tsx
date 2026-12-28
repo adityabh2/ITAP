@@ -43,7 +43,7 @@ export default function TemplateLibrary() {
     <div className="mx-auto max-w-7xl">
       <div className="mb-6 flex flex-wrap items-end gap-4 animate-fade-in">
         <div className="min-w-0 flex-1">
-          <Link to="/admin/exams/assessments?tab=templates" className="mb-2 inline-flex items-center gap-1 text-xs font-medium text-slate-500 hover:text-slate-800"><ArrowLeft className="h-3.5 w-3.5" /> Internal Campaigns</Link>
+          <Link to="/admin/exams/assessments?tab=templates" className="mb-2 inline-flex items-center gap-1 text-xs font-medium text-slate-500 hover:text-slate-800"><ArrowLeft className="h-3.5 w-3.5" /> Examination Campaigns</Link>
           <h1 className="font-display text-2xl font-semibold tracking-tight text-slate-900">Templates</h1>
           <p className="mt-1 text-sm text-slate-500">Ready-made settings for examinations. Changing a template does not change examinations already created from it.</p>
         </div>

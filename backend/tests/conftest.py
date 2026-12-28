@@ -19,6 +19,7 @@ from sqlalchemy.pool import StaticPool  # noqa: E402
 from app.core import clock  # noqa: E402
 from app.core.rate_limit import auth_limiter  # noqa: E402
 from app.database import session as db_module  # noqa: E402
+from app.integrations.ai import saved_key  # noqa: E402
 from app.database.base import Base, TimestampMixin  # noqa: E402
 from app.database.session import get_db  # noqa: E402
 from app.main import app  # noqa: E402
@@ -46,6 +47,7 @@ def _created_at_follows_the_simulated_clock(mapper, connection, row):
 def _fresh_rate_limits():
     """The auth rate limiter is per process; every test starts with empty counters."""
     auth_limiter.reset()
+    saved_key.forget()
     yield
     auth_limiter.reset()
 

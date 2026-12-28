@@ -16,7 +16,8 @@ from ...core import clock
 from ...core.permissions import scoped_user_ids
 from ...core.security import CurrentUser
 from ...models import (QUESTION_TYPES, Assessment, AssessmentAssignment, AssessmentInstance, AssessmentSchedule, AssessmentVersion,
-                       Attempt, Department, Designation, EmployeeProfile, EvaluationResult, Notification, Organization, User, CandidateApplication)
+                       Attempt, Department, Designation, EmployeeProfile, EvaluationResult, ExamCampaign, Notification, Organization, User,
+                       CandidateApplication)
 from sqlalchemy.exc import IntegrityError
 
 from ...services import scheduler
@@ -154,6 +155,7 @@ def _record_validation(a: Assessment, ok: bool, message: str | None) -> None:
 def a_out(db: Session, a: Assessment) -> dict:
     out = row(a)
     out["lifecycle"] = assessment_lifecycle(db, a)
+    out["exam_campaign"] = db.get(ExamCampaign, a.exam_campaign_id).name if a.exam_campaign_id else None
     out["settings"] = merged_settings(a.settings)
     out["department"] = db.get(Department, a.department_id).name if a.department_id else None
     out["schedule_count"] = db.scalar(select(func.count()).select_from(AssessmentSchedule).where(
@@ -221,7 +223,7 @@ def recruitment_ids():
 def list_assessments(db: Session, status: str | None, templates: bool | None, q: str | None = None,
                      kind: str | None = None, department_id: int | None = None, mode: str | None = None,
                      sort: str | None = None, page: int | None = None, page_size: int | None = None,
-                     cu: CurrentUser | None = None, internal: bool = False) -> list[dict] | dict:
+                     cu: CurrentUser | None = None, internal: bool = False, exam_campaign_id: int | None = None) -> list[dict] | dict:
     """Without `page`: the newest ASSESSMENT_LIST_CAP definitions. With `page`: the standard page envelope.
     A scoped caller (Department Head, Manager) only sees assessments relevant to their people. `internal` leaves out
     recruitment assessments."""
@@ -244,6 +246,8 @@ def list_assessments(db: Session, status: str | None, templates: bool | None, q:
         stmt = stmt.where(Assessment.department_id == department_id)
     if mode:
         stmt = stmt.where(Assessment.mode == mode)
+    if exam_campaign_id:
+        stmt = stmt.where(Assessment.exam_campaign_id == exam_campaign_id)
     if q and q.strip():
         term = f"%{q.strip().lower()}%"
         stmt = stmt.where(or_(func.lower(Assessment.name).like(term), func.lower(Assessment.description).like(term)))
@@ -488,7 +492,8 @@ def duplicate(db: Session, cu: CurrentUser, aid: int, as_template: bool) -> dict
     src = get_or_404(db, Assessment, aid, "Assessment")
     a = Assessment(name=f"{src.name} (copy)" if not as_template else f"{src.name} template", description=src.description,
                    kind=src.kind, department_id=src.department_id, mode=src.mode, settings=dict(src.settings),
-                   targets=dict(src.targets or {}), is_template=as_template, created_by=cu.id)
+                   targets=dict(src.targets or {}), is_template=as_template, created_by=cu.id,
+                   exam_campaign_id=None if as_template else src.exam_campaign_id)
     db.add(a)
     db.flush()
     audit(db, cu.id, "assessment.duplicate", "assessment", a.id, new={"from": src.id, "template": as_template})
@@ -612,7 +617,7 @@ def inst_out(db: Session, inst: AssessmentInstance, a: Assessment | None = None,
                 "duration_minutes": merged_settings(v.settings)["duration_minutes"],
                 "result_policy": merged_settings(v.settings)["result_policy"],
                 "paper_mode": merged_settings(v.settings)["paper_mode"],
-                "assigned": sum(counts.values()), "status_counts": counts,
+                "assigned": sum(n for s, n in counts.items() if s != "cancelled" or inst.status == "cancelled"), "status_counts": counts,
                 "open_now": inst.status == "scheduled" and clock.aware(inst.opens_at) <= clock.now() < clock.aware(inst.closes_at),
                 "publish_at": iso(inst.publish_at) if inst.publish_at else iso(inst.created_at),
                 "published_at": iso(inst.published_at),
@@ -713,7 +718,7 @@ def list_assignments(db: Session, cu: CurrentUser, iid: int, q: str | None, stat
     def placed(a: AssessmentAssignment) -> tuple:
         dep, des = (a.department_id, a.designation_id) if (a.department_id or a.designation_id) else place.get(a.user_id, (None, None))
         return dept_names.get(dep), desig_names.get(des)
-    out = [{"assignment_id": a.id, "user_id": a.user_id, "full_name": users.get(a.user_id), "status": a.status,
+    out = [{"assignment_id": a.id, "user_id": a.user_id, "full_name": users.get(a.user_id), "status": a.status, "revoked": a.revoked_at is not None,
             "department": placed(a)[0], "designation": placed(a)[1],
             "extra_attempts": a.extra_attempts, "attempts": attempts.get(a.id, [])} for a in items]
     return envelope(out, total, p) if p.paged else out
@@ -807,9 +812,10 @@ def instance_detail(db: Session, cu: CurrentUser, iid: int) -> dict:
                              "submitted_at": clock.aware(att.submitted_at).isoformat() if att.submitted_at else None,
                              "submit_reason": att.submit_reason, "percentage": res.percentage if res else None,
                              "passed": res.passed if res else None, "review_status": res.review_status if res else None})
-        people.append({"assignment_id": asg.id, "user_id": u.id, "full_name": u.full_name, "status": asg.status,
+        people.append({"assignment_id": asg.id, "user_id": u.id, "full_name": u.full_name, "status": asg.status, "revoked": asg.revoked_at is not None,
                        "extra_attempts": asg.extra_attempts, "attempts": attempts})
     out["assignments"] = people
+    out["recruitment"] = db.scalar(select(CandidateApplication.id).where(CandidateApplication.instance_id == iid).limit(1)) is not None
     return out
 
 
@@ -826,16 +832,58 @@ def add_people(db: Session, cu: CurrentUser, iid: int, user_ids: list[int]) -> d
         raise HTTPException(422, {"message": "Only active employees can be assigned; deactivated, pending-invitation "
                                              "or unknown accounts were refused and nobody was assigned",
                                   "user_ids": sorted(wanted - ok)})
-    n = scheduler.assign_instance(db, inst, wanted)
+    n = _give_back(db, inst, wanted) + scheduler.assign_instance(db, inst, wanted)
     audit(db, cu.id, "instance.assign", "assessment_instance", iid, new={"user_ids": user_ids})
     db.commit()
     return {"assigned": n}
 
 
+def _give_back(db: Session, inst: AssessmentInstance, user_ids: set[int]) -> int:
+    """People this session was taken back from get it again, and are told again."""
+    back = list(db.scalars(select(AssessmentAssignment).where(
+        AssessmentAssignment.instance_id == inst.id, AssessmentAssignment.revoked_at.is_not(None),
+        AssessmentAssignment.user_id.in_(user_ids - scheduler.answer_key_holders(db, user_ids)))))
+    for asg in back:
+        asg.status, asg.revoked_at = "assigned", None
+        if scheduler.is_published(inst):
+            scheduler.announce(db, inst, asg.user_id, again=int(clock.now().timestamp()))
+    db.flush()
+    return len(back)
+
+
+def revoke_people(db: Session, cu: CurrentUser, iid: int, assignment_ids: list[int] | None) -> dict:
+    """Take one session back from the chosen people, or from everybody who has not started (None). Somebody who has started
+    or finished keeps their attempt and result and is counted as skipped."""
+    inst = get_or_404(db, AssessmentInstance, iid, "Instance")
+    _ensure_not_finished(inst, "changed")
+    if db.scalar(select(CandidateApplication.id).where(CandidateApplication.instance_id == iid).limit(1)):
+        raise HTTPException(409, "This is a recruitment assessment. Revoke the candidates' sign-ins under Invitations.")
+    q = select(AssessmentAssignment).where(AssessmentAssignment.instance_id == iid, AssessmentAssignment.status != "cancelled")
+    if assignment_ids is not None:
+        q = q.where(AssessmentAssignment.id.in_(assignment_ids))
+    # Locked, like the start of an attempt: whoever comes second sees what the first one did.
+    found = list(db.scalars(q.order_by(AssessmentAssignment.id).with_for_update().execution_options(populate_existing=True)))
+    began = set(db.scalars(select(Attempt.assignment_id).where(Attempt.instance_id == iid)))
+    chosen = [a for a in found if a.status == "assigned" and a.id not in began]
+    now, users = clock.now(), {a.user_id for a in chosen}
+    scheduler.withdraw_emails_of(db, iid, users, "Examination revoked")
+    name, published, stamp = db.get(Assessment, inst.assessment_id).name, scheduler.is_published(inst), int(now.timestamp())
+    for asg in chosen:
+        asg.status, asg.revoked_at = "cancelled", now
+        scheduler.release_paper(db, iid, asg.user_id)
+        if published:  # nobody was told about an unpublished session
+            notify(db, asg.user_id, "assessment", f"You no longer need to take: {name}", dedupe_key=f"revoke:{iid}:{asg.user_id}:{stamp}")
+            scheduler.announce_cancellation(db, inst, asg.user_id, again=stamp)
+    if chosen:
+        audit(db, cu.id, "instance.revoke", "assessment_instance", iid, new={"user_ids": sorted(users)})
+    db.commit()
+    return {"revoked": len(chosen), "skipped": len(found) - len(chosen) if assignment_ids is None else len(set(assignment_ids)) - len(chosen)}
+
+
 def _ensure_not_finished(inst: AssessmentInstance, action: str) -> None:
     """Cancelled and completed sessions are history: they cannot be cancelled (again) or rescheduled."""
     if inst.status == "cancelled":
-        raise HTTPException(409, "This session is already cancelled" if action == "cancelled"
+        raise HTTPException(409, "This session is already cancelled" if action != "rescheduled"
                             else "Cancelled sessions cannot be rescheduled; schedule a new session")
     if inst.status == "closed" or clock.aware(inst.closes_at) <= clock.now():
         raise HTTPException(409, f"This session has completed; completed sessions cannot be {action}")
@@ -850,7 +898,7 @@ def cancel_instance(db: Session, cu: CurrentUser, iid: int) -> dict:
     a = db.get(Assessment, inst.assessment_id)
     published = scheduler.is_published(inst)
     scheduler.withdraw_emails(db, iid)  # queued reminders / announcements of a cancelled session are never sent
-    for asg in db.scalars(select(AssessmentAssignment).where(AssessmentAssignment.instance_id == iid)):
+    for asg in db.scalars(select(AssessmentAssignment).where(AssessmentAssignment.instance_id == iid, AssessmentAssignment.status != "cancelled")):
         asg.status = "cancelled"
         if published:  # nobody was told about an unpublished session, so nobody is told it was cancelled
             notify(db, asg.user_id, "assessment", f"Assessment cancelled: {a.name}",
@@ -886,7 +934,7 @@ def reschedule_instance(db: Session, cu: CurrentUser, iid: int, body: Reschedule
         inst.publish_at = p
     a = db.get(Assessment, inst.assessment_id)
     if was_published:
-        for asg in db.scalars(select(AssessmentAssignment).where(AssessmentAssignment.instance_id == iid)):
+        for asg in db.scalars(select(AssessmentAssignment).where(AssessmentAssignment.instance_id == iid, AssessmentAssignment.status != "cancelled")):
             notify(db, asg.user_id, "assessment", f"Assessment rescheduled: {a.name}",
                    dedupe_key=f"resched:{iid}:{asg.user_id}:{int(o.timestamp())}")
         if moved:  # reminders at the new times (old ones cancelled), new times in unsent e-mails, reschedule e-mail

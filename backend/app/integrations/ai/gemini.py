@@ -10,6 +10,7 @@ import logging
 import httpx
 
 from ...core.config import settings
+from . import saved_key
 
 log = logging.getLogger("itap.gemini")
 
@@ -20,15 +21,45 @@ def _post(url: str, **kw):
     return httpx.post(url, **kw)
 
 
+def credentials() -> tuple[str, str]:
+    """(key, model): what an administrator saved, else the server's configuration."""
+    s = saved_key.current()
+    return (s.key, s.model or settings.gemini_model) if s else (settings.gemini_api_key, settings.gemini_model)
+
+
+def check(key: str, model: str) -> tuple[str, str]:
+    """Try a key with one tiny request: ("ok" | "refused" | "unknown", a sentence for the administrator)."""
+    body = {"model": model, "input": "Reply with OK", "store": False, "generation_config": {"max_output_tokens": 16}}
+    try:
+        r = _post(URL, json=body, timeout=15, headers={"x-goog-api-key": key, "Content-Type": "application/json"})
+    except Exception as e:  # noqa: BLE001
+        log.warning("Gemini could not be reached (%s)", type(e).__name__)
+        return "unknown", "Google could not be reached, so the key was not tried."
+    if r.status_code == 200:
+        return "ok", "Google accepted the key."
+    try:
+        text = str(r.json()).lower()
+    except Exception:  # noqa: BLE001
+        text = ""
+    if r.status_code in (401, 403) or "api key" in text or "api_key" in text:
+        return "refused", "Google did not accept this key."
+    if r.status_code == 404:
+        return "refused", f"Google does not know the model “{model}”."
+    if r.status_code == 429:
+        return "unknown", "Google knows the key, but its limit is used up for now."
+    return "unknown", f"Google answered with an error ({r.status_code}), so the key could not be confirmed."
+
+
 def complete(system: str, prompt: str, *, max_tokens: int, timeout: float, schema: dict | None = None) -> str | None:
     """`schema` (JSON Schema) asks for a JSON reply that follows it; without it the reply is plain text."""
-    body: dict = {"model": settings.gemini_model, "system_instruction": system, "input": prompt, "store": False,
+    key, model = credentials()
+    body: dict = {"model": model, "system_instruction": system, "input": prompt, "store": False,
                   "generation_config": {"max_output_tokens": max_tokens}}
     if schema is not None:
         body["response_format"] = {"type": "text", "mime_type": "application/json", "schema": schema}
     try:
         r = _post(URL, json=body, timeout=timeout,
-                  headers={"x-goog-api-key": settings.gemini_api_key, "Content-Type": "application/json"})
+                  headers={"x-goog-api-key": key, "Content-Type": "application/json"})
         if r.status_code != 200:
             log.warning("Gemini returned HTTP %s", r.status_code)
             return None

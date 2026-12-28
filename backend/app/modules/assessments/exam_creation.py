@@ -14,12 +14,13 @@ from sqlalchemy.orm import Session
 
 from ...core import clock
 from ...core.security import CurrentUser
-from ...models import (AssessmentAssignment, AssessmentInstance, AssessmentVersion, Campaign, ExamTemplate, Organization,
+from ...models import (Assessment, AssessmentAssignment, AssessmentInstance, AssessmentVersion, Campaign, ExamTemplate, Organization,
                        WorkModule)
 from ...services.audit import audit
 from ...services.idempotency import once
 from ...utils import get_or_404
 from ..campaigns import service as campaigns
+from ..exam_campaigns.service import ensure_exists
 from ..examinations.service import merged_settings
 from ..question_allocation import service as allocation
 from . import service
@@ -46,6 +47,7 @@ class QuickCreateIn(AudienceIn, ConfigFields):
     recurrence_until: datetime | None = None  # last date of a recurring series (local)
     reminders_minutes: list[int] | None = Field(None, max_length=5)  # [] = no reminders
     module_ids: list[int] | None = Field(None, max_length=20)  # results feed these modules' progress
+    exam_campaign_id: int | None = None  # the campaign it belongs to
     request_key: str | None = Field(None, max_length=100)  # one per click: the same key never creates a second exam
 
     @model_validator(mode="after")
@@ -258,6 +260,7 @@ def _prepare(db: Session, cu: CurrentUser, body: QuickCreateIn) -> Prepared:
     draft = body.publish_mode == "draft"
     if body.publish_mode == "schedule" and not body.opens_at:
         raise HTTPException(422, "Choose when the exam opens")
+    ensure_exists(db, body.exam_campaign_id)
     module_ids = list(dict.fromkeys(body.module_ids or []))
     if module_ids and len(set(db.scalars(select(WorkModule.id).where(WorkModule.id.in_(module_ids))))) != len(module_ids):
         raise HTTPException(422, "Unknown module")
@@ -288,6 +291,9 @@ def _build(db: Session, cu: CurrentUser, body: QuickCreateIn, p: Prepared, campa
         name=body.name.strip(), description=cfg["instructions"].strip() or None,
         kind=cfg.get("kind") or "skill", mode=cfg["mode"], targets=body.targets(), settings=settings),
         audit_extra={"template": t.key, "skills": p.questions.skill_ids})
+    if body.exam_campaign_id:
+        db.get(Assessment, a["id"]).exam_campaign_id = body.exam_campaign_id
+        db.commit()
     instance_id = None
     if p.schedule is not None:
         try:

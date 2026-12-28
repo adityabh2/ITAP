@@ -14,6 +14,8 @@ export type BuilderDraft = {
   /** 5 = saved by the five-step builder; absent on drafts from the three-step one. */
   steps?: 5;
   name: string;
+  /** The campaign the examination belongs to. */
+  exam_campaign_id?: number | null;
   kind: string;
   module_ids: number[];
   skill_ids: number[];

@@ -8,7 +8,7 @@ from ...api.dependencies import CurrentUser, get_current_user, get_db, require
 from ..onboarding import resumes as files
 from ..onboarding.router import file_response, read_files
 from . import applications, assessment, credentials, jobs, library, resumes, results, scorecards
-from .schemas import CandidatesIn, CheckIn, HireIn, InterviewIn, JobIn, RecruitmentAssessmentIn, RemindIn, ReviewIn, ScorecardIn, StageIn
+from .schemas import CandidatesIn, CheckIn, HireIn, InterviewIn, JobIn, RecruitmentAssessmentIn, RemindIn, ReviewIn, RevokeManyIn, ScorecardIn, StageIn
 
 router = APIRouter(prefix="/recruitment", tags=["recruitment"])
 MANAGE = ("recruitment.manage",)
@@ -198,6 +198,12 @@ def new_credentials(app_id: int, cu: CurrentUser = Depends(require(*MANAGE)), db
 def revoke_credentials(app_id: int, cu: CurrentUser = Depends(require(*MANAGE)), db: Session = Depends(get_db)):
     """The candidate's sign-in and session stop working. New ones can be given later."""
     return credentials.withdraw(db, cu, app_id)
+
+
+@router.post("/credentials/revoke")
+def revoke_many(body: RevokeManyIn, cu: CurrentUser = Depends(require(*MANAGE)), db: Session = Depends(get_db)):
+    """Revoke the sign-ins of several candidates: {revoked, skipped}."""
+    return credentials.withdraw_many(db, cu, body.application_ids)
 
 
 @router.get("/access-policy")

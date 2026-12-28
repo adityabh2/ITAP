@@ -43,6 +43,7 @@ export default function InstanceDetail() {
   const emps = useEmployeeOptions();
   const [addOpen, setAddOpen] = useState(false);
   const [addIds, setAddIds] = useState<number[]>([]);
+  const [picked, setPicked] = useState<number[]>([]);  // assignments ticked to be revoked, on any page
   const [resched, setResched] = useState<{ opens: string; closes: string; publish: string; err?: string } | null>(null);
   const [retake, setRetake] = useState<{ asg: any; extra: string; reason: string; err?: string } | null>(null);
 
@@ -71,6 +72,10 @@ export default function InstanceDetail() {
   const assign = useAction((ids: number[]) => post(`/instances/${id}/assign`, { user_ids: ids }), {
     success: (r: any) => `${r.assigned} employee(s) added`, invalidate: inv, onSuccess: () => { setAddOpen(false); setAddIds([]); },
   });
+  const revoke = useAction((b: { assignment_ids: number[] } | { everyone: true }) => post<{ revoked: number; skipped: number }>(`/instances/${id}/revoke`, b), {
+    success: (r: { revoked: number; skipped: number }) => `Revoked for ${r.revoked} ${r.revoked === 1 ? "person" : "people"}${r.skipped ? `. ${r.skipped} had already started and keep it` : ""}`,
+    invalidate: inv, onSuccess: () => setPicked([]),
+  });
   const reschedule = useAction((b: { opens_at: string; closes_at: string; publish_at?: string }) => post(`/instances/${id}/reschedule`, b), {
     success: "Session rescheduled", invalidate: inv, onSuccess: () => setResched(null),
   });
@@ -97,6 +102,11 @@ export default function InstanceDetail() {
   const assigned = i.assigned || 0;
   const completed = counts.completed ?? 0;
   const finishedOrMissed = completed + (counts.missed ?? 0);
+  const revocable = canManage && !closed && !i.recruitment;
+  const canTake = (a: any) => revocable && a.status === "assigned" && !a.attempts.length;
+  const onPage: number[] = (people.data?.items ?? []).filter(canTake).map((a: any) => a.assignment_id);
+  const allOnPage = onPage.length > 0 && onPage.every((x) => picked.includes(x));
+  const told = i.is_published ? "They are told that they no longer need to take it. " : "Nobody has been told about it yet, so nobody is notified. ";
   const waiting = (counts.assigned ?? 0) + (counts.in_progress ?? 0);
 
   function submitResched() {
@@ -198,7 +208,7 @@ export default function InstanceDetail() {
           <Input className="md:col-span-2" value={find.q} onChange={(e) => setFilter({ q: e.target.value })} placeholder="Search a person" aria-label="Search candidates" />
           <Select value={find.status} onChange={(e) => setFilter({ status: e.target.value })} aria-label="Status">
             <option value="">Any status</option><option value="assigned">Not started</option><option value="in_progress">In progress</option>
-            <option value="completed">Completed</option><option value="missed">Missed</option><option value="cancelled">Cancelled</option>
+            <option value="completed">Completed</option><option value="missed">Missed</option><option value="cancelled">Cancelled or revoked</option>
           </Select>
           <Select value={find.department_id} onChange={(e) => setFilter({ department_id: e.target.value })} aria-label="Department">
             <option value="">Any department</option>{depts.data?.map((x: any) => <option key={x.id} value={x.id}>{x.name}</option>)}
@@ -207,18 +217,33 @@ export default function InstanceDetail() {
             <option value="">Any designation</option>{desigs.data?.map((x: any) => <option key={x.id} value={x.id}>{x.name}</option>)}
           </Select>
         </div>
+        {revocable && !!counts.assigned && (
+          <div className="flex flex-wrap items-center gap-2 border-b border-slate-100 px-3 py-2">
+            <span className="flex-1 text-xs text-slate-600" role="status">{picked.length ? `${picked.length} selected` : "Tick people to take this examination back from them."}</span>
+            {picked.length > 0 && <Button size="sm" variant="ghost" onClick={() => setPicked([])}>Clear</Button>}
+            {picked.length > 0 && <ConfirmButton size="md" variant="danger" title={`Revoke this examination for ${picked.length} ${picked.length === 1 ? "person" : "people"}?`} confirmLabel="Revoke"
+              message={`${told}Anyone who starts before you confirm keeps it. You can give it back with “Add people”.`}
+              onConfirm={() => revoke.mutateAsync({ assignment_ids: picked }).catch(() => undefined)}>Revoke {picked.length} selected</ConfirmButton>}
+            {!picked.length && <ConfirmButton size="sm" variant="danger" title="Revoke this examination for everyone who has not started?" confirmLabel="Revoke for all of them"
+              message={`${counts.assigned} ${counts.assigned === 1 ? "person has" : "people have"} not started. ${told}People who started or finished keep their attempts and results.`}
+              onConfirm={() => revoke.mutateAsync({ everyone: true }).catch(() => undefined)}>Revoke for all who have not started</ConfirmButton>}
+          </div>
+        )}
         {people.isLoading ? <Loading /> : people.error ? <div className="p-4"><ErrorBox error={people.error} onRetry={() => people.refetch()} /></div> : !people.data?.items.length ? (
           <EmptyState icon={<Users />} title={assigned ? "Nobody matches" : "No one assigned"}
             description={assigned ? "Change the search or the filters." : "Assignees come from the assessment targets. You can also add people to this session directly."} />
         ) : (
           <Table>
-            <THead><Th>Employee</Th><Th>Department</Th><Th>Status</Th><Th>Attempt</Th><Th>Started</Th><Th>Submitted</Th><Th>Reason</Th><Th>Score</Th><Th>Result</Th><Th>Review</Th><Th /></THead>
+            <THead>{revocable && <Th className="w-px"><input type="checkbox" className="h-4 w-4 accent-[var(--brand)]" aria-label="Select everyone on this page who has not started" disabled={!onPage.length} checked={allOnPage}
+              onChange={() => setPicked(allOnPage ? picked.filter((x) => !onPage.includes(x)) : [...new Set([...picked, ...onPage])])} /></Th>}<Th>Employee</Th><Th>Department</Th><Th>Status</Th><Th>Attempt</Th><Th>Started</Th><Th>Submitted</Th><Th>Reason</Th><Th>Score</Th><Th>Result</Th><Th>Review</Th><Th /></THead>
             <TBody>
               {people.data.items.map((a: any) => {
                 const rows = a.attempts.length ? a.attempts : [null];
                 return rows.map((t: any, k: number) => (
                   <tr key={`${a.assignment_id}-${k}`} className={k > 0 ? "border-t-0" : ""}>
                     {k === 0 && <>
+                      {revocable && <Td rowSpan={rows.length}>{canTake(a) && <input type="checkbox" className="h-4 w-4 accent-[var(--brand)]" aria-label={`Select ${a.full_name}`} checked={picked.includes(a.assignment_id)}
+                        onChange={(e) => setPicked(e.target.checked ? [...picked, a.assignment_id] : picked.filter((x) => x !== a.assignment_id))} />}</Td>}
                       <Td rowSpan={rows.length} className="font-medium text-slate-800">
                         <div className="flex items-center gap-2.5">
                           <PersonAvatar name={a.full_name} seed={a.user_id} size="sm" />
@@ -226,7 +251,7 @@ export default function InstanceDetail() {
                         </div>
                       </Td>
                       <Td rowSpan={rows.length} className="text-xs"><div className="text-slate-800">{a.department ?? "—"}</div><div className="text-slate-500">{a.designation ?? ""}</div></Td>
-                      <Td rowSpan={rows.length}><StatusBadge status={a.status} /></Td>
+                      <Td rowSpan={rows.length}><StatusBadge status={a.revoked ? "revoked" : a.status} /></Td>
                     </>}
                     {t ? <>
                       <Td><Link to={`/admin/attempts/${t.id}`} className="text-accent-700 hover:underline">#{t.attempt_number}</Link> <StatusBadge status={t.status} /></Td>
@@ -263,7 +288,7 @@ export default function InstanceDetail() {
           <Button variant="secondary" onClick={() => setAddOpen(false)}>Cancel</Button>
           <Button loading={assign.isPending} disabled={!addIds.length} onClick={() => assign.mutate(addIds)}>Add {addIds.length || ""}</Button>
         </>}>
-        <MultiPicker loading={emps.isLoading} error={emps.error} items={(emps.data ?? []).filter((e) => !(i.assignments ?? []).some((a: any) => a.user_id === e.id))} value={addIds} onChange={setAddIds}
+        <MultiPicker loading={emps.isLoading} error={emps.error} items={(emps.data ?? []).filter((e) => !(i.assignments ?? []).some((a: any) => a.user_id === e.id && !a.revoked))} value={addIds} onChange={setAddIds}
           getLabel={(e) => e.full_name} getSub={(e) => e.email} placeholder="Search employees…" />
       </Dialog>
 

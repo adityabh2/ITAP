@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
 from ...api.dependencies import CurrentUser, get_db, require
-from . import automation, service
+from . import ai_settings, automation, service
 from .schemas import AttentionOut, EnabledIn, RetryIn, SmtpIn, TemplateIn, TestSendIn
 
 router = APIRouter(tags=["system"])
@@ -29,6 +29,29 @@ def test_connection(cu: CurrentUser = Depends(require("email.manage")), db: Sess
 @router.post("/email/test-send")
 def test_send(body: TestSendIn, cu: CurrentUser = Depends(require("email.manage")), db: Session = Depends(get_db)):
     return service.test_send(db, cu, body.to)
+
+
+@router.get("/ai/settings")
+def ai_key(cu: CurrentUser = Depends(require("settings.manage")), db: Session = Depends(get_db)):
+    """Which AI is used and whether a key is saved here. The key itself is never returned."""
+    return ai_settings.get(db)
+
+
+@router.put("/ai/settings")
+def save_ai_key(body: ai_settings.AiKeyIn, cu: CurrentUser = Depends(require("settings.manage")), db: Session = Depends(get_db)):
+    """Save or replace the Gemini key. It is tried first; a key Google refuses is not saved."""
+    return ai_settings.save(db, cu, body)
+
+
+@router.post("/ai/settings/test")
+def test_ai_key(cu: CurrentUser = Depends(require("settings.manage")), db: Session = Depends(get_db)):
+    return ai_settings.test(db)
+
+
+@router.delete("/ai/settings")
+def remove_ai_key(cu: CurrentUser = Depends(require("settings.manage")), db: Session = Depends(get_db)):
+    """Back to the server's own configuration."""
+    return ai_settings.remove(db, cu)
 
 
 @router.get("/email/templates")

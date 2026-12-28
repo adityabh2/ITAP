@@ -479,6 +479,7 @@ export default function AssessmentDetail() {
         description={<span className="flex flex-wrap items-center gap-2">
           <LifecycleBadge state={a.lifecycle} /> <ModeBadge mode={a.mode} /> <span>{titleCase(a.kind)}</span>
           {a.is_template && <Badge tone="teal">Template</Badge>}
+          {a.exam_campaign && <Badge tone="blue">{a.exam_campaign}</Badge>}
           {a.published_version ? <span>Published v{a.published_version}</span> : <span>Not published</span>}
           {a.has_unpublished_changes && <Badge tone="amber">Unpublished changes</Badge>}
           {dirty && <Badge tone="amber">Unsaved edits</Badge>}

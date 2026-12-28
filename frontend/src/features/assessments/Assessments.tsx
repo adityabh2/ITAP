@@ -14,6 +14,7 @@ import ResultsList from "@/features/assessments/ResultsList";
 import { fmtDateTime, titleCase } from "@/utils";
 import { ModeBadge } from "@/components/shared/assessment";
 import { ASSESSMENT_KINDS, LifecycleBadge } from "@/features/assessments/lifecycle";
+import { CampaignList, useExamCampaigns } from "@/features/assessments/ExamCampaigns";
 import { DeleteExamDialog } from "@/features/assessments/DeleteExamDialog";
 import { UpcomingSessions } from "@/features/assessments/QuickExam";
 import { TemplateGrid } from "@/features/assessments/studio/Templates";
@@ -26,7 +27,7 @@ export default function Assessments() {
   const lp = useListParams();
   const [search, setSearch] = useSearchParam(lp);
   const wanted = lp.get("tab");
-  const tab: "campaigns" | "templates" | "results" = wanted === "results" ? "results" : wanted === "templates" && canManage ? "templates" : "campaigns";
+  const tab: "campaigns" | "groups" | "templates" | "results" = wanted === "results" ? "results" : (wanted === "templates" || wanted === "groups") && canManage ? wanted : "campaigns";
   const [draft, setDraft] = useState(() => (canManage ? readLocalDraft() : null));
   const status = lp.get("status");
   const view = (lp.get("view") || "assessments") as "assessments" | "templates" | "all";
@@ -34,9 +35,11 @@ export default function Assessments() {
   const deptFilter = lp.get("department_id");
   const sort = lp.get("sort", "-updated");
   const depts = useDepartments();
+  const campaign = lp.get("exam_campaign_id");
+  const groups = useExamCampaigns(false, canManage);
   const [deleting, setDeleting] = useState<{ id: number; name: string } | null>(null);
   const filters = { internal: true, status, templates: view === "all" ? undefined : view === "templates", q: lp.get("q"), kind: kindFilter,
-    department_id: deptFilter, sort };
+    department_id: deptFilter, exam_campaign_id: campaign, sort };
   const list = useQuery({
     queryKey: ["assessments", "paged", filters, lp.page, lp.pageSize],
     queryFn: () => get<{ items: any[]; total: number }>(`/assessments${qs({ ...filters, page: lp.page, page_size: lp.pageSize })}`),
@@ -45,16 +48,16 @@ export default function Assessments() {
   const dup = useAction(({ id, asTemplate }: { id: number; asTemplate: boolean }) => post(`/assessments/${id}/duplicate${asTemplate ? "?as_template=true" : ""}`),
     { success: (r: any) => (r.is_template ? "Saved as template" : "Duplicated"), invalidate: [["assessments"]], onSuccess: (r: any) => nav(`/admin/assessments/${r.id}`) });
 
-  const tabs = ([["campaigns", "Campaigns"], canManage && ["templates", "Templates"], (can("assessments.results") || can("exams.review")) && ["results", "Results"]] as ([string, string] | false)[])
+  const tabs = ([["campaigns", "Examinations"], canManage && ["groups", "Campaigns"], canManage && ["templates", "Templates"], (can("assessments.results") || can("exams.review")) && ["results", "Results"]] as ([string, string] | false)[])
     .filter(Boolean) as [string, string][];
   return (
     <div>
-      <PageHeader title="Internal Campaigns" description="Create, schedule and follow examinations for employees." />
+      <PageHeader title="Examination Campaigns" description="Create, schedule and follow examinations for employees." />
       {tabs.length > 1 && (
         <div className="mb-5 flex gap-1 border-b border-slate-200" role="tablist" aria-label="Campaign views">
           {tabs.map(([k, l]) => (
             <button key={k} type="button" role="tab" aria-selected={tab === k}
-              onClick={() => lp.set({ tab: k === "campaigns" ? "" : k, status: "", q: "", sort: "", kind: "", department_id: "", view: "", assessment_id: "" })}
+              onClick={() => lp.set({ tab: k === "campaigns" ? "" : k, status: "", q: "", sort: "", kind: "", department_id: "", view: "", assessment_id: "", exam_campaign_id: "" })}
               className={`-mb-px border-b-2 px-3 py-2 text-sm font-medium transition-colors ${tab === k ? "border-accent-600 text-slate-900" : "border-transparent text-slate-500 hover:text-slate-800"}`}>
               {l}
             </button>
@@ -62,6 +65,7 @@ export default function Assessments() {
         </div>
       )}
       {tab === "results" && <ResultsList lp={lp} />}
+      {tab === "groups" && <CampaignList onOpen={(c) => lp.set({ tab: "", exam_campaign_id: String(c.id) })} />}
       {tab === "templates" && (
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -85,10 +89,10 @@ export default function Assessments() {
       )}
       {canManage && <div className="mb-4"><UpcomingSessions /></div>}
       <Card>
-        <div className="grid grid-cols-2 gap-2 border-b border-slate-100 p-3 md:grid-cols-3 2xl:grid-cols-6">
-          <Input className="col-span-2 md:col-span-1" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search campaigns" aria-label="Search campaigns" />
+        <div className="grid grid-cols-2 gap-2 border-b border-slate-100 p-3 md:grid-cols-3 2xl:grid-cols-7">
+          <Input className="col-span-2 md:col-span-1" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search examinations" aria-label="Search examinations" />
           <Select value={view} onChange={(e) => lp.set({ view: e.target.value === "assessments" ? "" : e.target.value })} aria-label="Type">
-            <option value="assessments">Campaigns</option><option value="templates">Saved templates</option><option value="all">All</option>
+            <option value="assessments">Examinations</option><option value="templates">Saved templates</option><option value="all">All</option>
           </Select>
           <Select value={status} onChange={(e) => lp.set({ status: e.target.value })} aria-label="Status">
             <option value="">Any status</option><option value="draft">Draft</option><option value="published">Published</option><option value="archived">Archived</option>
@@ -99,13 +103,17 @@ export default function Assessments() {
           <Select value={deptFilter} onChange={(e) => lp.set({ department_id: e.target.value })} aria-label="Department">
             <option value="">Any department</option>{depts.data?.map((d: any) => <option key={d.id} value={d.id}>{d.name}</option>)}
           </Select>
+          {canManage && <Select value={campaign} onChange={(e) => lp.set({ exam_campaign_id: e.target.value })} aria-label="Campaign">
+            <option value="">Any campaign</option>{campaign && !groups.data?.some((c) => String(c.id) === campaign) && <option value={campaign}>Archived campaign</option>}
+            {groups.data?.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </Select>}
           <Select value={sort} onChange={(e) => lp.set({ sort: e.target.value === "-updated" ? "" : e.target.value })} aria-label="Sort">
             <option value="-updated">Recently updated</option><option value="name">Name (A–Z)</option><option value="-name">Name (Z–A)</option>
             <option value="kind">Kind</option><option value="status">Status</option><option value="-created">Newest</option>
           </Select>
         </div>
         {list.isLoading ? <Loading /> : list.error ? <div className="p-4"><ErrorBox error={list.error} /></div> : !list.data?.items.length ? (
-          <EmptyState icon={view === "templates" ? <FileText /> : <ClipboardCheck />} title={view === "templates" ? "No saved templates" : "No campaigns found"}
+          <EmptyState icon={view === "templates" ? <FileText /> : <ClipboardCheck />} title={view === "templates" ? "No saved templates" : "No examinations found"}
             description={view === "templates" ? "Save any assessment as a template to reuse its rules and questions." : "Create an assessment, choose who takes it, and publish."}
             action={canManage && view !== "templates" ? <Button onClick={() => nav("/admin/assess/create")}><Plus className="h-4 w-4" /> Create Examination</Button> : undefined} />
         ) : (
@@ -141,7 +149,7 @@ export default function Assessments() {
                             <Button size="icon" variant="ghost" aria-label={`Save ${a.name} as template`} onClick={() => dup.mutate({ id: a.id, asTemplate: true })}><FileStack className="h-4 w-4" /></Button>
                           </Tooltip>
                         )}
-                        <Tooltip content="Delete campaign">
+                        <Tooltip content="Delete examination">
                           <Button size="icon" variant="ghost" className="text-slate-400 hover:bg-rose-50 hover:text-rose-600" aria-label={`Delete ${a.name}`}
                             onClick={() => setDeleting({ id: a.id, name: a.name })}><Trash2 className="h-4 w-4" /></Button>
                         </Tooltip>
@@ -153,7 +161,7 @@ export default function Assessments() {
             </TBody>
           </Table>
         )}
-        <DataPagination {...lp.pager(list.data?.total ?? 0)} noun="campaigns" />
+        <DataPagination {...lp.pager(list.data?.total ?? 0)} noun="examinations" />
         {deleting && <DeleteExamDialog id={deleting.id} name={deleting.name} open onOpenChange={(o) => { if (!o) setDeleting(null); }} />}
       </Card>
       </>}

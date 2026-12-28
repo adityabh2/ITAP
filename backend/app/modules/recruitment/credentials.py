@@ -204,6 +204,19 @@ def withdraw(db: Session, cu: CurrentUser, app_id: int) -> dict:
     return {"revoked": n}
 
 
+def withdraw_many(db: Session, cu: CurrentUser, app_ids: list[int]) -> dict:
+    """The same for several candidates. Those without a working sign-in, or on a job the caller may not see, are skipped."""
+    ids, done = set(app_ids), []
+    for app in db.scalars(select(CandidateApplication).join(JobOpening, JobOpening.id == CandidateApplication.job_id)
+                          .where(CandidateApplication.id.in_(ids), *job_scope(cu)).order_by(CandidateApplication.id)):
+        n = revoke(db, app)
+        if n:
+            done.append(app.id)
+            audit(db, cu.id, "recruitment.credentials.revoke", "candidate_application", app.id, new={"revoked": n})
+    db.commit()
+    return {"revoked": len(done), "skipped": len(ids) - len(done)}
+
+
 def _find(db: Session, name: str, password: str) -> tuple[CandidateCredential | None, User | None, bool]:
     """(the sign-in these details belong to, the candidate, whether the secret fits). Someone invited for two jobs has one
     for each, so the secret decides which examination it opens."""

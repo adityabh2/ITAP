@@ -99,6 +99,10 @@ class RecruitmentAssessmentIn(BaseModel):
     application_ids: list[int] | None = Field(None, min_length=1, max_length=5000)  # default: everyone eligible
 
 
+class RevokeManyIn(BaseModel):
+    application_ids: list[int] = Field(min_length=1, max_length=1000)
+
+
 class CandidateLoginIn(BaseModel):
     email: str = Field("", max_length=255)
     username: str = Field("", max_length=40)  # a personal link carries this instead of the address

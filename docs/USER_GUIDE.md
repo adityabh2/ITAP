@@ -29,7 +29,7 @@ appears only if your role may open both. Employees and candidates are never coun
 | **Performance** | Employee Performance, Results, Monthly Reviews, Development Progress, Goals |
 | **Recruitment** (own workspace) | Recruitment Dashboard; Jobs, Candidates, Resume Management, Resume Analysis; Assessment Creation, Examination Results; Shortlisting, Recruitment Pipeline, Reports |
 | **Integrity & Proctoring** | Overview, Live Sessions, Incidents, Reviews, Evidence, Policies, Audit Reports. A flag is a signal for a person to review, never proof of misconduct. |
-| **Administration** (both workspaces) | Users & Permissions, Automation Settings, Notification Settings, Proctoring Policies, Audit Logs, Organisation Settings |
+| **Administration** (both workspaces) | Users & Permissions, Automation Settings, AI Settings, Notification Settings, Proctoring Policies, Audit Logs, Organisation Settings |
 
 **Employees** can be shown by account state: Active, Pending activation, Inactive. Deactivating someone changes the counts and keeps
 their history.
@@ -46,13 +46,34 @@ Three steps: who takes it, skills and questions, and when (once, weekly, every t
 Administrators, HR and other people who run TALVO are left out of "Everyone" unless you name them or mark them as taking part.
 A one-time examination cannot be published while questions are missing; a repeating one waits and tells you.
 
+**My own questions** (step 2): write questions one after another, or pick some from the Question Bank. Everybody gets the
+same paper, and such an examination runs one time only. What you write is also kept in the Question Bank.
+
+### 2.0.1 Campaigns
+
+A campaign is a name with a group of people that you use again. Choose one, or press **New campaign**, while you create an
+examination: its people are filled in, and you can still change them for that examination. **Examination Campaigns →
+Campaigns** lists each campaign with its examinations, how many people finished, and the average. Changing the people of a
+campaign does not change examinations that exist already. Archiving hides a campaign and keeps its examinations.
+
+### 2.0.2 Revoking an examination for several people
+
+Open the examination session, tick the people, and press **Revoke selected**. Only people who have not started can be
+ticked. They are told, the examination leaves their list, and mails still waiting for them are stopped. **Add people** gives
+it back. For candidates, tick them under **Recruitment → Examination Results → Invitations**; their sign-in stops working.
+
+### 2.0.3 The Gemini key
+
+**Administration → AI Settings**: enter the key and press **Save key**. Enter a new one at any time to replace it. The key is
+stored encrypted and never shown again, only its last four characters. A saved key is used before one set on the server.
+
 ### 2.1 Creating an examination (five steps)
 
 1. **Examination Details**: name and template (for example Weekly Knowledge Test, Monthly Skill Assessment, Technical Assessment). A template only fills in the settings.
 2. **Select Audience**: the whole organisation, departments, people, or a mix, with exceptions. Everyone is counted once.
    People whose profile lacks topics are named; complete the profile or untick them.
 3. **Questions and Settings**: number, time, difficulty and mode. Each person's paper comes from their department,
-   designation and My Expertise. **Normal** is the default. **Proctored** needs camera and microphone and switches every
+   designation and My Expertise. **Proctored** is the default; **Normal** has no checks. Proctored needs camera and microphone and switches every
    check on, with two warnings before the examination ends. No question is given to two people unless you allow it. If there
    are too few questions, the exact number per skill is shown with a link to generate them; generated questions need approval.
 4. **Schedule**: opening time, how long it stays open, reminders.

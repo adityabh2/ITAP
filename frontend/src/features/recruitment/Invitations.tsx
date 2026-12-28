@@ -33,6 +33,11 @@ export default function Invitations() {
     success: (r: { reminded: number; already: number }) => r.reminded ? `Reminding ${r.reminded} ${r.reminded === 1 ? "candidate" : "candidates"}` : r.already ? "They were already reminded within the hour" : "Everyone has started or finished" });
   const reissue = useAction((id: number) => post<Credential>(`/recruitment/applications/${id}/credentials`), { invalidate: INV, onSuccess: (r: Credential) => setIssued(r) });
   const revoke = useAction((id: number) => post(`/recruitment/applications/${id}/credentials/revoke`), { invalidate: INV, success: "The sign-in no longer works" });
+  const [picked, setPicked] = useState<number[]>([]);
+  const revokeMany = useAction((ids: number[]) => post<{ revoked: number; skipped: number }>("/recruitment/credentials/revoke", { application_ids: ids }), { invalidate: INV, onSuccess: () => setPicked([]),
+    success: (r: { revoked: number; skipped: number }) => `${r.revoked} ${r.revoked === 1 ? "sign-in no longer works" : "sign-ins no longer work"}${r.skipped ? `. ${r.skipped} had none to revoke` : ""}` });
+  const onPage = manage ? (list.data?.items ?? []).filter(canRevoke).map((a) => a.id) : [];
+  const allOnPage = onPage.length > 0 && onPage.every((x) => picked.includes(x));
   const [policy, setPolicy] = useState(false);
   const first = <T,>(set: (v: T) => void) => (v: T) => { set(v); setPage(1); };
   return (
@@ -55,12 +60,23 @@ export default function Invitations() {
               onConfirm={() => remind.mutateAsync(chosen.instance_id).catch(() => undefined)}><BellRing className="h-3.5 w-3.5" /> Remind who has not started</ConfirmButton>}
           </div>
         )}
+        {picked.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2 border-b border-slate-100 px-3 py-2">
+            <span className="flex-1 text-xs text-slate-600" role="status">{picked.length} selected</span>
+            <Button size="sm" variant="ghost" onClick={() => setPicked([])}>Clear</Button>
+            <ConfirmButton size="md" variant="danger" title={`Revoke the assessment for ${picked.length} ${picked.length === 1 ? "candidate" : "candidates"}?`} confirmLabel="Revoke"
+              message="Their sign-ins stop working at once, and so do the pages they have open. Saved answers stay. You can give new sign-ins later."
+              onConfirm={() => revokeMany.mutateAsync(picked).catch(() => undefined)}>Revoke {picked.length} selected</ConfirmButton>
+          </div>
+        )}
         {list.isLoading ? <Loading /> : list.error ? <div className="p-4"><ErrorBox error={list.error} onRetry={() => list.refetch()} /></div> : !list.data?.items.length ? (
           <EmptyState icon={<Mail />} title="No invitations" description={exam || q || access !== "any" ? "Change the search or the filters." : "Create an assessment from a job and its candidates are listed here."} />
         ) : (
-          <Table><THead><Th>Candidate</Th><Th>Job</Th><Th>Sign-in details</Th><Th>Assessment</Th><Th /></THead>
+          <Table><THead>{manage && <Th className="w-px"><input type="checkbox" className="h-4 w-4 accent-[var(--brand)]" aria-label="Select everyone on this page" disabled={!onPage.length} checked={allOnPage}
+            onChange={() => setPicked(allOnPage ? picked.filter((x) => !onPage.includes(x)) : [...new Set([...picked, ...onPage])])} /></Th>}<Th>Candidate</Th><Th>Job</Th><Th>Sign-in details</Th><Th>Assessment</Th><Th /></THead>
             <TBody>{list.data.items.map((a) => (
-              <tr key={a.id}><Td><div className="font-medium text-slate-900">{a.candidate}</div><div className="text-xs text-slate-500">{a.email}</div></Td><Td>{a.job}</Td>
+              <tr key={a.id}>{manage && <Td>{canRevoke(a) && <input type="checkbox" className="h-4 w-4 accent-[var(--brand)]" aria-label={`Select ${a.candidate}`} checked={picked.includes(a.id)}
+                onChange={(e) => setPicked(e.target.checked ? [...picked, a.id] : picked.filter((x) => x !== a.id))} />}</Td>}<Td><div className="font-medium text-slate-900">{a.candidate}</div><div className="text-xs text-slate-500">{a.email}</div></Td><Td>{a.job}</Td>
                 <Td><AccessBadge status={a.access_status} /><AccessTimes a={a} /></Td>
                 <Td><Badge tone={a.assessment_status === "evaluated" ? "green" : a.assessment_status === "missed" ? "red" : "slate"}>{PROGRESS_LABELS[a.assessment_status ?? ""] ?? "Not started"}</Badge></Td>
                 <Td className="text-right"><span className="inline-flex flex-wrap justify-end gap-1.5">{manage && canReissue(a) && <Reissue a={a} onConfirm={() => reissue.mutateAsync(a.id).catch(() => undefined)} />}
@@ -69,7 +85,7 @@ export default function Invitations() {
         )}
         {(list.data?.total ?? 0) > 0 && <DataPagination page={page} pageSize={pageSize} total={list.data?.total ?? 0} onPage={setPage} onPageSize={(n) => { setPageSize(n); setPage(1); }} noun="invitations" />}
       </Card>
-      <InlineError error={retry.error ?? remind.error ?? reissue.error ?? revoke.error} />
+      <InlineError error={retry.error ?? remind.error ?? reissue.error ?? revoke.error ?? revokeMany.error} />
       {policy && <AccessPolicyDialog onClose={() => setPolicy(false)} />}
       <IssuedDialog issued={issued} onClose={() => setIssued(null)} />
     </div>

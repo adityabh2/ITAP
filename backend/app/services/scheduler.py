@@ -209,8 +209,10 @@ def message_context(db: Session, instance: AssessmentInstance, user: User) -> tu
     return ctx, settings
 
 
-def announce(db: Session, instance: AssessmentInstance, uid: int, template: str = "assessment_assigned") -> None:
-    """Tell one assignee about a published instance (in-app + e-mail + reminders). De-duplicated per key."""
+def announce(db: Session, instance: AssessmentInstance, uid: int, template: str = "assessment_assigned", again: int = 0) -> None:
+    """Tell one assignee about a published instance (in-app + e-mail + reminders). De-duplicated per key; `again` (a time
+    stamp) tells somebody who gets it back after it was revoked."""
+    more = f":{again}" if again else ""
     user = db.get(User, uid)
     ctx, settings = message_context(db, instance, user)
     if template == "assessment_published":
@@ -221,9 +223,9 @@ def announce(db: Session, instance: AssessmentInstance, uid: int, template: str 
     if user.status == "candidate":
         return  # external candidates get their own invitation with a personal access link (recruitment.assessment)
     notify(db, uid, "assessment", title, f"Opens {ctx['opens_at']}, closes {ctx['closes_at']}",
-           link="/my/assessments", dedupe_key=f"assign:{instance.id}:{uid}")
-    queue_email(db, template, user, ctx, dedupe_key=f"email:assign:{instance.id}:{uid}")
-    _queue_reminders(db, instance, user, ctx, settings)
+           link="/my/assessments", dedupe_key=f"assign:{instance.id}:{uid}{more}")
+    queue_email(db, template, user, ctx, dedupe_key=f"email:assign:{instance.id}:{uid}{more}")
+    _queue_reminders(db, instance, user, ctx, settings, again)
 
 
 def _queue_reminders(db: Session, instance: AssessmentInstance, user: User, ctx: dict, settings: dict,
@@ -253,11 +255,18 @@ def withdraw_emails(db: Session, instance_id: int, reason: str = "Session cancel
     return len(jobs)
 
 
-def announce_cancellation(db: Session, instance: AssessmentInstance, uid: int) -> None:
+def withdraw_emails_of(db: Session, instance_id: int, user_ids: set[int], reason: str) -> None:
+    """The same for some people of a session, reminders sent by hand included."""
+    for job in _instance_jobs(db, instance_id, ("assign", "remind", "resched", "open", "closing", "nudge")):
+        if job.user_id in user_ids:
+            job.status, job.last_error = "cancelled", reason
+
+
+def announce_cancellation(db: Session, instance: AssessmentInstance, uid: int, again: int = 0) -> None:
     """E-mail one assignee that a session they were told about was cancelled (in-app notice is sent separately)."""
     user = db.get(User, uid)
     ctx, _ = message_context(db, instance, user)
-    queue_email(db, "assessment_cancelled", user, ctx, dedupe_key=f"email:cancel:{instance.id}:{uid}")
+    queue_email(db, "assessment_cancelled", user, ctx, dedupe_key=f"email:cancel:{instance.id}:{uid}" + (f":{again}" if again else ""))
 
 
 def announce_move(db: Session, instance: AssessmentInstance) -> None:
@@ -326,7 +335,7 @@ def assign_instance(db: Session, instance: AssessmentInstance, extra_user_ids: s
     if module_exam:
         _drop_unenrolled(db, instance, targets)
         if clock.aware(instance.opens_at) > clock.now():  # people dropped before the start can come back
-            existing_q = existing_q.where(AssessmentAssignment.status != "cancelled")
+            existing_q = existing_q.where(or_(AssessmentAssignment.status != "cancelled", AssessmentAssignment.revoked_at.is_not(None)))
     existing = set(db.scalars(existing_q))
     published = is_published(instance)
     created = 0
@@ -371,16 +380,20 @@ def _drop_unenrolled(db: Session, instance: AssessmentInstance, targets: set[int
     deactivated) are taken off it and their unstarted paper is released. Started attempts are never touched."""
     if instance.status != "scheduled" or clock.aware(instance.opens_at) <= clock.now():
         return
-    from ..models import QuestionAllocation
     for asg in db.scalars(select(AssessmentAssignment).where(AssessmentAssignment.instance_id == instance.id,
                                                              AssessmentAssignment.status == "assigned")):
         if asg.user_id in targets or db.scalar(select(Attempt.id).where(Attempt.assignment_id == asg.id).limit(1)):
             continue
         asg.status = "cancelled"
-        for r in db.scalars(select(QuestionAllocation).where(QuestionAllocation.instance_id == instance.id,
-                                                             QuestionAllocation.user_id == asg.user_id)):
-            db.delete(r)
+        release_paper(db, instance.id, asg.user_id)
     db.flush()
+
+
+def release_paper(db: Session, instance_id: int, user_id: int) -> None:
+    """The questions reserved for somebody who has not started are free again."""
+    from ..models import QuestionAllocation
+    for r in db.scalars(select(QuestionAllocation).where(QuestionAllocation.instance_id == instance_id, QuestionAllocation.user_id == user_id)):
+        db.delete(r)
 
 
 def publish_due_instances(db: Session) -> int:
@@ -434,7 +447,8 @@ def generate_for_schedule(db: Session, sched: AssessmentSchedule, horizon_days: 
             if inst.published_at is None:
                 pub = publish_time(sched, opens, now)
                 inst.publish_at, inst.published_at = pub, (now if pub <= now else None)
-            for a in db.scalars(select(AssessmentAssignment).where(AssessmentAssignment.instance_id == inst.id)):
+            for a in db.scalars(select(AssessmentAssignment).where(AssessmentAssignment.instance_id == inst.id,
+                                                                   AssessmentAssignment.revoked_at.is_(None))):
                 a.status = "assigned"
             if moved and inst.published_at is not None:
                 db.flush()
@@ -465,7 +479,8 @@ def cancel_future_instances(db: Session, sched: AssessmentSchedule, notify_users
             cancelled_ids.append(inst.id)
         if notify_users:
             withdraw_emails(db, inst.id)
-        for a in db.scalars(select(AssessmentAssignment).where(AssessmentAssignment.instance_id == inst.id)):
+        for a in db.scalars(select(AssessmentAssignment).where(AssessmentAssignment.instance_id == inst.id,
+                                                               AssessmentAssignment.revoked_at.is_(None))):
             a.status = "cancelled"
             if notify_users and is_published(inst, now):
                 notify(db, a.user_id, "assessment", f"Assessment session cancelled: {assessment.name}",

@@ -67,6 +67,17 @@ class Assessment(IdMixin, TimestampMixin, Base):
     created_by: Mapped[int | None] = fk("users.id")
     # Last pool/capacity validation: {ok, message, checked_at}. A failing one puts the assessment in "validation".
     validation: Mapped[dict | None] = mapped_column(JSON)
+    exam_campaign_id: Mapped[int | None] = fk("exam_campaigns.id")
+
+
+class ExamCampaign(IdMixin, TimestampMixin, Base):
+    """A named group of employee examinations with the audience the next one starts from."""
+    __tablename__ = "exam_campaigns"
+    name: Mapped[str] = mapped_column(String(150), unique=True)
+    description: Mapped[str | None] = mapped_column(Text)
+    targets: Mapped[dict] = mapped_column(JSON, default=dict)  # {} = nobody chosen in advance
+    archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_by: Mapped[int | None] = fk("users.id")
 
 
 class AssessmentVersion(IdMixin, Base):
@@ -123,6 +134,8 @@ class AssessmentAssignment(IdMixin, TimestampMixin, Base):
     department_id: Mapped[int | None] = mapped_column(Integer)
     designation_id: Mapped[int | None] = mapped_column(Integer)
     topic_skill_ids: Mapped[list | None] = mapped_column(JSON)
+    # Taken back by a person (status "cancelled"). Only a person gives it back; the scheduler never does.
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class Attempt(IdMixin, TimestampMixin, Base):

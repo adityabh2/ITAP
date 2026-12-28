@@ -64,7 +64,7 @@ export const ADMIN_MENU: MenuGroup[] = [
     key: "assessments", workspace: "internal", label: "Examinations", icon: ClipboardList, items: [
       { label: "Examination Creation", path: "/admin/exams/create", icon: FilePlus2, owns: ["/admin/assess"], description: "Choose who the examination is for. TALVO fills in the rest and you review it before it goes out." },
       {
-        label: "Examination Campaigns", path: "/admin/exams/assessments", tab: "Campaigns", icon: ClipboardList, with: ["/admin/exams/automation", "/admin/exams/allocation"], owns: ["/admin/assessments", "/admin/instances"],
+        label: "Examination Campaigns", path: "/admin/exams/assessments", tab: "Examinations", icon: ClipboardList, with: ["/admin/exams/automation", "/admin/exams/allocation"], owns: ["/admin/assessments", "/admin/instances"],
         description: "Every examination for employees: drafts, scheduled, running and finished.", action: { label: "Create Examination", to: "/admin/exams/create", perms: ["assessments.manage"] },
       },
       { label: "Examination Calendar", path: "/admin/exams/calendar", icon: CalendarDays, description: "Every scheduled examination, by month or as a list." },
@@ -121,6 +121,7 @@ export const ADMIN_MENU: MenuGroup[] = [
     key: "settings", label: "Administration", icon: Settings, items: [
       { label: "Users & Permissions", path: "/admin/system/settings", icon: KeyRound, description: "What each role may see and do." },
       { label: "Automation Settings", path: "/admin/system/automation", tab: "Control centre", icon: Activity, with: ["/admin/system/defaults"], description: "What TALVO does by itself, whether it worked, and what new examinations start with." },
+      { label: "AI Settings", path: "/admin/system/ai", icon: Sparkles, description: "The Gemini key TALVO uses to read resumes and draft questions." },
       { label: "Notification Settings", path: "/admin/notifications/email", icon: Mail, description: "The mail server, message templates and delivery." },
       { label: "Proctoring Policies", path: "/admin/security/policies", icon: SlidersHorizontal, description: "What is monitored, and what happens when a rule is broken." },
       { label: "Audit Logs", path: "/admin/system/audit", tab: "All activity", icon: ScrollText, with: ["/admin/security/audit"], description: "Who did what, and when." },

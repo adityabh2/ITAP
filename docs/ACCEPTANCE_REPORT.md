@@ -1,5 +1,16 @@
 # TALVO: Acceptance Report
 
+## Revoking for several people, Gemini key, campaigns, own questions (25 Dec 2026, evening)
+
+| What | Result |
+|---|---|
+| Revoke an examination for several employees or candidates at once | Tested. In the browser three employees were revoked; the two who had started could not be ticked. The candidates' revoke was looked at in the browser but not pressed there |
+| Enter, replace and remove the Gemini key | Tested with invented keys and a stand-in for Google. A real key was not tried |
+| Campaigns: create while creating an examination, reuse, list, archive | Tested, and used in the browser |
+| Write questions while creating an examination | Tested. In the browser two questions were written and the examination was published |
+| Migration 0033 (new columns that may be empty, one new table) | Applied, undone and applied again on PostgreSQL |
+| Automated tests | PostgreSQL 863 passed, 5 skipped, those 5 passed separately; SQLite 862 passed, 6 skipped; frontend 307 passed; build, type check and lint clean |
+
 ## Faster loading, simpler adding of candidates (25 Dec 2026, later)
 
 | What | Result |

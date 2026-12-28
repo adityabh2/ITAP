@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { newQuick, quickProblem, ruleBody, whenOf, type Quick } from "./quick";
+import { audienceTargets, newQuick, pickOf, quickProblem, ruleBody, whenOf, type Quick } from "./quick";
 
 const ok = { total: 4, bare: 0, short: null, minutes: 30, questions: 20 };
 const q = (o: Partial<Quick> = {}): Quick => ({ ...newQuick(), department_ids: [1], name: "Check", date: "2027-01-31", ...o });
@@ -24,6 +24,22 @@ describe("Quick Create", () => {
     expect(quickProblem(2, q({ often: "weekly", until: "2027-01-01" }), ok)).toMatch(/before the first/);
     expect(quickProblem(2, q({ start: "now", date: "" }), ok)).toBeNull();
     for (const s of [0, 1, 2]) expect(quickProblem(s, q(), ok)).toBeNull();
+  });
+  it("takes questions written by hand for one examination only", () => {
+    const own = q({ own: true });
+    expect(quickProblem(1, own, ok)).toBe("Write or pick at least one question");
+    expect(quickProblem(1, { ...own, question_ids: [5] }, { ...ok, questions: 0 })).toBeNull();
+    expect(quickProblem(2, { ...own, question_ids: [5], often: "weekly" }, ok)).toMatch(/one time only/);
+  });
+  it("turns a campaign's people into a choice and back", () => {
+    const none = { department_ids: [], designation_ids: [], user_ids: [] };
+    expect(pickOf({ ...none, department_ids: [2], exclude_user_ids: [9] })).toMatchObject({ who: "department", department_ids: [2], exclude_user_ids: [9] });
+    expect(pickOf({ ...none, all_employees: true })?.who).toBe("all");
+    expect(pickOf({ ...none, department_ids: [2], user_ids: [3] })).toBeNull();  // more than one way: never half-filled
+    expect(audienceTargets({ who: "people", department_ids: [2], designation_ids: [], user_ids: [3], exclude_user_ids: [] })).toMatchObject({ department_ids: [], user_ids: [3], all_employees: false });
+  });
+  it("carries the campaign into a repeating rule", () => {
+    expect(ruleBody(q({ often: "weekly", campaign_id: 4 }), {} as any, "standard")).toMatchObject({ exam_campaign_id: 4 });
   });
   it("sends personal skills as an empty list and keeps the approval choice", () => {
     const cfg = { questions: 20, duration_minutes: 30, mode: "proctored", unique_papers: true, allow_repeats: false } as any;

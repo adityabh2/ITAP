@@ -37,6 +37,7 @@ class RuleIn(WhenIn, AudienceIn):
     open_after_days: int = Field(2, ge=0, le=60)   # joining: days between preparing and opening
     prepare_days: int = Field(3, ge=0, le=14)      # repeating rules: how long before opening it is prepared
     window_hours: int = Field(48, ge=1, le=24 * 14)
+    exam_campaign_id: int | None = None            # the campaign its examinations belong to
     reminders_minutes: list[int] = Field(default_factory=lambda: [1440, 60], max_length=5)
     needs_approval: bool = True
     is_active: bool = True                         # when it is created: False saves it switched off

@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from ...schemas.common import ApiModel, Page
 
@@ -24,6 +24,18 @@ class ScheduleIn(BaseModel):
 
 class AssignIn(BaseModel):
     user_ids: list[int]
+
+
+class RevokeIn(BaseModel):
+    """Either the chosen people or everybody who has not started."""
+    assignment_ids: list[int] | None = Field(None, min_length=1, max_length=5000)
+    everyone: bool = False
+
+    @model_validator(mode="after")
+    def _one(self):
+        if self.everyone == (self.assignment_ids is not None):
+            raise ValueError("Choose the people, or everyone who has not started")
+        return self
 
 
 class RescheduleIn(BaseModel):

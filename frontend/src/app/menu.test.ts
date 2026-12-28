@@ -7,7 +7,7 @@ const all = () => true;
 
 describe("menus", () => {
   const labels = (g: { label: string; items: { label: string }[] }[]) => g.map((x) => [x.label, x.items.map((i) => i.label)]);
-  const admin = [["Users & Permissions", "Automation Settings", "Notification Settings", "Proctoring Policies", "Audit Logs", "Organisation Settings"]];
+  const admin = [["Users & Permissions", "Automation Settings", "AI Settings", "Notification Settings", "Proctoring Policies", "Audit Logs", "Organisation Settings"]];
   it("keeps the internal and the recruitment workspace apart, with administration in both", () => {
     expect(labels(inWorkspace(adminMenu(all), "internal"))).toEqual([
       ["Overview", ["Dashboard"]],

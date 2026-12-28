@@ -193,8 +193,10 @@ def start_attempt(db: Session, user: User, instance_id: int, user_agent: str | N
     instance = db.get(AssessmentInstance, instance_id)
     if not instance:
         raise HTTPException(404, "Assessment not found")
+    # Locked until the attempt exists, so it cannot be revoked in between.
     assignment = db.scalar(select(AssessmentAssignment).where(
-        AssessmentAssignment.instance_id == instance_id, AssessmentAssignment.user_id == user.id))
+        AssessmentAssignment.instance_id == instance_id, AssessmentAssignment.user_id == user.id)
+        .with_for_update().execution_options(populate_existing=True))
     if assignment and instance.status == "cancelled" and instance_published(instance, now):
         # D-023: the employee was told about this session, so say what happened (not "not assigned").
         raise AppError(409, "This session was cancelled", code="session_cancelled")

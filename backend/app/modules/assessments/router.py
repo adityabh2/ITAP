@@ -9,7 +9,7 @@ from ...schemas.common import OkResponse
 from . import adaptive, behavior, exam_creation, levels, service, templates
 from .audience import AudienceIn
 from .schemas import (AdaptiveApplyIn, AssessmentDetail, AssessmentIn, AssessmentOut, AssessmentPage, AssignIn, InstanceDetail,
-                      InstanceOut, InstancePage, PublishNowIn, RescheduleIn, RetakeIn, ScheduleIn)
+                      InstanceOut, InstancePage, PublishNowIn, RescheduleIn, RetakeIn, RevokeIn, ScheduleIn)
 
 router = APIRouter(tags=["assessments"])
 
@@ -19,12 +19,13 @@ def list_assessments(status: str | None = None, templates: bool | None = None, q
                      kind: str | None = None, department_id: int | None = None, mode: str | None = None,
                      sort: str | None = None, page: int | None = Query(None, ge=1),
                      page_size: int | None = Query(None, ge=1, le=200), internal: bool = False,
+                     exam_campaign_id: int | None = None,
                      cu: CurrentUser = Depends(require("assessments.manage", "assessments.results")),
                      db: Session = Depends(get_db)):
     """Without `page`: up to 500 definitions (newest first). With `page`: {items, total, page, page_size, total_pages}.
     `status`/`kind` accept comma lists; `sort` is name | kind | status | created | updated (prefix `-` for descending).
     `internal=true` leaves out recruitment assessments."""
-    return service.list_assessments(db, status, templates, q, kind, department_id, mode, sort, page, page_size, cu, internal)
+    return service.list_assessments(db, status, templates, q, kind, department_id, mode, sort, page, page_size, cu, internal, exam_campaign_id)
 
 
 @router.get("/assessments/{aid}", response_model=AssessmentDetail)
@@ -327,6 +328,12 @@ def remind(iid: int, cu: CurrentUser = Depends(require("assessments.manage")), d
 @router.post("/instances/{iid}/assign")
 def add_people(iid: int, body: AssignIn, cu: CurrentUser = Depends(require("assessments.manage")), db: Session = Depends(get_db)):
     return service.add_people(db, cu, iid, body.user_ids)
+
+
+@router.post("/instances/{iid}/revoke")
+def revoke_people(iid: int, body: RevokeIn, cu: CurrentUser = Depends(require("assessments.manage")), db: Session = Depends(get_db)):
+    """Take this session back from several people at once: {revoked, skipped}. Whoever has started keeps their attempt."""
+    return service.revoke_people(db, cu, iid, None if body.everyone else body.assignment_ids)
 
 
 @router.post("/instances/{iid}/cancel", response_model=InstanceOut)

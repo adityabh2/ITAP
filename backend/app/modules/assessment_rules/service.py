@@ -22,6 +22,7 @@ from ...utils import get_or_404, iso
 from ..assessments.audience import sitters
 from ..assessments.exam_creation import PrecheckIn, QuickCreateIn, quick_create, run_precheck
 from ..assessments.templates import ensure_system
+from ..exam_campaigns.service import ensure_exists
 from ..notifications.service import notify
 from ..question_allocation import profile
 from ..question_allocation.service import _manager_ids as manager_ids
@@ -67,6 +68,7 @@ def _check_rule(db: Session, cu: CurrentUser, body: RuleIn) -> None:
         raise HTTPException(422, "Choose a shared examination template")
     if len(set(db.scalars(select(Skill.id).where(Skill.id.in_(body.skill_ids or [-1]), Skill.is_active.is_(True))))) != len(set(body.skill_ids)):
         raise HTTPException(422, "Unknown skill")
+    ensure_exists(db, body.exam_campaign_id)
     if not body.needs_approval and not cu.has(ADMIN):
         raise HTTPException(403, "Only an administrator can let a rule publish without approval")
 
@@ -267,7 +269,7 @@ def _included(db: Session, run: AssessmentRun) -> list[int]:
 
 def _fields(rule: AssessmentRule) -> dict:
     c = rule.config
-    out = {k: c[k] for k in ("questions", "duration_minutes", "mode", "result_policy", "unique_papers", "allow_repeats", "window_hours") if c.get(k) is not None}
+    out = {k: c[k] for k in ("questions", "duration_minutes", "mode", "result_policy", "unique_papers", "allow_repeats", "window_hours", "exam_campaign_id") if c.get(k) is not None}
     return {**out, "template": c["template"], "skill_ids": c["skill_ids"], "personal_topics": not c["skill_ids"]}
 
 

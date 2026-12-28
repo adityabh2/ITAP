@@ -8,7 +8,7 @@ from fastapi import Request
 from ..core import clock
 from ..models import AuditLog
 
-SENSITIVE = {"password", "password_hash", "password_encrypted", "token_hash", "session_token"}
+SENSITIVE = {"password", "password_hash", "password_encrypted", "key_encrypted", "api_key", "token_hash", "session_token"}
 
 # Request context for audit rows (user agent, client IP), set by `audit_request_context` on routers that use it.
 # Rows written outside such a request simply leave these empty.
