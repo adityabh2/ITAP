@@ -17,6 +17,8 @@ export const PIPELINE = [
 ] as const;
 /** Which column of the pipeline a stage belongs to. */
 export const stepOf = (stage: string) => PIPELINE.findIndex((p) => (p.stages as readonly string[]).includes(stage));
+/** Stages in the order of the process, the ones that end it last. */
+export const inOrder = (stages: string[]) => [...stages].sort((x, y) => stepOf(x) - stepOf(y));
 /** The stage filter: every step, and the single stages of a step that joins several. */
 export const STAGE_CHOICES: { value: string; label: string }[] = PIPELINE.flatMap((p) => (p.stages.length === 1 ? [{ value: p.stages[0] as string, label: p.label as string }]
   : [{ value: p.stages.join(","), label: `${p.label} (all)` }, ...p.stages.map((s) => ({ value: s as string, label: STAGE_LABELS[s] }))]));

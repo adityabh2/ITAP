@@ -561,12 +561,12 @@ Login: **Vikram Malhotra** (Assessment Manager) unless stated.
 | Evidence | |
 | Notes | |
 
-### D2-19 The Candidates page: steps, cards and list
+### D2-19 The Candidates page: steps, table and side panel
 | | |
 |---|---|
 | Role | Recruiter |
-| Steps | 1. Open Candidates and press one of the blocks, then press it again. 2. Press **Move** on a card, choose a step. 3. Press **Move** on another card and then **Back**. 4. Switch to **List** and reload the page. |
-| Expected result | The height of a block follows the number of people at that step. Pressing it shows only those people; pressing it again shows everyone. The card turns over, offers only allowed steps, turns back after the move, and the blocks change. **Back** moves nobody. The list view is remembered. |
+| Steps | 1. Open Candidates and press a step in the top row, then press **All**. 2. Choose a step under **Move to…** beside a person. 3. Press a name, read the details, close the panel. |
+| Expected result | The table shows only the people at the chosen step; **All** shows everyone. Only allowed steps are offered, and the numbers in the top row change after a move. The details open in a panel at the right, and the filters are unchanged after closing it. |
 | Actual result | |
 | Pass/Fail | |
 | Evidence | |

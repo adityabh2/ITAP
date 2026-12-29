@@ -6,8 +6,8 @@ import { Button, type ButtonProps } from "@/components/ui/button";
 
 /** `dirty`: the form inside has unsaved edits, so closing (X, Esc, outside click) first asks to discard them.
  * The footer stays visible at the bottom while a long body scrolls. */
-export function Dialog({ open, onOpenChange, title, description, children, footer, wide, dirty, icon }: {
-  open: boolean; onOpenChange: (o: boolean) => void; title: string; description?: ReactNode; children: ReactNode; footer?: ReactNode; wide?: boolean; dirty?: boolean; icon?: ReactNode;
+export function Dialog({ open, onOpenChange, title, description, children, footer, wide, side, dirty, icon }: {
+  open: boolean; onOpenChange: (o: boolean) => void; title: string; description?: ReactNode; children: ReactNode; footer?: ReactNode; wide?: boolean; /** Opens as a full-height panel at the right edge. */ side?: boolean; dirty?: boolean; icon?: ReactNode;
 }) {
   const [asking, setAsking] = useState(false);
   useEffect(() => { if (!open) setAsking(false); }, [open]);
@@ -22,8 +22,9 @@ export function Dialog({ open, onOpenChange, title, description, children, foote
         <DialogPrimitive.Overlay className="fixed inset-0 z-40 bg-navy-950/40 backdrop-blur-[2px] animate-fade" />
         <DialogPrimitive.Content
           // Centred with inset-x-0 + mx-auto (not a translate), so the scale-in animation can own the transform.
-          className={cn("fixed inset-x-0 top-[6vh] z-50 mx-auto flex max-h-[88vh] w-[calc(100vw-2rem)] origin-top flex-col overflow-hidden rounded-dialog border border-slate-200 bg-white shadow-overlay animate-scale-in focus:outline-none",
-            wide ? "max-w-4xl" : "max-w-lg")}>
+          className={cn("fixed z-50 flex flex-col overflow-hidden border-slate-200 bg-white shadow-overlay focus:outline-none",
+            side ? "side-panel inset-y-0 right-0 w-full max-w-2xl border-l" : "inset-x-0 top-[6vh] mx-auto max-h-[88vh] w-[calc(100vw-2rem)] origin-top rounded-dialog border animate-scale-in",
+            !side && (wide ? "max-w-4xl" : "max-w-lg"))}>
           <div className="dialog-head flex items-start gap-3 border-b border-slate-100 px-5 py-4">
             {icon && <span aria-hidden className="dialog-icon">{icon}</span>}
             <div className="min-w-0 flex-1">
@@ -34,7 +35,7 @@ export function Dialog({ open, onOpenChange, title, description, children, foote
               <X className="h-4 w-4" aria-hidden />
             </DialogPrimitive.Close>
           </div>
-          <div className="overflow-y-auto px-5 py-4">{children}</div>
+          <div className={cn("overflow-y-auto px-5 py-4", side && "flex-1")}>{children}</div>
           {asking ? (
             <div role="alertdialog" aria-label="Unsaved changes" className="flex flex-wrap items-center justify-end gap-2 border-t border-amber-200 bg-amber-50 px-5 py-3 animate-fade">
               <span className="mr-auto text-sm text-amber-900">Discard your changes?</span>

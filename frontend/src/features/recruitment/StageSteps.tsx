@@ -1,33 +1,20 @@
-/** The hiring steps as solid blocks, each as tall as the number of people standing there. Pressing one shows only those people. */
+/** The hiring steps in one row, each with the number of people there. Pressing one shows only those people. */
 import type { CSSProperties } from "react";
 import { Check } from "lucide-react";
 import { CountUp } from "@/components/ui";
-import { useTilt } from "@/hooks/useTilt";
 import { PIPELINE, STAGE_LABELS, stepOf, type ApplicationDetail } from "./model";
 
-const TALLEST = 104;
-const FACES = ["front", "back", "left", "right", "top"] as const;
-/** A step's colour on the way from Applied to Hired; people who left are outside it. */
-export const stepStyle = (i: number) => ({ "--i": i, "--way": `${Math.min(i, PIPELINE.length - 2) / (PIPELINE.length - 2) * 100}%` }) as CSSProperties;
-
 export function StageSteps({ counts, stage, onChange }: { counts: Record<string, number>; stage: string; onChange: (stage: string) => void }) {
-  const scene = useTilt<HTMLDivElement>(9);
-  const most = Math.max(1, ...PIPELINE.map((p) => counts[p.label] ?? 0));
+  const total = PIPELINE.reduce((n, p) => n + (counts[p.label] ?? 0), 0);
   const chosen = stage ? stepOf(stage.split(",")[0]) : -1;
+  const steps = [{ label: "All", n: total, value: "" }, ...PIPELINE.map((p) => ({ label: p.label, n: counts[p.label] ?? 0, value: p.stages.join(",") }))];
   return (
-    <div ref={scene} className="steps3d" role="group" aria-label="Candidates by step" data-filtered={chosen >= 0 || undefined}>
-      {PIPELINE.map((p, i) => {
-        const n = counts[p.label] ?? 0, on = i === chosen;
-        return (
-          <button key={p.label} type="button" className="step3d" aria-pressed={on} aria-label={`${p.label}, ${n}`} data-empty={!n || undefined} data-left={p.label === "Left" || undefined}
-            style={{ ...stepStyle(i), "--h": `${n ? Math.max(10, Math.round((n / most) * TALLEST)) : 3}px` } as CSSProperties}
-            onClick={() => onChange(on ? "" : p.stages.join(","))}>
-            <b><CountUp value={n} /></b>
-            <span aria-hidden className="block3d">{FACES.map((f) => <i key={f} data-face={f} />)}</span>
-            <span className="step3d-label">{p.label}</span>
-          </button>
-        );
-      })}
+    <div className="stage-row" role="group" aria-label="Candidates by step">
+      {steps.map((s, i) => (
+        <button key={s.label} type="button" aria-pressed={i - 1 === chosen} aria-label={`${s.label}, ${s.n}`} data-empty={!s.n || undefined} onClick={() => onChange(i - 1 === chosen ? "" : s.value)}>
+          <span>{s.label}</span><b><CountUp value={s.n} /></b>
+        </button>
+      ))}
     </div>
   );
 }

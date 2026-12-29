@@ -141,6 +141,7 @@ describe("the candidates page", () => {
     open("/admin/recruitment/candidates");
     const step = await screen.findByRole("button", { name: "Invited, 2" }, slow);
     expect(screen.getByRole("button", { name: "Evaluated, 1" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "All, 3" }).getAttribute("aria-pressed")).toBe("true");
     fireEvent.click(step);
     await waitFor(() => expect(asked().at(-1)).toContain("stage=invited%2Cassessment_pending"));
     expect(step.getAttribute("aria-pressed")).toBe("true");
@@ -153,35 +154,20 @@ describe("the candidates page", () => {
     fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
     expect((screen.getByLabelText("Stage") as HTMLSelectElement).value).toBe("");
   }, 30000);
-  it("Move turns the card over; a refusal stays on it, and a move turns it back", async () => {
+  it("moves a person from the table, and shows why a move was refused", async () => {
     answers["POST /recruitment/applications/7/stage"] = { __status: 409, detail: "They are writing the examination" };
     open("/admin/recruitment/candidates");
-    const button = await screen.findByRole("button", { name: "Move Asha Rao" }, slow);
-    expect(screen.queryByRole("button", { name: "Withdrawn" })).toBeNull();                              // on the side facing away
-    fireEvent.click(button);
-    const choice = screen.getByRole("button", { name: "Withdrawn" });
-    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Rejected" }));
-    expect(screen.queryByRole("button", { name: "Move Asha Rao" })).toBeNull();
-    fireEvent.click(choice);
-    expect(await within(screen.getByRole("group", { name: "Move Asha Rao to" })).findByText("They are writing the examination")).toBeTruthy();
-    answers["POST /recruitment/applications/7/stage"] = app;
-    fireEvent.click(choice);
-    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Move Asha Rao" })));
-    expect(calls.filter((c) => c.path.endsWith("/7/stage")).at(-1)?.body).toEqual({ stage: "withdrawn" });
-    fireEvent.click(screen.getByRole("button", { name: "Move Asha Rao" }));
-    fireEvent.keyDown(screen.getByRole("button", { name: "Withdrawn" }), { key: "Escape" });
-    expect(screen.getByRole("button", { name: "Move Asha Rao" })).toBeTruthy();
+    const pick = await screen.findByLabelText("Move Asha Rao", undefined, slow);
+    fireEvent.change(pick, { target: { value: "withdrawn" } });
+    expect((await screen.findAllByText("They are writing the examination")).length).toBeGreaterThan(0);
+    expect(calls.find((c) => c.path.endsWith("/7/stage"))?.body).toEqual({ stage: "withdrawn" });
   }, 30000);
-  it("remembers the list view, and somebody who may only review cannot move anyone", async () => {
+  it("somebody who may only review cannot move anyone", async () => {
     perms = ["recruitment.review"];
     open("/admin/recruitment/candidates");
-    await screen.findByRole("list", { name: "Candidates" }, slow);
-    expect(screen.queryByRole("button", { name: "Move Asha Rao" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "List" }));
-    expect(screen.getByRole("columnheader", { name: "Stage" })).toBeTruthy();
-    cleanup();
-    open("/admin/recruitment/candidates");
-    expect(await screen.findByRole("columnheader", { name: "Stage" }, slow)).toBeTruthy();
+    await screen.findByRole("button", { name: /^Asha Rao/ }, slow);
+    expect(screen.queryByLabelText("Move Asha Rao")).toBeNull();
+    expect(screen.queryByRole("columnheader", { name: "Next step" })).toBeNull();
   }, 30000);
   it("an opened candidate who left shows how far they came", async () => {
     answers["/recruitment/applications/7"] = { ...detail, stage: "rejected", next_stages: [], history: [
