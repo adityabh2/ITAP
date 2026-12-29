@@ -120,7 +120,7 @@ describe("recruiter screens", () => {
     open("/admin/recruitment/candidates");
     await screen.findByText("Failed", undefined, slow);
     answers["/recruitment/applications/7"] = { ...detail, ...app };
-    fireEvent.click(screen.getByRole("button", { name: /Asha Rao/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Asha Rao/ }));
     fireEvent.click(await screen.findByRole("button", { name: "New sign-in" }, slow));
     expect(calls.some((c) => c.path.endsWith("/credentials"))).toBe(false);
     fireEvent.click(await screen.findByRole("button", { name: "Give a new sign-in" }));
@@ -134,6 +134,62 @@ const detail = { ...app, stage: "evaluated", next_stages: ["shortlisted", "rejec
 const preview = { job: "DevOps Engineer", skills: [{ skill_id: 1, skill: "Docker", importance: "required", weight: 1, count: 10, difficulty: { easy: 3, medium: 5, hard: 2 }, any_difficulty: 0 }], questions: 10, marks: 10, duration_minutes: 30,
   eligible: [{ application_id: 7, candidate: "Asha Rao", email: "asha@example.org", reason: null }], invited: [], assessed: [], excluded: [], invalid: [], ok: true, shortage: [],
   message: null, opens_at: "2026-12-07T10:00:00Z", closes_at: "2026-12-09T10:00:00Z", mode: "normal", unique_papers: true, email_ready: false, background: false, sample: [] };
+
+describe("the candidates page", () => {
+  const asked = () => vi.mocked(fetch).mock.calls.map(([u]) => String(u)).filter((u) => u.includes("/recruitment/applications?"));
+  it("counts people at each step from the server, and a step filters the list", async () => {
+    open("/admin/recruitment/candidates");
+    const step = await screen.findByRole("button", { name: "Invited, 2" }, slow);
+    expect(screen.getByRole("button", { name: "Evaluated, 1" })).toBeTruthy();
+    fireEvent.click(step);
+    await waitFor(() => expect(asked().at(-1)).toContain("stage=invited%2Cassessment_pending"));
+    expect(step.getAttribute("aria-pressed")).toBe("true");
+    expect((screen.getByLabelText("Stage") as HTMLSelectElement).value).toBe("invited,assessment_pending");
+    fireEvent.click(step);                                                                              // again: everybody
+    await waitFor(() => expect(step.getAttribute("aria-pressed")).toBe("false"));
+    fireEvent.change(screen.getByLabelText("Stage"), { target: { value: "withdrawn" } });
+    await waitFor(() => expect(asked().at(-1)).toContain("stage=withdrawn"));
+    expect(screen.getByRole("button", { name: "Left, 0" }).getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+    expect((screen.getByLabelText("Stage") as HTMLSelectElement).value).toBe("");
+  }, 30000);
+  it("Move turns the card over; a refusal stays on it, and a move turns it back", async () => {
+    answers["POST /recruitment/applications/7/stage"] = { __status: 409, detail: "They are writing the examination" };
+    open("/admin/recruitment/candidates");
+    const button = await screen.findByRole("button", { name: "Move Asha Rao" }, slow);
+    expect(screen.queryByRole("button", { name: "Withdrawn" })).toBeNull();                              // on the side facing away
+    fireEvent.click(button);
+    const choice = screen.getByRole("button", { name: "Withdrawn" });
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Rejected" }));
+    expect(screen.queryByRole("button", { name: "Move Asha Rao" })).toBeNull();
+    fireEvent.click(choice);
+    expect(await within(screen.getByRole("group", { name: "Move Asha Rao to" })).findByText("They are writing the examination")).toBeTruthy();
+    answers["POST /recruitment/applications/7/stage"] = app;
+    fireEvent.click(choice);
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Move Asha Rao" })));
+    expect(calls.filter((c) => c.path.endsWith("/7/stage")).at(-1)?.body).toEqual({ stage: "withdrawn" });
+    fireEvent.click(screen.getByRole("button", { name: "Move Asha Rao" }));
+    fireEvent.keyDown(screen.getByRole("button", { name: "Withdrawn" }), { key: "Escape" });
+    expect(screen.getByRole("button", { name: "Move Asha Rao" })).toBeTruthy();
+  }, 30000);
+  it("remembers the list view, and somebody who may only review cannot move anyone", async () => {
+    perms = ["recruitment.review"];
+    open("/admin/recruitment/candidates");
+    await screen.findByRole("list", { name: "Candidates" }, slow);
+    expect(screen.queryByRole("button", { name: "Move Asha Rao" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "List" }));
+    expect(screen.getByRole("columnheader", { name: "Stage" })).toBeTruthy();
+    cleanup();
+    open("/admin/recruitment/candidates");
+    expect(await screen.findByRole("columnheader", { name: "Stage" }, slow)).toBeTruthy();
+  }, 30000);
+  it("an opened candidate who left shows how far they came", async () => {
+    answers["/recruitment/applications/7"] = { ...detail, stage: "rejected", next_stages: [], history: [
+      { from_stage: null, to_stage: "applied", actor: null, note: null, at: "2026-12-07T10:00:00Z" }, { from_stage: "evaluated", to_stage: "rejected", actor: "Rhea", note: null, at: "2026-12-08T10:00:00Z" }] };
+    open("/admin/recruitment/candidates?application=7");
+    expect(await screen.findByRole("list", { name: "Asha Rao: Rejected after Evaluated" }, slow)).toBeTruthy();
+  }, 30000);
+});
 
 describe("reviewing and comparing", () => {
   it("compares chosen candidates with marks and ratings kept apart", async () => {

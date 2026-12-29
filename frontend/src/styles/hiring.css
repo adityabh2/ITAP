@@ -1,4 +1,4 @@
-/* Jobs: the hiring track, its seats, the status filter and remarks. Reduced motion is handled for every rule in premium.css. */
+/* Jobs: the hiring track, its seats, the status filter and remarks. Candidates: the 3D steps and cards. Reduced motion is handled for every rule in premium.css. */
 .track-wrap { container-type: inline-size; }
 .track { --dot: 26px; position: relative; display: grid; grid-template-columns: repeat(var(--stops), minmax(0, 1fr)); padding: 2px 0; }
 .track::before, .track::after { content: ""; position: absolute; top: calc(2px + var(--dot) / 2 - 2px); left: calc(50% / var(--stops)); height: 4px; border-radius: 4px; width: calc(100% - 100% / var(--stops)); }
@@ -61,3 +61,65 @@ html.dark .job-tabs > i { background: rgb(255 255 255 / 0.12); }
 .verdict:active { transform: scale(0.95); }
 .verdict[data-v="hire"] { --v: var(--success-ink); --vs: var(--success-soft); } .verdict[data-v="hold"] { --v: var(--warning-ink, var(--accent-amber)); --vs: var(--tint-amber); } .verdict[data-v="reject"] { --v: var(--danger-ink); --vs: var(--danger-soft); }
 .verdict:hover { color: var(--v); } .verdict[aria-pressed="true"] { color: var(--v); background: var(--vs); border-color: currentColor; } .verdict[aria-pressed="true"] svg { transform: scale(1.18) rotate(-8deg); }
+
+/* Candidates: the hiring steps as solid blocks. --rx and --ry come from the pointer (hooks/useTilt), so all of them turn together. */
+.steps3d { --w: 40px; display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)) 1px minmax(0, 1fr); align-items: end; }
+.steps3d::before { content: ""; grid-area: 1 / 9; align-self: stretch; margin-block: 12px; background: var(--line); }
+.step3d { --b: color-mix(in oklab, var(--accent-teal) var(--way), var(--accent-indigo)); display: flex; flex-direction: column; align-items: center; justify-content: flex-end; min-width: 0; height: 196px; padding-bottom: 4px; border-radius: 14px; transition: opacity 0.3s; }
+.step3d[data-left] { --b: color-mix(in srgb, var(--mut) 75%, var(--card-solid)); }
+.step3d > b { margin-bottom: 18px; font-size: 20px; line-height: 1; font-variant-numeric: tabular-nums; color: var(--ink); transition: transform 0.45s var(--ease-standard); }
+.step3d[data-empty] > b { font-weight: 500; font-size: 15px; color: var(--mut); }
+.block3d { position: relative; width: var(--w); height: var(--h); margin-bottom: 20px; transform-style: preserve-3d; transform-origin: 50% 100% 0; transform: rotateX(calc(-24deg + var(--rx, 0deg))) rotateY(calc(-32deg + var(--ry, 0deg)));
+  transition: transform 0.6s var(--ease-standard), height 0.7s var(--ease-standard); animation: block-grow 0.9s var(--ease-standard) backwards; animation-delay: calc(var(--i) * 55ms); }
+@keyframes block-grow { from { height: 0; } }
+.block3d i { position: absolute; inset: 0; background: var(--b); transition: background-color 0.3s; }
+.block3d [data-face="front"] { transform: translateZ(calc(var(--w) / 2)); } .block3d [data-face="back"] { transform: translateZ(calc(var(--w) / -2)); }
+.block3d [data-face="right"] { transform: rotateY(90deg) translateZ(calc(var(--w) / 2)); } .block3d [data-face="left"] { transform: rotateY(-90deg) translateZ(calc(var(--w) / 2)); }
+.block3d [data-face="left"], .block3d [data-face="right"] { background: color-mix(in oklab, var(--b) 74%, #0b1435); }
+.block3d [data-face="top"] { inset: calc(var(--w) / -2) 0 auto; height: var(--w); transform: rotateX(90deg); background: color-mix(in oklab, var(--b) 66%, #fff); }
+.step3d[data-empty] .block3d i { background: color-mix(in srgb, var(--mut) 26%, var(--card-solid)); }
+.step3d-label { max-width: 100%; padding: 3px 9px; border-radius: 99px; font-size: 12px; line-height: 16px; white-space: nowrap; color: var(--mut); transition: color 0.2s, background-color 0.2s; }
+.step3d:hover .step3d-label { color: var(--ink); background: var(--hov); }
+.step3d:hover .block3d { transform: translateY(-5px) rotateX(calc(-24deg + var(--rx, 0deg))) rotateY(calc(-32deg + var(--ry, 0deg))); } .step3d:hover > b { transform: translateY(-5px); }
+.steps3d[data-filtered] .step3d:not([aria-pressed="true"], :hover, :focus-visible) { opacity: 0.6; }
+/* The chosen block spins half a turn and stays raised. */
+.step3d[aria-pressed="true"] .block3d { transform: translateY(-9px) rotateX(calc(-24deg + var(--rx, 0deg))) rotateY(calc(-212deg + var(--ry, 0deg))); } .step3d[aria-pressed="true"] > b { transform: translateY(-9px); }
+.step3d[aria-pressed="true"] .step3d-label { font-weight: 600; color: var(--card-solid); background: var(--ink); }
+.step3d:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
+@media (max-width: 760px) {
+  .steps3d { --w: 28px; grid-template-columns: repeat(5, minmax(0, 1fr)); row-gap: 6px; } .steps3d::before { content: none; }
+  .step3d { height: 172px; } .step3d-label { padding-inline: 4px; font-size: 11px; }
+  .step3d:nth-child(n + 6) { height: 150px; }
+}
+
+.view-pick { display: inline-flex; align-self: flex-start; gap: 2px; padding: 3px; border-radius: 11px; background: color-mix(in srgb, var(--mut) 10%, transparent); }
+.view-pick button { display: inline-flex; align-items: center; gap: 6px; padding: 6px 11px; border-radius: 8px; font-size: 13px; font-weight: 500; color: var(--mut); transition: color 0.2s, background-color 0.2s; } .view-pick svg { width: 15px; height: 15px; }
+.view-pick button:hover { color: var(--ink); } .view-pick [aria-pressed="true"] { color: var(--ink); background: var(--card-solid); box-shadow: 0 1px 4px rgb(15 23 42 / 0.16); }
+html.dark .view-pick [aria-pressed="true"] { background: rgb(255 255 255 / 0.12); }
+
+/* Candidate cards: they lean towards the pointer, and "Move" turns one over. */
+.people { transition: opacity 0.2s; } .people[data-waiting] { opacity: 0.6; }
+.people-cards { position: relative; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr)); gap: 16px; margin-bottom: 12px; }
+.person { --b: color-mix(in oklab, var(--accent-teal) var(--way), var(--accent-indigo)); perspective: 1100px; animation: person-in 0.6s var(--ease-standard) backwards; animation-delay: calc(var(--n) * 40ms); }
+@keyframes person-in { from { opacity: 0; transform: perspective(900px) translateY(26px) rotateX(-22deg); } }
+.person-turn { display: grid; height: 100%; transform-style: preserve-3d; transform: rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)); transition: transform 0.65s var(--ease-standard); }
+.person-turn[data-turned] { transform: rotateX(var(--rx, 0deg)) rotateY(calc(180deg + var(--ry, 0deg))); }
+.person-side { grid-area: 1 / 1; display: flex; flex-direction: column; min-width: 0; min-height: 214px; padding: 18px; border: 1px solid var(--card-border); border-radius: 18px; background: var(--card-solid); box-shadow: 0 1px 2px rgb(15 23 42 / 0.05); backface-visibility: hidden; -webkit-backface-visibility: hidden; transition: border-color 0.25s, box-shadow 0.25s; }
+.person-side[data-left] { --b: var(--mut); }
+.person:hover .person-side { border-color: color-mix(in srgb, var(--b) 45%, var(--card-border)); box-shadow: 0 26px 36px -30px var(--b); }
+.person-back { transform: rotateY(180deg); background: color-mix(in srgb, var(--accent-indigo) 6%, var(--card-solid)); }
+.person-open { display: flex; align-items: center; gap: 12px; width: 100%; border-radius: 12px; text-align: left; }
+.person-face { display: grid; place-items: center; flex: none; width: 44px; height: 44px; border-radius: 14px; font-size: 14px; font-weight: 700; color: color-mix(in oklab, var(--b) 62%, var(--ink)); background: color-mix(in srgb, var(--b) 16%, var(--card-solid)); }
+.person-name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; color: var(--ink); } .person-open:hover .person-name { color: var(--brand); }
+.person-way { display: grid; grid-template-columns: repeat(8, 1fr); gap: 3px; margin-top: 12px; }
+.person-way i { height: 5px; border-radius: 3px; background: color-mix(in srgb, var(--mut) 18%, transparent); }
+.person-way [data-on] { background: color-mix(in oklab, var(--accent-teal) var(--way), var(--accent-indigo)); transform-origin: left; animation: bar-grow 0.45s var(--ease-standard) backwards; animation-delay: calc(var(--i) * 60ms + 200ms); }
+.person-stage[data-moved] { animation: count-pop 0.5s 0.35s var(--ease-standard) backwards; }
+.person-choice { --b: color-mix(in oklab, var(--accent-teal) var(--way), var(--accent-indigo)); padding: 9px 14px; border: 1px solid color-mix(in srgb, var(--b) 45%, var(--line)); border-radius: 12px; font-size: 13px; font-weight: 600; color: var(--ink); background: var(--card-solid); transition: background-color 0.2s, transform 0.2s var(--ease-standard); }
+.person-choice[data-left] { --b: var(--mut); padding: 6px 11px; font-size: 12px; color: var(--mut); }
+.person-choice:hover { background: color-mix(in srgb, var(--b) 14%, var(--card-solid)); } .person-choice:active { transform: scale(0.96); } .person-choice:disabled { opacity: 0.5; } .person-choice[aria-busy] { opacity: 1; animation: live-wait 0.8s ease-in-out infinite alternate; }
+@keyframes live-wait { to { opacity: 0.45; } }
+
+/* One person's way, in the opened candidate. */
+.journey[data-left]::after { background: var(--mut); } .journey[data-left] li[data-passed] .track-dot::before { border-color: var(--mut); }
+@container (max-width: 560px) { .journey .track-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }

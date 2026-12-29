@@ -15,6 +15,12 @@ export const PIPELINE = [
   { label: "Shortlisted", stages: ["shortlisted"] }, { label: "Interview", stages: ["interview"] }, { label: "Hired", stages: ["hired"] },
   { label: "Left", stages: ["rejected", "withdrawn", "closed"] },
 ] as const;
+/** Which column of the pipeline a stage belongs to. */
+export const stepOf = (stage: string) => PIPELINE.findIndex((p) => (p.stages as readonly string[]).includes(stage));
+/** The stage filter: every step, and the single stages of a step that joins several. */
+export const STAGE_CHOICES: { value: string; label: string }[] = PIPELINE.flatMap((p) => (p.stages.length === 1 ? [{ value: p.stages[0] as string, label: p.label as string }]
+  : [{ value: p.stages.join(","), label: `${p.label} (all)` }, ...p.stages.map((s) => ({ value: s as string, label: STAGE_LABELS[s] }))]));
+export const initials = (n: string | null) => (n ?? "?").trim().split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase();
 export function pipelineCounts(jobs: { stages: Record<string, number> }[]): Record<string, number> {
   return Object.fromEntries(PIPELINE.map((c) => [c.label, jobs.reduce((n, j) => n + c.stages.reduce((m, s) => m + (j.stages[s] ?? 0), 0), 0)]));
 }

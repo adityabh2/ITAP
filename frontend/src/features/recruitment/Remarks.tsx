@@ -6,10 +6,9 @@ import { InlineError } from "@/components/shared/organization";
 import { post } from "@/services/api-client";
 import { useAction } from "@/hooks/useApi";
 import { fmtDateTime } from "@/utils";
-import { RECOMMENDATION, RECRUITMENT_KEYS as INV, type ApplicationDetail } from "./model";
+import { RECOMMENDATION, RECRUITMENT_KEYS as INV, initials, type ApplicationDetail } from "./model";
 
 const VERDICTS = { hire: ThumbsUp, hold: Pause, reject: ThumbsDown };
-const initials = (n: string | null) => (n ?? "?").split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase();
 
 export function Remarks({ d, about = null, interviewId = null, name }: { d: ApplicationDetail; about?: "exam" | "interview" | null; interviewId?: number | null; name: string }) {
   const [writing, setWriting] = useState(false);
