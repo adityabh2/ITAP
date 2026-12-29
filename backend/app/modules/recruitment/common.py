@@ -49,6 +49,11 @@ def get_job_or_404(db: Session, cu: CurrentUser, job_id: int) -> JobOpening:
     return job
 
 
+def refuse_archived(job: JobOpening) -> None:
+    if job.status == "archived":
+        raise HTTPException(409, "This job is archived. Restore it first.")
+
+
 def get_application_or_404(db: Session, cu: CurrentUser, app_id: int) -> tuple[CandidateApplication, JobOpening]:
     app = db.get(CandidateApplication, app_id)
     job = db.get(JobOpening, app.job_id) if app else None

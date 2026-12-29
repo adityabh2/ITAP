@@ -8,6 +8,7 @@ import { useAction } from "@/hooks/useApi";
 import { InlineError } from "@/components/shared/organization";
 import { fmtDateTime, pct } from "@/utils";
 import { INTERVIEW_OUTCOME, INTERVIEW_STATUS, RECRUITMENT_KEYS as INV, type ApplicationDetail, type Interview } from "./model";
+import { Remarks } from "./Remarks";
 
 type Mine = Record<number, { rating: string; comment: string; evidence: string }>;
 
@@ -87,6 +88,7 @@ export function Interviews({ d }: { d: ApplicationDetail }) {
           <Badge tone={i.status === "completed" ? "blue" : i.status === "scheduled" ? "amber" : "slate"}>{INTERVIEW_STATUS[i.status] ?? i.status}</Badge>
           {i.outcome && <Badge tone={i.outcome === "passed" ? "green" : i.outcome === "failed" ? "red" : "amber"}>{INTERVIEW_OUTCOME[i.outcome] ?? i.outcome}</Badge>}
           {!locked && <Button size="sm" variant="ghost" onClick={() => start(i)} aria-label={`Update ${i.title}`}>Update</Button>}
+          {(i.status === "completed" || d.reviews.some((r) => r.interview_id === i.id)) && <div className="w-full border-t border-slate-100 pt-2"><Remarks d={d} about="interview" interviewId={i.id} name={`Remarks after ${i.title}`} /></div>}
         </li>))}</ul>
       {edit && (
         <div className="mt-2 grid grid-cols-1 gap-2 rounded-xl border border-slate-200 bg-slate-50/60 p-3 sm:grid-cols-2">

@@ -37,7 +37,7 @@ from ..campaigns import service as campaigns
 from ..notifications.service import can_send_email
 from ..question_allocation import service as allocation
 from . import credentials
-from .common import get_job_or_404, record_move
+from .common import get_job_or_404, record_move, refuse_archived
 from .planning import difficulty_split, weighted_split
 from .schemas import RecruitmentAssessmentIn
 
@@ -152,6 +152,7 @@ def _with_rule(db: Session, body: RecruitmentAssessmentIn) -> RecruitmentAssessm
 
 
 def _refuse_past(db: Session, job: JobOpening, body: RecruitmentAssessmentIn) -> None:
+    refuse_archived(job)
     if body.opens_at and body.opens_at.replace(tzinfo=None, second=0, microsecond=0) < _opens(body.model_copy(update={"opens_at": None}), _tz(db, job)) - timedelta(minutes=1):
         raise HTTPException(422, "The opening time is in the past")
     if body.window_hours * 60 < body.duration_minutes:

@@ -8,7 +8,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Users } from "lucide-react";
 import { useSearchParams } from "react-router-dom";
 import {
-  Badge, Button, Card, ConfirmButton, DataPagination, Dialog, EmptyState, ErrorBox, Field, Input, Loading, PageHeader, Select, TBody, Td, Textarea, Th, THead, Table,
+  Badge, Button, Card, ConfirmButton, DataPagination, Dialog, EmptyState, ErrorBox, Input, Loading, PageHeader, Select, TBody, Td, Th, THead, Table,
 } from "@/components/ui";
 import { get, post, qs } from "@/services/api-client";
 import { useAuth } from "@/contexts/AuthContext";
@@ -19,6 +19,7 @@ import { fmtDate, fmtDateTime, pct } from "@/utils";
 import { AccessBadge } from "./Credentials";
 import { HirePanel } from "./HireDialog";
 import { AccessTimes, IssuedDialog, Reissue } from "./Invitations";
+import { Remarks } from "./Remarks";
 import { Interviews, Scorecard } from "./Scorecard";
 import { MatchDetail } from "./JobResumes";
 import { RECRUITMENT_KEYS as INV, STAGES, canReissue, canRevoke, STAGE_LABELS, stageTone, type Application, type ApplicationDetail, type Credential, type Job } from "./model";
@@ -36,7 +37,7 @@ export default function Candidates() {
   // ?application=<id> opens one application directly (links from the pipeline).
   const [open, setOpen] = useState<number | null>(Number(params.get("application")) || null);
   const closeDetail = () => { setOpen(null); if (params.has("application")) setParams(jobId ? { job_id: jobId } : {}, { replace: true }); };
-  const jobs = useQuery({ queryKey: ["recruitment", "jobs", ""], queryFn: () => get<Job[]>("/recruitment/jobs") });
+  const jobs = useQuery({ queryKey: ["recruitment", "jobs", "all"], queryFn: () => get<Job[]>("/recruitment/jobs?status=all") });
   const list = useQuery({
     queryKey: ["recruitment", "applications", jobId, stage, q, page, pageSize], placeholderData: keepPreviousData,
     queryFn: () => get<{ items: Application[]; total: number }>(`/recruitment/applications${qs({
@@ -55,7 +56,7 @@ export default function Candidates() {
         <div className="grid grid-cols-1 gap-2 border-b border-slate-100 p-3 md:grid-cols-4">
           <Input className="md:col-span-2" value={q} onChange={(e) => { setQ(e.target.value); reset(); }} placeholder="Search a name or e-mail" aria-label="Search candidates" />
           <Select value={jobId} onChange={(e) => { setParams(e.target.value ? { job_id: e.target.value } : {}, { replace: true }); reset(); }} aria-label="Job opening">
-            <option value="">Any job opening</option>{jobs.data?.map((j) => <option key={j.id} value={j.id}>{j.title}</option>)}
+            <option value="">Any job opening</option>{jobs.data?.map((j) => <option key={j.id} value={j.id}>{j.title}{j.status === "archived" ? " (archived)" : ""}</option>)}
           </Select>
           <Select value={stage} onChange={(e) => { setStage(e.target.value); reset(); }} aria-label="Stage">
             <option value="">Any stage</option>{STAGES.map((s) => <option key={s} value={s}>{STAGE_LABELS[s]}</option>)}
@@ -103,10 +104,6 @@ export default function Candidates() {
 
 function ApplicationDialog({ id, onClose, hires, onReissue }: { id: number | null; onClose: () => void; hires: boolean; onReissue?: (id: number) => Promise<void> }) {
   const q = useQuery({ queryKey: ["recruitment", "application", id], queryFn: () => get<ApplicationDetail>(`/recruitment/applications/${id}`), enabled: id != null });
-  const [comment, setComment] = useState("");
-  const [rec, setRec] = useState("");
-  const review = useAction((b: any) => post(`/recruitment/applications/${id}/reviews`, b), {
-    success: "Review saved", invalidate: INV, onSuccess: () => { setComment(""); setRec(""); } });
   const revoke = useAction(() => post(`/recruitment/applications/${id}/credentials/revoke`), { invalidate: INV, success: "The sign-in no longer works" });
   const d = q.data;
   return (
@@ -138,6 +135,12 @@ function ApplicationDialog({ id, onClose, hires, onReissue }: { id: number | nul
               </div>
             </div>
           )}
+          {["submitted", "evaluated"].includes(d.assessment_status ?? "") && (
+            <div>
+              <div className="label">Remarks after the exam</div>
+              <Remarks d={d} about="exam" name="Remarks after the exam" />
+            </div>
+          )}
           {d.resume?.match && (
             <div>
               <div className="label">Resume match with this job{d.resume.match.percent != null ? `: ${d.resume.match.percent}%` : ""}</div>
@@ -156,27 +159,9 @@ function ApplicationDialog({ id, onClose, hires, onReissue }: { id: number | nul
             </div>
           </div>
           <div>
-            <div className="label">Reviews</div>
-            {d.reviews.length ? (
-              <ul className="space-y-2">
-                {d.reviews.map((r) => (
-                  <li key={r.id} className="rounded-xl border border-slate-200 p-3 text-sm">
-                    <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500"><b className="text-slate-800">{r.reviewer ?? "Reviewer"}</b>
-                      {r.recommendation && <Badge tone={r.recommendation === "hire" ? "green" : r.recommendation === "reject" ? "red" : "amber"}>{r.recommendation}</Badge>}
-                      <span>{fmtDateTime(r.at)}</span></div>
-                    {r.comment && <p className="mt-1 whitespace-pre-line text-slate-700">{r.comment}</p>}
-                  </li>
-                ))}
-              </ul>
-            ) : <p className="text-sm text-slate-500">No reviews yet.</p>}
-            <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-4">
-              <Field label="Your comment" className="sm:col-span-3"><Textarea rows={2} value={comment} onChange={(e) => setComment(e.target.value)} /></Field>
-              <Field label="Recommendation"><Select value={rec} onChange={(e) => setRec(e.target.value)}>
-                <option value="">None</option><option value="hire">Hire</option><option value="hold">Hold</option><option value="reject">Reject</option></Select></Field>
-            </div>
-            <div className="mt-2 flex justify-end"><Button size="sm" disabled={!comment.trim() && !rec} loading={review.isPending}
-              onClick={() => review.mutate({ comment: comment.trim() || null, recommendation: rec || null })}>Save review</Button></div>
-            <InlineError error={review.error} />
+            <div className="label">Other remarks</div>
+            <p className="mb-2 text-xs text-slate-500">About the application as a whole. Remarks after the exam and after each interview are written beside them, above.</p>
+            <Remarks d={d} name="Other remarks" />
           </div>
         </div>
       )}

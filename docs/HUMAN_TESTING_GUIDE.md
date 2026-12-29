@@ -539,6 +539,28 @@ Login: **Vikram Malhotra** (Assessment Manager) unless stated.
 | Evidence | |
 | Notes | |
 
+### D2-17 Close, archive and delete a job
+| | |
+|---|---|
+| Role | Recruiter, then Super Administrator |
+| Steps | 1. Recruitment > Jobs: press **Close job**, then **Archive**. 2. Set the status filter to **Archived** and press **Restore**. 3. As Super Administrator press **Delete** on a closed job and type its title. |
+| Expected result | An archived job leaves the list and the job choices, and keeps its candidates and results. A job with candidates shows **Delete** only to a Super Administrator. A job with an examination or a hire is refused, with the advice to archive it. |
+| Actual result | |
+| Pass/Fail | |
+| Evidence | |
+| Notes | |
+
+### D2-18 Remarks after the exam and the interview
+| | |
+|---|---|
+| Role | Recruiter or Hiring Manager |
+| Steps | 1. Open a candidate who handed in the exam and press **Add a remark** under the result. 2. Mark an interview as Completed and add a remark under it. 3. Open Candidate Evaluation. |
+| Expected result | Each remark shows the writer, the time and the recommendation. **Remark missing** disappears once one is written. Nobody is moved in the pipeline. No remark can be added before the exam is handed in or the interview is completed. |
+| Actual result | |
+| Pass/Fail | |
+| Evidence | |
+| Notes | |
+
 ---
 
 ## Day 3 — Employees: taking exams

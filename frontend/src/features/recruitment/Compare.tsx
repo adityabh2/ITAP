@@ -1,7 +1,7 @@
 /** Two to four candidates side by side: marks, reviewers' ratings, interviews and notes. A person decides. */
 import { Badge, Button, Dialog } from "@/components/ui";
 import { pct } from "@/utils";
-import { INTERVIEW_OUTCOME, INTERVIEW_STATUS, STAGE_LABELS, stageTone, type JobResults } from "./model";
+import { INTERVIEW_OUTCOME, INTERVIEW_STATUS, remarkFrom, STAGE_LABELS, stageTone, type JobResults } from "./model";
 
 type Row = JobResults["candidates"][number];
 
@@ -23,7 +23,7 @@ export function CompareDialog({ rows, onClose }: { rows: Row[]; onClose: () => v
               return <span className="figure">{mark == null ? "—" : pct(mark)} <span className="text-xs text-slate-500">· rated {r.ratings[s] == null ? "—" : `${r.ratings[s]} / 5`}</span></span>;
             }))}
             {line("Latest interview", (r) => r.interview ? `${r.interview.title}: ${r.interview.outcome ? INTERVIEW_OUTCOME[r.interview.outcome] : INTERVIEW_STATUS[r.interview.status]}` : "—")}
-            {line("Notes", (r) => r.reviews.length ? r.reviews.map((x, i) => <p key={i} className="text-xs text-slate-600"><b className="text-slate-800">{x.reviewer ?? "Reviewer"}</b>{x.recommendation ? ` (${x.recommendation})` : ""}{x.comment ? `: ${x.comment}` : ""}</p>) : "—")}
+            {line("Remarks", (r) => r.reviews.length ? r.reviews.map((x, i) => <p key={i} className="text-xs text-slate-600"><b className="text-slate-800">{remarkFrom(x)}</b>{x.comment ? `: ${x.comment}` : ""}</p>) : "—")}
           </tbody>
         </table>
       </div>

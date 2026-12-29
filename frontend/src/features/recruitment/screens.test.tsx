@@ -231,3 +231,46 @@ describe("candidate sign-in", () => {
     await screen.findByText(/Use the e-mail address your invitation was sent to/, undefined, slow);
   }, 30000);
 });
+
+describe("closed jobs and remarks", () => {
+  const closed = { ...job, status: "closed" };
+  it("a closed job can be archived and takes no more candidates", async () => {
+    answers["/recruitment/jobs"] = [closed]; answers["POST /recruitment/jobs/4/status"] = { ...closed, status: "archived" };
+    open("/admin/recruitment/jobs");
+    fireEvent.click(await screen.findByRole("button", { name: "Archive" }, slow));
+    await waitFor(() => expect(calls.find((c) => c.path === "/recruitment/jobs/4/status")?.body).toEqual({ status: "archived" }));
+    expect(screen.queryByRole("button", { name: /Add candidates/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Delete/ })).toBeNull();     // it has candidates: Super Administrator only
+  }, 20000);
+
+  it("deleting asks for the job title", async () => {
+    roles = ["super_admin"]; answers["/recruitment/jobs"] = [closed]; answers["DELETE /recruitment/jobs/4"] = { ok: true, applications: 3 };
+    open("/admin/recruitment/jobs");
+    fireEvent.click(await screen.findByRole("button", { name: "Delete DevOps Engineer" }, slow));
+    const box = within(await screen.findByRole("dialog"));
+    expect(box.getByText(/3 applications go with it/)).toBeTruthy();
+    const go = box.getByRole("button", { name: "Delete job" }) as HTMLButtonElement;
+    expect(go.disabled).toBe(true);
+    fireEvent.change(box.getByLabelText("Type the job title to confirm"), { target: { value: "devops engineer" } });
+    fireEvent.click(go);
+    await waitFor(() => expect(calls.some((c) => c.method === "DELETE" && c.path === "/recruitment/jobs/4")).toBe(true));
+  }, 20000);
+
+  it("a remark is written after the exam and after a finished interview", async () => {
+    const at = "2026-12-08T10:00:00Z";
+    answers["/recruitment/applications/7"] = { ...app, stage: "evaluated", assessment_status: "evaluated", scorecard: [], history: [], resume: null,
+      result: { percentage: 75, score: 3, max_score: 4, correct: 3, wrong: 1, unanswered: 0, skills: [] },
+      interviews: [{ id: 21, title: "Technical", scheduled_at: at, location: null, status: "completed", outcome: null, notes: null },
+        { id: 22, title: "Final", scheduled_at: at, location: null, status: "scheduled", outcome: null, notes: null }],
+      reviews: [{ id: 1, reviewer: "Hari", recommendation: "hold", comment: "Weak on networks", at, about: "exam", interview_id: null }] };
+    answers["POST /recruitment/applications/7/reviews"] = { id: 2 };
+    open("/admin/recruitment/candidates?application=7");
+    expect(within(await screen.findByRole("list", { name: "Remarks after the exam" }, slow)).getByText("Weak on networks")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Remarks after Final" })).toBeNull();                  // not held yet
+    fireEvent.click(screen.getByRole("button", { name: "Remarks after Technical" }));
+    fireEvent.change(screen.getByLabelText("Your remark"), { target: { value: "Explained volumes well" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save remark" }));
+    await waitFor(() => expect(calls.find((c) => c.path === "/recruitment/applications/7/reviews")?.body)
+      .toEqual({ comment: "Explained volumes well", recommendation: null, about: "interview", interview_id: 21 }));
+  }, 20000);
+});

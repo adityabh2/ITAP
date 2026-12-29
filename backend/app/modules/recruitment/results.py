@@ -93,7 +93,7 @@ def job_results(db: Session, cu: CurrentUser, job_id: int) -> dict:
     notes: dict[int, list[dict]] = {}
     for r, who in db.execute(select(CandidateReview, User.full_name).outerjoin(User, User.id == CandidateReview.reviewer_id)
                              .where(CandidateReview.application_id.in_([a.id for a in apps])).order_by(CandidateReview.id.desc())):
-        notes.setdefault(r.application_id, []).append({"reviewer": who, "recommendation": r.recommendation, "comment": r.comment})
+        notes.setdefault(r.application_id, []).append({"reviewer": who, "recommendation": r.recommendation, "comment": r.comment, "about": r.about})
     ratings = average_ratings(db, [a.id for a in apps])
     held = {}
     for i in db.scalars(select(CandidateInterview).where(CandidateInterview.application_id.in_([a.id for a in apps])).order_by(CandidateInterview.id)):

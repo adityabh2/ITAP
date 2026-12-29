@@ -57,12 +57,20 @@ export const stageTone = (s: string): "green" | "red" | "amber" | "slate" | "blu
 
 export type JobSkill = { skill_id: number; skill: string; importance: "required" | "preferred"; weight: number };
 export type Job = {
-  id: number; title: string; status: "draft" | "open" | "closed"; department_id: number | null; department: string | null;
+  id: number; title: string; status: "draft" | "open" | "closed" | "archived"; department_id: number | null; department: string | null;
   designation_id: number | null; designation: string | null; description: string | null; location: string | null;
   experience: string | null; employment_type: string | null; openings: number; closes_on: string | null;
   hiring_manager_id: number | null; hiring_manager: string | null; skills: JobSkill[]; applications: number;
   stages: Record<string, number>;
 };
+export const JOB_STATUS = { open: { label: "Open", tone: "green" }, draft: { label: "Draft", tone: "amber" }, closed: { label: "Closed", tone: "slate" }, archived: { label: "Archived", tone: "slate" } } as const;
+/** Candidates and assessments can only be added while a job is open or being prepared. */
+export const takesPeople = (j: Pick<Job, "status">) => j.status === "open" || j.status === "draft";
+export const RECOMMENDATION: Record<string, string> = { hire: "Hire", hold: "Hold", reject: "Reject" };
+export const ABOUT: Record<string, string> = { exam: "after the exam", interview: "after the interview" };
+/** Who wrote it, when in the process, and what they recommend: the start of a remark in a table. */
+export const remarkFrom = (r: { reviewer: string | null; about?: string | null; recommendation: string | null }) =>
+  `${r.reviewer ?? "Reviewer"}${r.about ? `, ${ABOUT[r.about]}` : ""}${r.recommendation ? ` (${RECOMMENDATION[r.recommendation] ?? r.recommendation})` : ""}`;
 export type Application = {
   id: number; candidate_id: number; candidate: string; email: string; phone: string | null; experience: string | null;
   job_id: number; job: string; stage: string; next_stages: string[]; applied_at: string | null;
@@ -88,7 +96,7 @@ export type JobResults = {
   candidates: { application_id: number; candidate: string; email: string; stage: string; next_stages: string[]; percentage: number | null; skills: SkillScore[];
     /** People's average rating (1 to 5) per skill, kept apart from the marks. */
     ratings: Record<string, number>; interview: { title: string; status: string; outcome: string | null } | null;
-    reviews: { reviewer: string | null; recommendation: string | null; comment: string | null }[] }[];
+    reviews: { reviewer: string | null; recommendation: string | null; comment: string | null; about?: "exam" | "interview" | null }[] }[];
 };
 export type PreviewPerson = { application_id: number; candidate: string; email: string; reason: string };
 /** What creating the assessment would do. Asking for it saves and sends nothing. */
@@ -131,7 +139,7 @@ export type ApplicationDetail = Application & {
   resume?: JobResume | null;
   history: { from_stage: string | null; to_stage: string; actor: string | null; note: string | null; at: string }[];
   scorecard: ScoreRow[]; interviews: Interview[];
-  reviews: { id: number; reviewer: string | null; recommendation: string | null; comment: string | null; at: string | null }[];
+  reviews: { id: number; reviewer: string | null; recommendation: string | null; comment: string | null; at: string | null; about?: "exam" | "interview" | null; interview_id?: number | null }[];
 };
 export type Dashboard = {
   new_applications: number; interviews_scheduled: number; invitations: Record<string, number>;

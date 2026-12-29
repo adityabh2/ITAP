@@ -38,6 +38,10 @@ class CandidatesIn(BaseModel):
     candidates: list[CandidateIn] = Field(min_length=1, max_length=500)
 
 
+class JobStatusIn(BaseModel):
+    status: str = Field(pattern="^(open|closed|archived)$")
+
+
 class StageIn(BaseModel):
     stage: str
     note: str | None = Field(None, max_length=2000)
@@ -46,6 +50,8 @@ class StageIn(BaseModel):
 class ReviewIn(BaseModel):
     recommendation: str | None = Field(None, pattern="^(hire|hold|reject)$")
     comment: str | None = Field(None, max_length=4000)
+    about: str | None = Field(None, pattern="^(exam|interview)$")  # empty: the application as a whole
+    interview_id: int | None = None  # which interview, for about=interview
 
 
 class RatingIn(BaseModel):

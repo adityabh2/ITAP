@@ -15,6 +15,14 @@ import { RECRUITMENT_KEYS, STAGE_LABELS, stageTone, type Job, type JobResults, t
 const DECIDE = ["submitted", "evaluated", "shortlisted"];
 const average = (r: Record<string, number>) => { const v = Object.values(r); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
 
+/** Which remark is still to be written: after the exam once it was taken, and after the latest interview once it was held. */
+function RemarkState({ r }: { r: JobResults["candidates"][number] }) {
+  const has = (about: string) => r.reviews.some((x) => x.about === about);
+  const missing = [(r.percentage != null || r.stage === "submitted") && !has("exam") && "Exam", r.interview?.status === "completed" && !has("interview") && "Interview"].filter(Boolean);
+  if (missing.length) return <Badge tone="amber">{missing.join(" and ")} missing</Badge>;
+  return <span className="text-slate-600">{r.reviews.length || "None"}</span>;
+}
+
 export default function CandidateEvaluation() {
   const { can } = useAuth();
   const manage = can("recruitment.manage");
@@ -55,7 +63,7 @@ export default function CandidateEvaluation() {
           <Card>
             {results.isLoading ? <Loading /> : results.error ? <div className="p-4"><ErrorBox error={results.error} onRetry={() => results.refetch()} /></div> : (
               <Table>
-                <THead><Th className="w-10"><span className="sr-only">Choose</span></Th><Th>Candidate</Th><Th>Stage</Th><Th className="text-right">Assessment</Th><Th className="text-right">Resume match</Th><Th className="text-right">Reviewers</Th><Th>Interview</Th></THead>
+                <THead><Th className="w-10"><span className="sr-only">Choose</span></Th><Th>Candidate</Th><Th>Stage</Th><Th className="text-right">Assessment</Th><Th className="text-right">Resume match</Th><Th className="text-right">Reviewers</Th><Th>Interview</Th><Th>Remarks</Th></THead>
                 <TBody>{rows.map((r) => {
                   const rated = average(r.ratings), match = fit.get(r.application_id);
                   return (
@@ -67,6 +75,7 @@ export default function CandidateEvaluation() {
                       <Td className="figure text-right">{match == null ? "No resume" : `${match}%`}</Td>
                       <Td className="figure text-right">{rated == null ? "Not rated" : `${rated.toFixed(1)} of 5`}</Td>
                       <Td className="text-slate-600">{r.interview?.title ?? "None"}</Td>
+                      <Td><RemarkState r={r} /></Td>
                     </tr>);
                 })}</TBody>
               </Table>

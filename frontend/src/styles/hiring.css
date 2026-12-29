@@ -1,0 +1,63 @@
+/* Jobs: the hiring track, its seats, the status filter and remarks. Reduced motion is handled for every rule in premium.css. */
+.track-wrap { container-type: inline-size; }
+.track { --dot: 26px; position: relative; display: grid; grid-template-columns: repeat(var(--stops), minmax(0, 1fr)); padding: 2px 0; }
+.track::before, .track::after { content: ""; position: absolute; top: calc(2px + var(--dot) / 2 - 2px); left: calc(50% / var(--stops)); height: 4px; border-radius: 4px; width: calc(100% - 100% / var(--stops)); }
+.track::before { background: color-mix(in srgb, var(--mut) 18%, transparent); }
+.track::after { background: linear-gradient(90deg, var(--accent-indigo), var(--accent-teal)); transform: scaleX(var(--gone)); transform-origin: left; transition: transform 0.7s var(--ease-standard); animation: track-go 1.1s var(--ease-standard) backwards; }
+@keyframes track-go { from { transform: scaleX(0); } }
+.track li { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; }
+.track-dot { display: grid; place-items: center; width: var(--dot); height: var(--dot); border-radius: 99px; font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.track-dot::before { content: ""; width: 10px; height: 10px; border-radius: 99px; border: 2px solid color-mix(in srgb, var(--mut) 40%, var(--card-solid)); background: var(--card-solid); }
+.track li[data-passed] .track-dot::before { border-color: var(--accent-indigo); }
+.track li[data-here] .track-dot::before { content: none; }
+.track li[data-here] .track-dot { --c: color-mix(in oklab, var(--accent-teal) calc(var(--i) / (var(--stops) - 1) * 100%), var(--accent-indigo)); color: var(--ink); background: var(--card-solid); border: 2px solid var(--c);
+  animation: track-arrive 0.5s var(--ease-standard) backwards; animation-delay: calc(120ms + var(--i) * 110ms); }
+@keyframes track-arrive { from { opacity: 0; transform: scale(0.3); } 60% { transform: scale(1.14); } }
+.track-label { max-width: 100%; font-size: 11px; line-height: 14px; color: var(--mut); text-align: center; overflow-wrap: anywhere; }
+.track li[data-here] .track-label { color: var(--ink); font-weight: 600; }
+.track[data-full] { --dot: 40px; } .track[data-full] .track-dot { font-size: 16px; } .track[data-full] .track-label { font-size: 12px; }
+/* On a phone the full track runs downwards. */
+@container (max-width: 560px) {
+  .track[data-full] { --dot: 32px; grid-template-columns: 1fr; gap: 10px; }
+  .track[data-full] li { flex-direction: row; gap: 12px; }
+  .track[data-full]::before, .track[data-full]::after { top: 18px; bottom: 18px; left: 14px; width: 4px; height: auto; }
+  .track[data-full]::after { background: linear-gradient(180deg, var(--accent-indigo), var(--accent-teal)); transform: scaleY(var(--gone)); transform-origin: top; animation-name: track-down; }
+}
+@keyframes track-down { from { transform: scaleY(0); } }
+
+.seats { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 500; color: var(--mut); }
+.seat-row { display: inline-flex; gap: 3px; }
+.seat { display: grid; place-items: center; width: 16px; height: 16px; border-radius: 5px 5px 8px 8px; border: 1.5px dashed color-mix(in srgb, var(--mut) 55%, transparent); }
+.seat[data-taken] { border: 0; color: #fff; background: var(--success); animation: seat-taken 0.55s var(--ease-standard) backwards; animation-delay: calc(500ms + var(--i) * 90ms); } .seat svg { width: 11px; height: 11px; stroke-width: 3; }
+html.dark .seat[data-taken] { color: #06281b; }
+@keyframes seat-taken { from { opacity: 0; transform: translateY(-9px) scale(0.6); } }
+
+/* The filter: one thumb slides under the chosen word. */
+.job-tabs { position: relative; display: flex; gap: 2px; padding: 4px; border-radius: 12px; background: color-mix(in srgb, var(--mut) 10%, transparent); overflow-x: auto; scrollbar-width: none; }
+.job-tabs > i { position: absolute; top: 4px; bottom: 4px; left: 0; border-radius: 9px; background: var(--card-solid); box-shadow: 0 1px 4px rgb(15 23 42 / 0.16); transition: transform 0.38s var(--ease-standard), width 0.38s var(--ease-standard); }
+.job-tabs button { position: relative; display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border-radius: 9px; font-size: 13px; font-weight: 500; white-space: nowrap; color: var(--mut); transition: color 0.2s; }
+.job-tabs button:hover, .job-tabs button[aria-pressed="true"] { color: var(--ink); }
+.job-tabs button > span { font-size: 11px; font-variant-numeric: tabular-nums; opacity: 0.75; }
+
+.job-card[data-status="archived"] { --j: var(--mut); }
+.job-card[data-leaving] { pointer-events: none; animation: job-away 0.34s cubic-bezier(0.4, 0, 1, 1) forwards; }
+@keyframes job-away { to { opacity: 0; transform: translateY(14px) scale(0.92); } }
+
+html.dark .job-tabs > i { background: rgb(255 255 255 / 0.12); }
+
+/* Remarks. */
+.remark { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 10px; }
+.remark-face { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 99px; font-size: 11px; font-weight: 700; color: var(--accent-indigo); background: var(--tint-indigo); }
+.remark-text { padding: 10px 12px; border-radius: 4px 14px 14px 14px; background: color-mix(in srgb, var(--mut) 8%, transparent); }
+.remark[data-new] { animation: remark-in 0.5s var(--ease-standard) backwards; transform-origin: 16px 0; }
+.remark[data-new] .remark-text { animation: remark-glow 1.8s ease-out; }
+@keyframes remark-in { from { opacity: 0; transform: translateY(-8px) scale(0.94); } }
+@keyframes remark-glow { from { background: color-mix(in srgb, var(--brand) 22%, transparent); } }
+.remark-form { display: grid; animation: remark-open 0.34s var(--ease-standard); overflow: hidden; }
+.remark-form > div { min-height: 0; }
+@keyframes remark-open { from { grid-template-rows: 0fr; opacity: 0; } to { grid-template-rows: 1fr; } }
+.verdict { --v: var(--mut); --vs: transparent; display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border: 1px solid var(--line); border-radius: 99px; font-size: 13px; font-weight: 500; color: var(--mut); transition: color 0.2s, background-color 0.2s, border-color 0.2s, transform 0.2s var(--ease-standard); }
+.verdict svg { width: 15px; height: 15px; transition: transform 0.35s var(--ease-standard); }
+.verdict:active { transform: scale(0.95); }
+.verdict[data-v="hire"] { --v: var(--success-ink); --vs: var(--success-soft); } .verdict[data-v="hold"] { --v: var(--warning-ink, var(--accent-amber)); --vs: var(--tint-amber); } .verdict[data-v="reject"] { --v: var(--danger-ink); --vs: var(--danger-soft); }
+.verdict:hover { color: var(--v); } .verdict[aria-pressed="true"] { color: var(--v); background: var(--vs); border-color: currentColor; } .verdict[aria-pressed="true"] svg { transform: scale(1.18) rotate(-8deg); }

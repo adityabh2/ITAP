@@ -6,10 +6,13 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from ...core.security import CurrentUser, current_user_for
-from ...models import (CandidateApplication, Department, DepartmentCompetency, Designation, DesignationCompetency,
-                       JobOpening, JobSkillRequirement, Permission, RolePermission, Skill, User, UserRole)
+from ...integrations.storage import evidence as storage
+from ...models import (AssessmentInstance, Campaign, CandidateApplication, CandidateCredential, CandidateInterview,
+                       CandidateReview, CandidateSkillRating, CandidateStageHistory, Department, DepartmentCompetency, Designation, DesignationCompetency,
+                       JobOpening, JobSkillRequirement, Permission, Resume, ResumeSkill, RolePermission, Skill,
+                       User, UserRole)
 from ...services.audit import audit
-from .common import ensure_in_org, get_job_or_404, job_scope, org_of
+from .common import ensure_in_org, get_job_or_404, job_scope, org_of, refuse_archived
 from .schemas import JobIn
 
 
@@ -101,15 +104,72 @@ def create_job(db: Session, cu: CurrentUser, body: JobIn) -> dict:
 
 def update_job(db: Session, cu: CurrentUser, job_id: int, body: JobIn) -> dict:
     job = get_job_or_404(db, cu, job_id)
+    refuse_archived(job)
     _set_fields(db, cu, job, body)
     audit(db, cu.id, "recruitment.job.update", "job_opening", job.id, new={"title": job.title, "status": job.status})
     db.commit()
     return job_out(db, job)
 
 
+MOVES = {"draft": {"open", "closed"}, "open": {"closed"}, "closed": {"open", "archived"}, "archived": {"closed"}}
+
+
+def set_status(db: Session, cu: CurrentUser, job_id: int, status: str) -> dict:
+    """Open, close, archive or restore a job. Archiving only puts it away: its candidates, results and remarks stay."""
+    job = get_job_or_404(db, cu, job_id)
+    if status == job.status:
+        return job_out(db, job)
+    if status not in MOVES[job.status]:
+        raise HTTPException(409, "Close the job before archiving it" if status == "archived" else "This job is archived. Restore it first.")
+    old, job.status = job.status, status
+    audit(db, cu.id, "recruitment.job.status", "job_opening", job.id, {"status": old}, {"status": status})
+    db.commit()
+    return job_out(db, job)
+
+
+def delete_job(db: Session, cu: CurrentUser, job_id: int, confirm_name: str) -> dict:
+    """Delete a job for good, with its applications, reviews, interviews and resumes. Never one with an examination or a
+    hire: those records are kept, so such a job is archived. The people stay as candidates for other jobs."""
+    get_job_or_404(db, cu, job_id)
+    # An examination being created for this job at the same moment takes its turn on the same row.
+    job = db.scalar(select(JobOpening).where(JobOpening.id == job_id).with_for_update().execution_options(populate_existing=True))
+    if job is None:
+        raise HTTPException(404, "Job opening not found")
+    if job.status == "open":
+        raise HTTPException(409, "Close the job before deleting it")
+    if confirm_name.strip().casefold() != job.title.strip().casefold():
+        raise HTTPException(422, "Type the job title exactly to confirm deletion")
+    mine = select(CandidateApplication.id).where(CandidateApplication.job_id == job.id)
+    if db.scalar(mine.where(CandidateApplication.instance_id.in_(select(AssessmentInstance.id))).limit(1)) or db.scalar(
+            select(Campaign.id).where(Campaign.job_id == job.id, Campaign.status.in_(("queued", "running"))).limit(1)):
+        raise HTTPException(409, "Candidates of this job were invited to an examination, and those records are kept. Archive the job instead.")
+    if db.scalar(mine.where(CandidateApplication.stage == "hired").limit(1)):
+        raise HTTPException(409, "Somebody was hired for this job, and that record is kept. Archive the job instead.")
+    ids = list(db.scalars(mine))
+    files = list(db.execute(select(Resume.id, Resume.storage_key).where(Resume.job_id == job.id)).all())
+    if (ids or files) and "super_admin" not in cu.roles:
+        raise HTTPException(403, "This job has candidates or resumes. Only a Super Administrator can delete it; you can archive it.")
+    audit(db, cu.id, "recruitment.job.delete", "job_opening", job.id, {"title": job.title, "applications": len(ids), "resumes": len(files)})
+    db.query(ResumeSkill).filter(ResumeSkill.resume_id.in_([i for i, _ in files])).delete(synchronize_session=False)
+    db.query(Resume).filter(Resume.job_id == job.id).delete(synchronize_session=False)
+    for model in (CandidateReview, CandidateInterview, CandidateSkillRating, CandidateStageHistory, CandidateCredential):
+        db.query(model).filter(model.application_id.in_(mine)).delete(synchronize_session=False)
+    db.query(CandidateApplication).filter(CandidateApplication.job_id == job.id).delete(synchronize_session=False)
+    db.query(Campaign).filter(Campaign.job_id == job.id).delete(synchronize_session=False)
+    db.query(JobSkillRequirement).filter(JobSkillRequirement.job_id == job.id).delete(synchronize_session=False)
+    db.delete(job)
+    db.commit()
+    for _, key in files:  # only once the records are really gone
+        if key:
+            storage.delete(key)
+    return {"ok": True, "applications": len(ids)}
+
+
 def list_jobs(db: Session, cu: CurrentUser, status: str | None, q: str | None) -> list[dict]:
     stmt = select(JobOpening).where(*job_scope(cu))
-    if status:
+    if not status:
+        stmt = stmt.where(JobOpening.status != "archived")  # archived jobs are asked for: ?status=archived, or all
+    elif status != "all":
         stmt = stmt.where(JobOpening.status == status)
     if q and q.strip():
         stmt = stmt.where(func.lower(JobOpening.title).like(f"%{q.strip().lower()}%"))

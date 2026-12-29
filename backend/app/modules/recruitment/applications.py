@@ -15,7 +15,7 @@ from ...core.security import CurrentUser
 from ...models import Candidate, CandidateApplication, CandidateInterview, CandidateReview, CandidateStageHistory, JobOpening, OnboardingRecord, User
 from ...services.audit import audit
 from ...utils.pagination import PageParams, envelope, fetch
-from .common import NEXT, STAGES, get_application_or_404, get_job_or_404, job_scope, org_of, record_move, sees_all
+from .common import NEXT, STAGES, get_application_or_404, get_job_or_404, job_scope, org_of, record_move, refuse_archived, sees_all
 from .credentials import ACCESS, access_details, access_query, revoke
 from .results import result_out, skill_names, sync_stages
 from .schemas import CandidateIn, CandidatesIn, CheckIn, HireIn, ReviewIn, StageIn
@@ -27,6 +27,7 @@ EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 def add_candidates(db: Session, cu: CurrentUser, job_id: int, body: CandidatesIn) -> dict:
     """Add people to a job (typed in, or rows of an imported file). Repeating the request adds nobody twice."""
     job = get_job_or_404(db, cu, job_id)
+    refuse_archived(job)
     cleaned: dict[str, CandidateIn] = {}
     for c in body.candidates:
         email = c.email.strip().lower()
@@ -159,7 +160,7 @@ def get_application(db: Session, cu: CurrentUser, app_id: int) -> dict:
     history = [{"from_stage": h.from_stage, "to_stage": h.to_stage, "actor": names.get(h.actor_id), "note": h.note,
                 "at": h.at.isoformat()} for h in moves]
     reviews = [{"id": r.id, "reviewer": names.get(r.reviewer_id), "recommendation": r.recommendation, "comment": r.comment,
-                "at": r.created_at.isoformat() if r.created_at else None} for r in written]
+                "about": r.about, "interview_id": r.interview_id, "at": r.created_at.isoformat() if r.created_at else None} for r in written]
     result = result_out(prog.get("result"), skill_names(db))
     given = access_details(db, [app.id]).get(app.id)
     from .resumes import for_application  # local: resumes adds candidates through this module
@@ -220,10 +221,21 @@ def add_review(db: Session, cu: CurrentUser, app_id: int, body: ReviewIn) -> dic
     app, _ = get_application_or_404(db, cu, app_id)
     if not NEXT[app.stage]:  # hired, rejected or closed: the record is finished
         raise HTTPException(409, f"This application is {app.stage}; reviews can no longer be added")
+    if body.about == "exam" and (sync_stages(db, [app]).get(app.id) or {}).get("status") not in ("submitted", "evaluated"):
+        raise HTTPException(409, "A remark on the examination can be added once the candidate has handed it in")
+    if body.about == "interview":
+        if body.interview_id is None:
+            raise HTTPException(422, "Choose the interview this remark is about")
+        held = db.get(CandidateInterview, body.interview_id)
+        if held is None or held.application_id != app.id:
+            raise HTTPException(404, "Interview not found")
+        if held.status != "completed":
+            raise HTTPException(409, "A remark on an interview can be added once it is marked as completed")
     r = CandidateReview(application_id=app.id, reviewer_id=cu.id, recommendation=body.recommendation,
-                        comment=(body.comment or "").strip() or None)
+                        comment=(body.comment or "").strip() or None, about=body.about,
+                        interview_id=body.interview_id if body.about == "interview" else None)
     db.add(r)
-    audit(db, cu.id, "recruitment.application.review", "candidate_application", app.id, new={"recommendation": body.recommendation})
+    audit(db, cu.id, "recruitment.application.review", "candidate_application", app.id, new={"recommendation": body.recommendation, "about": body.about})
     db.commit()
     return {"id": r.id}
 
@@ -233,7 +245,7 @@ def dashboard(db: Session, cu: CurrentUser) -> dict:
     sync_stages(db, list(db.scalars(select(CandidateApplication).join(JobOpening, JobOpening.id == CandidateApplication.job_id).where(
         *scope, CandidateApplication.instance_id.is_not(None),
         CandidateApplication.stage.in_(("invited", "assessment_pending", "in_progress", "submitted"))))))
-    jobs = dict(db.execute(select(JobOpening.status, func.count()).where(*scope).group_by(JobOpening.status)).all())
+    jobs = dict(db.execute(select(JobOpening.status, func.count()).where(*scope, JobOpening.status != "archived").group_by(JobOpening.status)).all())
     stages = dict(db.execute(select(CandidateApplication.stage, func.count())
                              .join(JobOpening, JobOpening.id == CandidateApplication.job_id)
                              .where(*scope).group_by(CandidateApplication.stage)).all())

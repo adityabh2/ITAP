@@ -17,7 +17,7 @@ class JobOpening(IdMixin, TimestampMixin, Base):
     openings: Mapped[int] = mapped_column(Integer, default=1)
     closes_on: Mapped[date | None] = mapped_column(Date)
     hiring_manager_id: Mapped[int | None] = fk("users.id", ondelete="SET NULL")
-    status: Mapped[str] = mapped_column(String(16), default="open", index=True)  # draft | open | closed
+    status: Mapped[str] = mapped_column(String(16), default="open", index=True)  # draft | open | closed | archived
     created_by: Mapped[int | None] = fk("users.id", ondelete="SET NULL")
 
 
@@ -77,6 +77,8 @@ class CandidateReview(IdMixin, TimestampMixin, Base):
     reviewer_id: Mapped[int | None] = fk("users.id", ondelete="SET NULL")
     recommendation: Mapped[str | None] = mapped_column(String(16))  # hire | hold | reject
     comment: Mapped[str | None] = mapped_column(Text)
+    about: Mapped[str | None] = mapped_column(String(16))  # exam | interview; empty: the application as a whole (migration 0035)
+    interview_id: Mapped[int | None] = fk("candidate_interviews.id", ondelete="CASCADE")
 
 
 class CandidateCredential(IdMixin, Base):

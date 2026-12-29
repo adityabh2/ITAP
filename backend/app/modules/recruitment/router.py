@@ -8,7 +8,7 @@ from ...api.dependencies import CurrentUser, get_current_user, get_db, require
 from ..onboarding import resumes as files
 from ..onboarding.router import file_response, read_files
 from . import applications, assessment, credentials, jobs, library, resumes, results, scorecards
-from .schemas import CandidatesIn, CheckIn, HireIn, InterviewIn, JobIn, RecruitmentAssessmentIn, RemindIn, ReviewIn, RevokeManyIn, ScorecardIn, StageIn
+from .schemas import CandidatesIn, CheckIn, HireIn, InterviewIn, JobIn, JobStatusIn, RecruitmentAssessmentIn, RemindIn, ReviewIn, RevokeManyIn, ScorecardIn, StageIn
 
 router = APIRouter(prefix="/recruitment", tags=["recruitment"])
 MANAGE = ("recruitment.manage",)
@@ -52,6 +52,20 @@ def get_job(job_id: int, cu: CurrentUser = Depends(require(*VIEW)), db: Session 
 @router.put("/jobs/{job_id}")
 def update_job(job_id: int, body: JobIn, cu: CurrentUser = Depends(require(*MANAGE)), db: Session = Depends(get_db)):
     return jobs.update_job(db, cu, job_id, body)
+
+
+@router.post("/jobs/{job_id}/status")
+def set_job_status(job_id: int, body: JobStatusIn, cu: CurrentUser = Depends(require(*MANAGE)), db: Session = Depends(get_db)):
+    """Open, close, archive (closed jobs only) or restore a job (archived → closed)."""
+    return jobs.set_status(db, cu, job_id, body.status)
+
+
+@router.delete("/jobs/{job_id}")
+def delete_job(job_id: int, confirm_name: str = Query(..., min_length=1, max_length=300),
+               cu: CurrentUser = Depends(require(*MANAGE)), db: Session = Depends(get_db)):
+    """Delete a job that is not open (type its title). With candidates: Super Administrator only. 409 when it has an
+    examination or a hire."""
+    return jobs.delete_job(db, cu, job_id, confirm_name)
 
 
 @router.post("/jobs/{job_id}/candidates")

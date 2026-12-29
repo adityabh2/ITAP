@@ -15,7 +15,7 @@ from ...models import Candidate, CandidateApplication, JobOpening, JobSkillRequi
 from ...services.audit import audit
 from ..onboarding import resumes
 from .applications import EMAIL, add_candidates
-from .common import get_job_or_404, org_of
+from .common import get_job_or_404, org_of, refuse_archived
 from .schemas import CandidateIn, CandidatesIn
 
 PREFERRED_COUNTS = 0.5
@@ -179,6 +179,7 @@ def for_application(db: Session, app: CandidateApplication) -> dict | None:
 
 def upload(db: Session, cu: CurrentUser, job_id: int, files: list[tuple[str, bytes]]) -> dict:
     job = get_job_or_404(db, cu, job_id)
+    refuse_archived(job)
     if job.status == "closed":
         raise HTTPException(409, "This job is closed. Open it again to add candidates.")
     results = []

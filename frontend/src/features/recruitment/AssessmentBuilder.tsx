@@ -15,7 +15,7 @@ import { useDebouncedValue } from "@/hooks/useDebounce";
 import { get, post } from "@/services/api-client";
 import { cn, fmtDateTime, newRequestKey } from "@/utils";
 import { Created, LeftOut, Plan, Tick } from "./AssessmentParts";
-import { RECRUITMENT_KEYS, type AssessmentPreview, type CreatedAssessment, type Job } from "./model";
+import { RECRUITMENT_KEYS, takesPeople, type AssessmentPreview, type CreatedAssessment, type Job } from "./model";
 
 export const FLOW = ["Select job", "Select candidates", "Resume skills", "Questions", "Schedule", "Preview", "Publish"] as const;
 const LEFT_OUT = [["invited", "Invited before"], ["assessed", "Already assessed"], ["excluded", "Excluded"], ["invalid", "Cannot be invited"]] as const;
@@ -81,7 +81,7 @@ export default function AssessmentBuilder() {
   if (!can("recruitment.manage")) return <Card><EmptyState title="You cannot create assessments" description="This needs the recruitment management permission." /></Card>;
   if (jobs.isLoading) return <Loading />;
   if (jobs.error) return <ErrorBox error={jobs.error} onRetry={() => jobs.refetch()} />;
-  const open = (jobs.data ?? []).filter((j) => j.status !== "closed");
+  const open = (jobs.data ?? []).filter(takesPeople);
   if (!open.length) return <Card><EmptyState icon={<Briefcase />} title="Start with a job" description="An assessment tests the skills a job needs. Create the job, add resumes or candidates, then come back." action={<Button asChild><Link to="/admin/recruitment/jobs">Go to Jobs</Link></Button>} /></Card>;
   if (done) return <Card className="mx-auto max-w-3xl p-6"><h2 className="mb-4 text-lg font-semibold text-slate-900">{done.status === "queued" ? "Being prepared" : "Published"}</h2><Created done={done} />
     <div className="mt-6 flex flex-wrap justify-end gap-2"><Button variant="secondary" onClick={restart}>Create another</Button><Button asChild><Link to="/admin/recruitment/exams">Follow progress</Link></Button></div></Card>;

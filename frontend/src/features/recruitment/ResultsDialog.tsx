@@ -10,7 +10,7 @@ import { downloadCsv } from "@/components/dashboard/csv";
 import { InlineError } from "@/components/shared/organization";
 import { pct } from "@/utils";
 import { CompareDialog } from "./Compare";
-import { RECRUITMENT_KEYS as INV, STAGE_LABELS, stageTone, type Job, type JobResults } from "./model";
+import { RECRUITMENT_KEYS as INV, remarkFrom, STAGE_LABELS, stageTone, type Job, type JobResults } from "./model";
 
 export function ResultsTable({ jobId, jobTitle }: { jobId: number; jobTitle: string }) {
   const { can } = useAuth();
@@ -28,7 +28,7 @@ export function ResultsTable({ jobId, jobTitle }: { jobId: number; jobTitle: str
     Candidate: r.candidate, "E-mail": r.email, Stage: STAGE_LABELS[r.stage] ?? r.stage, "Score %": r.percentage,
     ...Object.fromEntries(skills.map((s) => [`${s} %`, r.skills.find((x) => x.skill === s)?.percent ?? null])),
     ...Object.fromEntries(skills.map((s) => [`${s} rating (1-5)`, r.ratings[s] ?? null])),
-    "Reviewer notes": r.reviews.map((x) => [x.reviewer, x.recommendation, x.comment].filter(Boolean).join(": ")).join(" | "),
+    Remarks: r.reviews.map((x) => [remarkFrom(x), x.comment].filter(Boolean).join(": ")).join(" | "),
   })));
   return (
     <>
@@ -41,7 +41,7 @@ export function ResultsTable({ jobId, jobTitle }: { jobId: number; jobTitle: str
           <thead><tr className="bg-slate-50 text-left text-xs text-slate-500">
             <th scope="col" className="py-2 pl-3"><span className="sr-only">Compare</span></th><th scope="col" className="px-3 py-2 font-medium">Candidate</th><th scope="col" className="px-3 py-2 font-medium">Stage</th><th scope="col" className="px-3 py-2 text-right font-medium">Score</th>
             {skills.map((s) => <th scope="col" key={s} className="px-3 py-2 text-right font-medium">{s}</th>)}
-            <th scope="col" className="px-3 py-2 font-medium">Reviewer notes</th>
+            <th scope="col" className="px-3 py-2 font-medium">Remarks</th>
             {manage && <th scope="col" className="px-3 py-2"><span className="sr-only">Shortlist</span></th>}</tr></thead>
           <tbody className="divide-y divide-slate-100">
             {rows.map((r) => (
@@ -54,7 +54,7 @@ export function ResultsTable({ jobId, jobTitle }: { jobId: number; jobTitle: str
                 {skills.map((s) => { const v = r.skills.find((x) => x.skill === s); return <td key={s} className="figure px-3 py-2 text-right text-slate-700">{v?.percent == null ? "—" : pct(v.percent)}
                   {r.ratings[s] != null && <span className="block text-[11px] text-slate-500">rated {r.ratings[s]}/5</span>}</td>; })}
                 <td className="max-w-xs px-3 py-2 text-xs text-slate-600">{r.reviews.length ? r.reviews.map((x, i) => (
-                  <p key={i} className="line-clamp-2"><b className="text-slate-800">{x.reviewer ?? "Reviewer"}</b>{x.recommendation ? ` (${x.recommendation})` : ""}{x.comment ? `: ${x.comment}` : ""}</p>)) : "—"}</td>
+                  <p key={i} className="line-clamp-2"><b className="text-slate-800">{remarkFrom(x)}</b>{x.comment ? `: ${x.comment}` : ""}</p>)) : "—"}</td>
                 {manage && <td className="px-3 py-2 text-right">{r.next_stages.includes("shortlisted") && (
                   <Button size="sm" variant="secondary" loading={shortlist.isPending && shortlist.variables === r.application_id} onClick={() => shortlist.mutate(r.application_id)}>Shortlist</Button>)}</td>}
               </tr>

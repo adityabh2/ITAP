@@ -10,7 +10,7 @@ import { InlineError } from "@/components/shared/organization";
 import { downloadCsv } from "@/components/dashboard/csv";
 import { ConfirmReady } from "./JobResumes";
 import { ResumeDrop, useDropped } from "./ResumeDrop";
-import { CSV_TEMPLATE, isReading, parseCandidates, RECRUITMENT_KEYS as INV, resumeStep, type CheckedRow, type Job, type RowProblem } from "./model";
+import { CSV_TEMPLATE, isReading, parseCandidates, RECRUITMENT_KEYS as INV, resumeStep, takesPeople, type CheckedRow, type Job, type RowProblem } from "./model";
 
 type Person = { full_name: string; email: string; phone: string };
 const EMPTY: Person = { full_name: "", email: "", phone: "" };
@@ -24,7 +24,7 @@ export function AddCandidatesDialog({ open, jobId, onClose }: { open: boolean; j
 
 function Adding({ jobId, onClose }: { jobId?: number; onClose: () => void }) {
   const jobs = useQuery({ queryKey: ["recruitment", "jobs", ""], queryFn: () => get<Job[]>("/recruitment/jobs") });
-  const choices = (jobs.data ?? []).filter((j) => j.status !== "closed");
+  const choices = (jobs.data ?? []).filter(takesPeople);
   const [chosen, setChosen] = useState<number | null>(null);
   const id = chosen ?? jobId ?? (choices.length === 1 ? choices[0].id : null);
   const job = choices.find((j) => j.id === id);

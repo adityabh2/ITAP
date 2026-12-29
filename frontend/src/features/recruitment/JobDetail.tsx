@@ -2,20 +2,23 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, ClipboardCheck, UserPlus } from "lucide-react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { Badge, Button, Card, CardHeader, EmptyState, ErrorBox, Loading, PageHeader } from "@/components/ui";
 import { get } from "@/services/api-client";
 import { useAuth } from "@/contexts/AuthContext";
 import { fmtDateTime } from "@/utils";
 import { AddCandidatesDialog } from "./AddCandidatesDialog";
+import { HiringTrack, Seats } from "./HiringTrack";
+import { JobActions } from "./JobActions";
 import { JobDialog } from "./JobDialog";
 import { JobResumes } from "./JobResumes";
 import { ResultsTable } from "./ResultsDialog";
-import { PIPELINE, PROGRESS_LABELS, pipelineCounts, type Job, type RecruitmentExam } from "./model";
+import { JOB_STATUS, takesPeople, PROGRESS_LABELS, type Job, type RecruitmentExam } from "./model";
 
 export default function JobDetail() {
   const { id } = useParams();
   const { can } = useAuth();
+  const navigate = useNavigate();
   const manage = can("recruitment.manage");
   const job = useQuery({ queryKey: ["recruitment", "job", id], queryFn: () => get<Job>(`/recruitment/jobs/${id}`) });
   const exams = useQuery({ queryKey: ["recruitment", "assessments"], queryFn: () => get<RecruitmentExam[]>("/recruitment/assessments") });
@@ -23,31 +26,24 @@ export default function JobDetail() {
   if (job.isLoading) return <Loading />;
   if (job.error || !job.data) return <ErrorBox error={job.error} onRetry={() => job.refetch()} />;
   const j = job.data;
-  const counts = pipelineCounts([j]);
   const mine = (exams.data ?? []).filter((x) => x.job_id === j.id);
-  const active = manage && j.status !== "closed";
+  const active = manage && takesPeople(j);
   const close = () => setOpen(null);
   return (
     <div>
       <Link to="/admin/recruitment/jobs" className="mb-3 inline-flex items-center gap-1 text-xs text-slate-500 hover:text-slate-800"><ArrowLeft className="h-3.5 w-3.5" /> Jobs</Link>
       <PageHeader title={j.title}
-        description={<span className="flex flex-wrap items-center gap-2"><Badge tone={j.status === "open" ? "green" : j.status === "draft" ? "amber" : "slate"}>{j.status === "open" ? "Open" : j.status === "draft" ? "Draft" : "Closed"}</Badge>
+        description={<span className="flex flex-wrap items-center gap-2"><Badge tone={JOB_STATUS[j.status].tone}>{JOB_STATUS[j.status].label}</Badge>
           <span>{[j.department, j.designation, j.location, j.experience, j.employment_type].filter(Boolean).join(" · ")}</span></span>}
         actions={<>
-          {manage && <Button variant="secondary" onClick={() => setOpen("edit")}>Edit</Button>}
+          {manage && <JobActions job={j} size="md" onDeleted={() => navigate("/admin/recruitment/jobs", { replace: true })} />}
+          {manage && j.status !== "archived" && <Button variant="secondary" onClick={() => setOpen("edit")}>Edit</Button>}
           {active && <Button variant="secondary" onClick={() => setOpen("add")}><UserPlus className="h-4 w-4" /> Add candidates</Button>}
           {active && j.applications > 0 && <Button asChild><Link to={`/admin/recruitment/create?job=${j.id}`}><ClipboardCheck className="h-4 w-4" /> Create Assessment</Link></Button>}
         </>} />
-      {/* One strip instead of nine cards: the job's candidates, stage by stage. */}
-      <Card className="mb-4 overflow-x-auto">
-        <dl className="flex min-w-[640px] divide-x divide-slate-100">
-          {PIPELINE.map((c) => (
-            <div key={c.label} className="flex-1 px-4 py-3">
-              <dt className="text-xs text-slate-500">{c.label}</dt>
-              <dd className={`text-lg font-semibold tabular-nums ${counts[c.label] ? "text-slate-900" : "text-slate-400"}`}>{counts[c.label]}</dd>
-            </div>
-          ))}
-        </dl>
+      <Card className="mb-4 p-5">
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-2"><h2 className="font-display text-base font-semibold text-slate-900">Hiring track</h2><Seats job={j} /></div>
+        <HiringTrack job={j} full />
       </Card>
       <div className="mb-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
         <Card>
@@ -78,7 +74,7 @@ export default function JobDetail() {
           )}
         </Card>
       </div>
-      <JobResumes jobId={j.id} manage={manage} active={j.status !== "closed"} onAdd={() => setOpen("add")} />
+      <JobResumes jobId={j.id} manage={manage} active={takesPeople(j)} onAdd={() => setOpen("add")} />
       <Card>
         <CardHeader title="Compare candidates" description="Best result first. Scores inform a decision; they do not make it."
           actions={<Link to={`/admin/recruitment/candidates?job_id=${j.id}`} className="text-xs font-semibold text-accent-700 hover:underline">Open in Candidates</Link>} />
